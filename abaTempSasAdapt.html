@@ -156,7 +156,7 @@
           </div>
           <div class="pg-sas-table-wrap pg-sas-table-wrap--sku">
             <table aria-label="Entregas por SKU e CD"><thead><tr>
-              <th scope="col">Janela</th><th scope="col">Kit</th><th scope="col">SKU</th><th scope="col">CD destino</th><th scope="col">Tiragem total</th><th scope="col">Mapa solicitado</th><th scope="col">Coletado</th><th scope="col">Entrega</th><th scope="col">Internalizado</th><th scope="col">Mapas</th><th scope="col">NFs</th><th scope="col">Data coleta</th><th scope="col">Data entrega</th><th scope="col">Status</th>
+              <th scope="col">Janela</th><th scope="col">Kit</th><th scope="col">SKU</th><th scope="col">CD destino</th><th scope="col">Tiragem total</th><th scope="col" title="Data do nome da aba de origem; quando houver mais de uma data, a quantidade de cada uma aparece entre parênteses.">Previsão de entrega</th><th scope="col">Mapa solicitado</th><th scope="col">Coletado</th><th scope="col">Entrega</th><th scope="col">Internalizado</th><th scope="col">Mapas</th><th scope="col">NFs</th><th scope="col">Data coleta</th><th scope="col">Data entrega</th><th scope="col">Status</th>
             </tr></thead><tbody id="pgTempTabelaAthos"></tbody></table>
           </div>
         </section>
@@ -261,10 +261,10 @@
       return '<tr class="border-t border-slate-100 hover:bg-slate-50">' +
         '<td>' + esc(s.janela || '—') + '</td>' + '<td>' + esc(s.kit || '—') + '</td>' +
         '<td class="p-2 font-semibold">' + esc(s.sku) + '</td>' +
-        '<td>' + esc(s.destino) + '</td>' + volumeComPct(s.total, s.total) +
+        '<td>' + esc(s.destino) + '</td>' + volumeComPct(s.total, s.total) + '<td>'+esc(s.previsaoEntrega||'Sem data')+'</td>' +
         volumeComPct(s.mapaSolicitado, s.total) + volumeComPct(s.coletado, s.total) +
         volumeComPct(s.entregue, s.total) + volumeComPct(s.internalizado, s.total) + '<td>'+esc(s.mapas||'—')+'</td><td>'+esc(s.nfs||'—')+'</td><td>'+esc(s.dataColeta||'—')+'</td><td>'+esc(s.dataEntrega||'—')+'</td><td>'+esc(s.status||'—')+'</td></tr>';
-    }).join('') || '<tr><td colspan="14" class="p-5 text-center text-slate-500">Sem SKUs para o filtro</td></tr>';
+    }).join('') || '<tr><td colspan="15" class="p-5 text-center text-slate-500">Sem SKUs para o filtro</td></tr>';
   };
   function csvValor(valor) {
     var texto = String(valor == null ? '' : valor);
@@ -277,7 +277,7 @@
       'entregue','pctEntregue','internalizado','pctInternalizado'];
     var definicoes = {
       graficas: {nome:'SAS_ADAPT_GRAFICAS', colunas:['fonte','linha','id','sku','grafica','destino','rawUnit','envio','caracteristica','total','tiragemRaw','saiuBruto','saiuReconhecido','operacao','totalOperacao','saiuBrutoOperacao','excedenteOperacao','linhasAgrupadas','dataColeta','dataColetaRaw','entregaTP','entregaTPRaw'], linhas:ultimo.linhasGraficas},
-      athos: {nome:'SAS_ADAPT_ENTREGAS_CD_SKU', colunas:(ultimo.tiragemJanelas!=null?['janela','kit','sku','destino'].concat(volumesAthos,['mapas','nfs','dataColeta','dataEntrega','status','linhasMapa','evidenciasMapa','origens','aConferir','saldo']):['kit','sku','destino'].concat(volumesAthos)), linhas:skusVisiveis()},
+      athos: {nome:'SAS_ADAPT_ENTREGAS_CD_SKU', colunas:(ultimo.tiragemJanelas!=null?['janela','kit','sku','destino','total','previsaoEntrega'].concat(volumesAthos.slice(1),['mapas','nfs','dataColeta','dataEntrega','status','linhasMapa','evidenciasMapa','origens','aConferir','saldo']):['kit','sku','destino'].concat(volumesAthos)), linhas:skusVisiveis()},
       expedicoesAthos: {nome:'SAS_ADAPT_ENTREGAS_CD', colunas:['destino'].concat(volumesAthos,['coletaSemJanela','entregaSemJanela','coletaFora','entregaFora']), linhas:ultimo.expedicoesAthos},
       trilha:{nome:'SAS_ADAPT_TRILHA_MAPA',colunas:['janela','destino','kit','sku','mapa','nfs','linhasMapa','dataColeta','dataEntrega','mapaSolicitado','coletado','entregue','volumeAlocado','status','origens'],linhas:ultimo.trilhaMapa||[]},
       divergencias:{nome:'SAS_ADAPT_DIVERGENCIAS_MAPA',colunas:['janela','destino','kit','sku','mapa','nfs','linhasMapa','dataColeta','dataEntrega','mapaSolicitado','coletado','entregue','volumeAlocado','status','origens'],linhas:ultimo.divergenciasMapa||[]},
@@ -293,7 +293,7 @@
       fonte:'FONTE',linha:'LINHA NA FONTE',id:'ID',sku:'SKU',grafica:'GRÁFICA',destino:'CD DESTINO',
       rawUnit:'UNIDADE ORIGINAL',envio:'ENVIO',caracteristica:'CARACTERÍSTICA DA SOLICITAÇÃO',
       total:tipo === 'janelas' ? 'TIRAGEM' : 'TIRAGEM TOTAL',
-      kit:'KIT',mapaSolicitado:'MAPA SOLICITADO',coletado:'COLETADO',entregue:'ENTREGA',internalizado:'INTERNALIZADO',
+      previsaoEntrega:'PREVISÃO DE ENTREGA',kit:'KIT',mapaSolicitado:'MAPA SOLICITADO',coletado:'COLETADO',entregue:'ENTREGA',internalizado:'INTERNALIZADO',
       pctTotal:'% TOTAL',pctMapa:'% MAPA SOLICITADO',pctColetado:'% COLETADO',
       pctEntregue:'% ENTREGA',pctInternalizado:'% INTERNALIZADO',
       titulo:'JANELA',aConferir:'A CONFERIR (INCLUÍDO NO SALDO)',saldo:'SALDO',pedidos:'PEDIDOS',fonteUrl:'LINK NA FONTE',

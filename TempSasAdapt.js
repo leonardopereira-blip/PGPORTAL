@@ -686,7 +686,17 @@ function pgTempSasAdaptConciliarJanelas_(janelas, saidasMapa, internalizado) {
     ['total','mapaSolicitado','coletado','entregue','aConferir','saldo'].forEach(function(k){r[k]+=d[k]||0;});
     if(d.internalizado!=null)r.internalizado=(r.internalizado||0)+d.internalizado;
   }
+  function previsaoAba(titulo) {
+    // O nome da aba representa a previsão de entrega no ciclo V1 2027 (ano de produção 2026).
+    var m=/(\d{1,2})-(\d{1,2})(?:-(\d{4}))?\s*$/.exec(String(titulo||''));
+    return m ? pgTempSasAdaptDiaISO_(m[1]+'/'+m[2]+'/'+(m[3]||'2026')) : '';
+  }
+  function previsaoDemanda(datas) {
+    var entradas=Array.from(datas.entries()).sort(function(a,b){return (a[0]||'9999').localeCompare(b[0]||'9999');});
+    return entradas.map(function(p){var data=p[0]?pgTempSasAdaptData_(p[0]):'Sem data';return entradas.length>1?data+' ('+p[1]+')':data;}).join(' | ');
+  }
   (janelas||[]).forEach(function(aba){
+    var previsao=previsaoAba(aba.titulo);
     var id=String(aba.id), m=/^JANELA[\s_-]*([123])(?:\b|$)/.exec(normal(aba.titulo)), n=abas[id]||(m&&Number(m[1]));
     var v=aba.valores||[], h=(v[0]||[]).map(normal);
     var c={kit:h.indexOf('COD KIT'),sku:h.indexOf('COMPONENTE'),cd:h.indexOf('CD'),pedido:h.indexOf('PEDIDO')};
@@ -700,8 +710,9 @@ function pgTempSasAdaptConciliarJanelas_(janelas, saidasMapa, internalizado) {
       if(!kit||!sku||!cd||!pedido)throw new Error('Referência incompleta: '+aba.titulo+' linha '+(i+2));
       pedidos.add(JSON.stringify([pedido,kit,cd]));
       var g=grupo(kit,sku,cd);
-      if(!g.demandas.has(n))g.demandas.set(n,{total:0,origens:[]});
+      if(!g.demandas.has(n))g.demandas.set(n,{total:0,origens:[],datas:new Map()});
       var d=g.demandas.get(n);d.total+=q;d.origens.push(aba.titulo.trim()+'!K'+(i+2));
+      d.datas.set(previsao,(d.datas.get(previsao)||0)+q);
     });
     r.pedidos+=pedidos.size;
   });
@@ -728,7 +739,7 @@ function pgTempSasAdaptConciliarJanelas_(janelas, saidasMapa, internalizado) {
     var recebido=Object.prototype.hasOwnProperty.call(recebidos,ki)?numero(recebidos[ki]):null;
     Array.from(g.demandas.keys()).sort(function(a,b){return a-b;}).forEach(function(n){
       var d=g.demandas.get(n);demand+=d.total;
-      linhas.push({janela:'Janela '+n,kit:g.kit,sku:g.sku,destino:g.destino,total:d.total,mapaSolicitado:0,coletado:0,entregue:0,internalizado:null,aConferir:0,saldo:0,status:'Sem mapa',origens:d.origens.join(' | '),refs:[],ocupado:0});
+      linhas.push({janela:'Janela '+n,kit:g.kit,sku:g.sku,destino:g.destino,total:d.total,previsaoEntrega:previsaoDemanda(d.datas),mapaSolicitado:0,coletado:0,entregue:0,internalizado:null,aConferir:0,saldo:0,status:'Sem mapa',origens:d.origens.join(' | '),refs:[],ocupado:0});
     });
     function ordem(p){return p.dataColeta||p.dataEntrega||'9999-12-31';}
     var parcelas=Array.from(g.parcelas.values()).sort(function(a,b){

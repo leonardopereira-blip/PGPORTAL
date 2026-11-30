@@ -155,3 +155,18 @@ test('novo recebido Fortaleza é consumido uma só vez entre janelas, sem altera
   assert.deepEqual(withoutReceipt(depois), withoutReceipt(antes),
     'toda a saída de janelas, mapas, coletas, entregas, NFs e saldos é preservada');
 });
+
+
+test('previsão de entrega usa a data da aba física e preserva volumes por data e CD',()=>{
+  const js=[janela('0',[linha('P','K','S',100),linha('P','K','S',25,'Fortaleza - CE')],'Janela_1 - 25-08'),
+    janela('676724057',[linha('Q','K','S',40)],'Janela_1 - 29-09'),
+    janela('1073453236',[linha('R','K','S',10)],'Janela_1 - 13-10 '),
+    janela('1744242808',[linha('T','K','S',15)],'Janela-1 - 15-10'),
+    janela('1214924467',[linha('U','K','S',20)],'Janela_1 - 29-10'),
+    janela('1546857491',[linha('V','K','S',30)],'Janela_2 - 13-10 '),
+    janela('1758854262',[linha('W','K','S',5)],'Janela_3 - 28-10')];
+  const r=contexto.pgTempSasAdaptConciliarJanelas_(js,[],{});
+  const rows=Array.from(r.athosPorSku,x=>[x.janela,x.destino,x.total,x.previsaoEntrega]);
+  assert.deepEqual(rows,[['Janela 1','CD FOR',25,'25/08/2026'],['Janela 1','CD JDI',165,'25/08/2026 (100) | 29/09/2026 (40) | 13/10/2026 (10) | 15/10/2026 (15)'],['Janela 2','CD JDI',50,'13/10/2026 (30) | 29/10/2026 (20)'],['Janela 3','CD JDI',5,'28/10/2026']]);
+  assert.equal(r.tiragemJanelas,245);
+});
