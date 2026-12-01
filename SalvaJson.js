@@ -1146,7 +1146,9 @@ function preservarCacheV1ParaV2() {
   if(!Array.isArray(publicados)) throw Error('V2: dashboard publicado inválido.');
   var v1=publicados.filter(function(l){return !pgV2EhEnvioAtual_(l);});
   if(!v1.length)throw Error('V2: nenhuma linha legada para preservar.');
-  var mapa=pgV2LerArquivoObrigatorio_('cache_mapa.json');
+  var mapaJson=lerJSONDoDrive('cache_mapa.json',true);
+  var mapa=mapaJson && mapaJson!=='[]' ? JSON.parse(mapaJson) : getDadosMapaSaida();
+  if(!mapa || Array.isArray(mapa) || mapa._ERRO_CRITICO || !mapa.__agendaTPCompleta)throw Error('V2: nao foi possivel preservar mapa V1.');
   if(!salvarJSONNoDrive('cache_v1_mapa_backup.json',mapa))throw Error('V2: falha no backup do mapa.');
   if(!salvarJSONNoDrive('cache_v1_dashboard_backup.json',v1))throw Error('V2: falha no backup do dashboard.');
   return {preservado:true,registros:v1.length};
@@ -1185,7 +1187,8 @@ function ativarV2FontesDiretas() {
   if(!dados.length||!carga.linhas.length||mapa._ERRO_CRITICO)throw Error('V2: carga inválida.');
   // Salvar o mapa antes do dashboard para que a primeira abertura da V2 já o encontre.
   // Caso a publicação do dashboard falhe, restabelecer o mapa anterior.
-  var mapaAnterior=pgV2LerArquivoObrigatorio_('cache_mapa.json');
+  var mapaAnteriorJson=lerJSONDoDrive('cache_mapa.json',true);
+  var mapaAnterior=mapaAnteriorJson && mapaAnteriorJson!=='[]' ? JSON.parse(mapaAnteriorJson) : pgV2LerArquivoObrigatorio_('cache_v1_mapa_backup.json');
   if(!salvarJSONNoDrive('cache_mapa.json',mapa))throw Error('V2: mapa não publicado.');
   var r;
   try {
@@ -1201,4 +1204,8 @@ function ativarV2FontesDiretas() {
 }
 
 // Entrada única para execução manual no Apps Script.
-function liberarV2() { return ativarV2FontesDiretas(); }
+function liberarV2() {
+  var token=pgReservarCachePorCopia_();
+  try { return ativarV2FontesDiretas(); }
+  finally { pgLiberarCachePorCopia_(token); }
+}
