@@ -1142,7 +1142,7 @@ function pgV2EhEnvioAtual_(l) {
 // Backup V1 em partes limitadas por tamanho, com manifesto publicado por ultimo.
 // O nome antigo fica reservado para leitura de backups anteriores.
 var PG_V1_BACKUP_MANIFESTO_ = 'cache_v1_dashboard_backup_indice.json';
-var PG_V1_BACKUP_MAX_CHARS_ = 2000000;
+var PG_V1_BACKUP_MAX_CHARS_ = 8000000; // <=24 MB UTF-8; abaixo do limite do Blob, com menos chamadas Drive.
 function pgV1BackupPartes_(linhas) {
   var partes=[], itens=[], tamanho=2;
   linhas.forEach(function(linha){
