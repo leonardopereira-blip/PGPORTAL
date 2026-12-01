@@ -1139,23 +1139,73 @@ function pgV2LerArquivoObrigatorio_(nome) {
 function pgV2EhEnvioAtual_(l) {
   return pgV2Norm_(l.ENVIO || l.Envio)==='V2' && (!l.CICLO || pgV2Texto_(l.CICLO)==='2027');
 }
-function preservarCacheV1ParaV2() {
+// Backup V1 em partes limitadas por tamanho, com manifesto publicado por ultimo.
+// O nome antigo fica reservado para leitura de backups anteriores.
+var PG_V1_BACKUP_MANIFESTO_ = 'cache_v1_dashboard_backup_indice.json';
+var PG_V1_BACKUP_MAX_CHARS_ = 2000000;
+function pgV1BackupPartes_(linhas) {
+  var partes=[], itens=[], tamanho=2;
+  linhas.forEach(function(linha){
+    var json=JSON.stringify(linha);
+    if(json.length+2>PG_V1_BACKUP_MAX_CHARS_)throw Error('V1: registro excede limite seguro.');
+    var adicional=json.length+(itens.length?1:0);
+    if(itens.length && tamanho+adicional>PG_V1_BACKUP_MAX_CHARS_){
+      partes.push(itens);itens=[];tamanho=2;adicional=json.length;
+    }
+    itens.push(linha);tamanho+=adicional;
+  });
+  if(itens.length)partes.push(itens);
+  return partes;
+}
+function pgV1LerBackupDashboard_() {
+  var raw=lerJSONDoDrive(PG_V1_BACKUP_MANIFESTO_,true);
+  if(raw && raw!=='[]'){
+    var m=JSON.parse(raw);
+    if(m.versao!==1||!Array.isArray(m.partes)||!m.partes.length||!Number.isInteger(m.registros)||m.registros<1)throw Error('V1: manifesto invalido.');
+    var linhas=[],vistos=Object.create(null);
+    m.partes.forEach(function(p){
+      if(!/^cache_v1_dashboard_backup_[a-zA-Z0-9_-]+_parte_[0-9]+\.json$/.test(p.arquivo)||vistos[p.arquivo])throw Error('V1: parte invalida no manifesto.');
+      vistos[p.arquivo]=true;
+      var parte=pgV2LerArquivoObrigatorio_(p.arquivo);
+      if(!Array.isArray(parte)||parte.length!==p.registros)throw Error('V1: parte incompleta '+p.arquivo);
+      parte.forEach(function(l){linhas.push(l);});
+    });
+    if(linhas.length!==m.registros||linhas.some(pgV2EhEnvioAtual_))throw Error('V1: backup inconsistente.');
+    return linhas;
+  }
   var antigo=lerJSONDoDrive('cache_v1_dashboard_backup.json',true);
-  if (antigo && antigo!=='[]') return {preservado:true,existente:true};
+  if(antigo&&antigo!=='[]'){
+    var v1=JSON.parse(antigo);
+    if(!Array.isArray(v1)||!v1.length||v1.some(pgV2EhEnvioAtual_))throw Error('V1: backup anterior invalido.');
+    return v1;
+  }
+  return null;
+}
+function preservarCacheV1ParaV2() {
+  var existente=pgV1LerBackupDashboard_();
+  if(existente)return {preservado:true,existente:true,registros:existente.length};
   var publicados=JSON.parse(pgJuntarFatiasDashboard_() || lerJSONDoDrive(CACHE_DASHBOARD_ATIVO,true));
-  if(!Array.isArray(publicados)) throw Error('V2: dashboard publicado inválido.');
+  if(!Array.isArray(publicados))throw Error('V2: dashboard publicado inválido.');
   var v1=publicados.filter(function(l){return !pgV2EhEnvioAtual_(l);});
   if(!v1.length)throw Error('V2: nenhuma linha legada para preservar.');
   var mapaJson=lerJSONDoDrive('cache_mapa.json',true);
   var mapa=mapaJson && mapaJson!=='[]' ? JSON.parse(mapaJson) : getDadosMapaSaida();
   if(!mapa || Array.isArray(mapa) || mapa._ERRO_CRITICO || !mapa.__agendaTPCompleta)throw Error('V2: nao foi possivel preservar mapa V1.');
   if(!salvarJSONNoDrive('cache_v1_mapa_backup.json',mapa))throw Error('V2: falha no backup do mapa.');
-  if(!salvarJSONNoDrive('cache_v1_dashboard_backup.json',v1))throw Error('V2: falha no backup do dashboard.');
-  return {preservado:true,registros:v1.length};
+  var geracao=Utilities.getUuid(),partes=pgV1BackupPartes_(v1);
+  var indice={versao:1,geradoEm:new Date().toISOString(),registros:v1.length,partes:[]};
+  partes.forEach(function(parte,i){
+    var arquivo='cache_v1_dashboard_backup_'+geracao+'_parte_'+(i+1)+'.json';
+    if(!salvarJSONNoDrive(arquivo,parte))throw Error('V1: falha ao gravar '+arquivo);
+    indice.partes.push({arquivo:arquivo,registros:parte.length});
+  });
+  if(!salvarJSONNoDrive(PG_V1_BACKUP_MANIFESTO_,indice))throw Error('V1: falha ao publicar manifesto do backup.');
+  console.log('[V1] Backup preservado: '+v1.length+' registros em '+partes.length+' partes.');
+  return {preservado:true,registros:v1.length,partes:partes.length};
 }
 function pgV2PrepararDashboardDireto_() {
-  var v1=pgV2LerArquivoObrigatorio_('cache_v1_dashboard_backup.json');
-  if(!Array.isArray(v1)||v1.some(pgV2EhEnvioAtual_))throw Error('V2: backup legado inválido.');
+  var v1=pgV1LerBackupDashboard_();
+  if(!Array.isArray(v1)||!v1.length||v1.some(pgV2EhEnvioAtual_))throw Error('V2: backup legado inválido.');
   var carga=pgV2CargaDireta_();
   gerarJSONsV2Diretos();
   return v1.concat(carga.linhas);
