@@ -98,6 +98,7 @@ function getDadosDashboard() {
 
 // A FUNÇÃO ORIGINAL RENOMEADA (A "LEITURA TURBO REVISADA")
 function _processarDadosDashboardBruto() {
+  if (typeof pgV2DiretoAtivo_ === "function" && pgV2DiretoAtivo_()) return pgV2PrepararDashboardDireto_();
   pgValidarCabecalhosDashboard_();
   var result = [];
 
@@ -764,6 +765,7 @@ function getDadosCaixas() {
 }
 
 function getDadosMapaSaida() {
+  if (typeof pgV2DiretoAtivo_ === "function" && pgV2DiretoAtivo_()) return pgV2MapaDiretoComLegado_();
   try {
     // AT/AU guardam as datas TP e AX o envio usado pela formula do PCP.
     var data = pgLerAbaCache_(['MAPA DE SAÍDA', 'MAPA DE SAIDA', 'MAPA DE SAIDA '], 53);
@@ -919,9 +921,9 @@ function pgV2Texto_(v){return String(v==null?"":v).trim();}
 
 function pgV2Norm_(v){return pgV2Texto_(v).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").toUpperCase();}
 
-function pgV2Grafica_(v){var n=pgV2Norm_(v);if(n==="ANTIHAS")return "ANTILHAS";if(n.replace(/[\s._&-]/g,"")==="LOGPRINT")return "LOGPRINT";if(n.replace(/[\s._-]/g,"")==="STAR7")return "STAR 7";if(n==="EMBALART")return "EMBALARTE";return n;}
+function pgV2Grafica_(v){var n=pgV2Norm_(v);if(n==="ANTIHAS")return "ANTILHAS";if(n.replace(/[\s._&-]/g,"")==="LOGPRINT")return "LOGPRINT";if(n.replace(/[\s._-]/g,"")==="STAR7")return "STAR 7";if(n==="EMBALART")return "EMBALARTE";if(n==="TRATTO")return "FELK";return n;}
 
-function pgV2Destino_(v){var n=pgV2Norm_(v);if(/^(CD\s*)?(JDI|JUNDIAI)(\s*-\s*SP)?$/.test(n))return "CD JDI";if(/^(CD\s*)?(FOR|FORTALEZA|ITAITINGA)(\s*-\s*CE)?$/.test(n))return "CD FOR";if(/^(CD\s*)?(RP|RIBEIRAO PRETO)(\s*-\s*SP)?$/.test(n))return "CD RP";return pgV2Grafica_(n);}
+function pgV2Destino_(v){var n=pgV2Norm_(v);if(/^(CD\s*)?(JDI|JUNDIAI)(\s*-\s*SP)?$/.test(n))return "CD JDI";if(/^(CD\s*)?(FOR|FORTALEZA|ITAITINGA)(\s*-\s*CE)?$/.test(n))return "CD FOR";if(/^(CD\s*)?(RP|RIBEIRAO PRETO)(\s*-\s*SP)?$/.test(n))return "CD RP";if(n==="KN ACABADORA")return "KN";if(n==="RAIZES ACABADORA")return "RAIZES";return pgV2Grafica_(n);}
 
 function pgV2Data_(v){if(v===""||v==null)return "";var s=pgV2Texto_(v);if(v instanceof Date)return isNaN(v.getTime())?"":v.toISOString().slice(0,10);if(typeof v==="number"){if(v<1||v>73050)return "";return new Date(Date.UTC(1899,11,30)+Math.floor(v)*86400000).toISOString().slice(0,10);}var m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);if(m)s=m[3]+"-"+("0"+m[2]).slice(-2)+"-"+("0"+m[1]).slice(-2);var a=/^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(s);if(!a)return "";var d=new Date(a[1]+"T00:00:00Z");return !isNaN(d.getTime())&&d.toISOString().slice(0,10)===a[1]?a[1]:"";}
 
@@ -947,7 +949,7 @@ function pgV2AdaptarPCP_(matriz,acab,linhaCabecalho){
   Object.keys(o).forEach(function(h){if(/\b(?:plan|real|baseline)\b|^META DE ENTREGA NO CD$|^DATA LIMITE DE COLETA$|^Inicio de envio material$|^Final do envio de material$|^Data entrega final$/i.test(h)&&!/atraso/i.test(h)&&!/^Tiragem/i.test(h)){var d=pgV2Data_(o[h]);if(d)o[h]=d;else delete o[h];}});
   o._SOURCE=acab?"ACABADORA":"PCP";o._PG_V2_FONTE_DIRETA=true;o._PG_V2_LINHA_ORIGEM=i+linhaCabecalho+1;
   o._PG_TP_LINHA=1000000+i+linhaCabecalho+1;
-  o.GRAFICA_FINAL=grafica;o.MARCA_FINAL=marca;o.SKU_REAL=sku;o.UNIDADE=marca;o["GRÁFICA"]=grafica;
+  o._PG_V2_GRAFICA_ORIGINAL=o["GRÁFICA"]||"";o._PG_V2_GRAFICA_ORIGEM_ORIGINAL=o["GRÁFICA DE ORIGEM"]||"";o.GRAFICA_FINAL=grafica;o.MARCA_FINAL=marca;o.SKU_REAL=sku;o.UNIDADE=marca;o["GRÁFICA"]=grafica;
   o.CD_DESTINO_PCP_ORIGINAL=rawDestino||"";o.CD_DESTINO=destino;o["CD DESTINO"]=destino;o.CD_MAPA=destino;o.CD_FINAL=destino;o.CD=destino;o.CK=destino;
   o["GRÁFICA_MAPA"]=grafica;o.S=grafica;o.R=destino;o.Chave=chave;o.CHAVE_PESQUISA_COCKPIT=chave;o.JOIN_KEY=join;o.Chave_mapa=join;
   o._PG_TP_CHAVE_FORECAST=[destino,grafica,sku,"V2"].join("");o["CD+GRAF+SKU+ENVIO"]=o._PG_TP_CHAVE_FORECAST;o["CD+SKU+ENVIO"]=[destino,sku,"V2"].join("");o["SKU+ENVIO"]=sku+"V2";o["chave_marca_mapa"]=sku+grafica+"V2";
