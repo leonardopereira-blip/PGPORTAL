@@ -791,7 +791,7 @@ window.pgMetricasAcabamentoRealV46 = function(tRef, hojeIso, agrupar, cortePlano
 
     // 🎯 2. RENDERIZA OS CHECKBOXES DO FUNIL 
     let checkFunil = "";
-    const fasesDefaultFunil = ['env', 'rec', 'apv', 'imp', 'cus', 'oc', 'acab', 'kit', 'col_mapa', 'col_tp', 'ent_tp', 'ent_cd'];
+    const fasesDefaultFunil = ['env', 'rec', 'apv', 'imp', 'cus', 'oc', 'acab', 'kit', 'col_mapa', 'int_cd'];
     FASES.forEach((f) => { 
         let isChecked = fasesDefaultFunil.includes(f.id) ? 'checked' : '';
         checkFunil += `<label class="flex items-center gap-1 cursor-pointer bg-slate-50 px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 transition-colors"><input type="checkbox" class="chk-fase-funil" value="${f.id}" onchange="window.processarFunil()" ${isChecked}> <span style="color:${f.corLinha}">${f.nome}</span></label>`; 
@@ -3592,6 +3592,9 @@ let tRef = document.getElementById('filtroReferencia').value;
     if(fasesAtivasIds.length === 0) fasesAtivasIds = FASES.map(f => f.id);
 
     let fasesAtivas = FASES.filter(f => fasesAtivasIds.includes(f.id));
+    const somenteV2 = (dadosFiltrados || []).length > 0 && (dadosFiltrados || []).every(l => l._PG_V2_FONTE_DIRETA);
+    if (somenteV2) fasesAtivas = fasesAtivas.filter(f => f.id !== 'ent_cd');
+    document.querySelectorAll('.chk-fase-funil[value="ent_cd"], .chk-fase-curva[value="ent_cd"]').forEach(cb => { const label=cb.closest('label'); if(label) label.hidden=somenteV2; });
 
     const initVolumeFase = () => ({ pendenciasMapaAY: 0, base: 0, real: 0, planAtHoje: 0, pendenteVencido: 0 });
     const initFase = () => ({ ...initVolumeFase(), pcp: initVolumeFase(), acab: initVolumeFase() });
