@@ -129,7 +129,7 @@
     // Agenda independente de AZ/EB. O matching usa a grafica da quantidade (S).
     const identidadeAgenda = linha => {
         const id = identidadeLinha(linha);
-        if (id.acabadora) id.partes[1] = normal(primeiro(linha,
+        if (id.acabadora && !linha?._PG_V2_FONTE_DIRETA) id.partes[1] = normal(primeiro(linha,
             ['GRÁFICA_MAPA', 'GRÁFICA DE ORIGEM', 'S', 'GRAFICA_FINAL', 'GRÁFICA', 'GRAFICA', 'AD']));
         return { ...id, chave: chave([...id.partes, id.envio]),
             completa: id.partes.every(textoCompleto) && textoCompleto(id.envio) };
@@ -149,7 +149,7 @@
         if (!id.completa || !indice) return [];
         const candidatos = indice.grupos.get(chave(id.partes)) || [];
         return candidatos.filter(({ evento, envio }) =>
-            (id.acabadora || envio === id.envio) && evento.volumeColetado > 0);
+            (linha?._PG_V2_FONTE_DIRETA ? (evento._PG_V2_APP && envio === id.envio) : (!evento._PG_V2_APP && (id.acabadora || envio === id.envio))) && evento.volumeColetado > 0);
     }
     window.pgCodigosMapasColetadosTPLinha = function(linha) {
         return [...new Set(mapasColetadosLinha(linha)
@@ -217,7 +217,7 @@
                 const excecao = temExcecao(dono, id) || (indice.forecastColeta.has(chaveForecast) ? 'forecast-soberano' : '');
                 if (excecao) { descartar(excecao, volume); return; }
                 totaisFormula.set(k, (totaisFormula.get(k) || 0) + volume);
-                if (dt && dt.slice(0, 4) !== '2026') dt = data(primeiro(dono,
+                if (!dono?._PG_V2_FONTE_DIRETA && dt && dt.slice(0, 4) !== '2026') dt = data(primeiro(dono,
                     ['DT_ENTREGA_DG', id.acabadora ? 'BU' : 'DG']));
                 if (!dt) { descartar('data-agendada-ausente-ou-invalida', volume); return; }
                 if (dt < hoje && novaQuantidade === null) return;
@@ -327,7 +327,7 @@
                 return legado('forecast-soberano');
             }
         }
-        const mesmaVersao = r => identidade.acabadora || r.envio === identidade.envio;
+        const mesmaVersao = r => linha?._PG_V2_FONTE_DIRETA ? r.envio === identidade.envio && !!r.evento?._PG_V2_APP : (!r.evento?._PG_V2_APP && (identidade.acabadora || r.envio === identidade.envio));
         const candidatos = (indice.grupos.get(chave(identidade.partes)) || []).filter(mesmaVersao);
         detalhe.candidatos = candidatos.length;
         // Operacoes exclusivas do PCP conservam seu realizado datado e ficam identificadas.
@@ -351,7 +351,7 @@
             somaAN += volume;
             let dt = data(tipo === 'entrega' ? evento.entregaTP : evento.coletaTP);
             // A regra de ano da planilha continua usando DG, sem corrigir a base.
-            if (evento.eventoTPVersao === 2 && dt && dt.slice(0, 4) !== '2026') {
+            if (!linha?._PG_V2_FONTE_DIRETA && evento.eventoTPVersao === 2 && dt && dt.slice(0, 4) !== '2026') {
                 dt = data(primeiro(linha, ['DT_ENTREGA_DG', identidade.acabadora ? 'BU' : 'DG']));
             }
             if (!dt) { descartar('data-do-movimento-ausente-ou-invalida', volume); continue; }

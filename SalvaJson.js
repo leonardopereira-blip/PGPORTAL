@@ -396,11 +396,11 @@ function getDadosDashboard_Cache() {
   try { return JSON.parse(json); } catch (e) { return json; }
 }
 
-function atualizarCacheDashboard() {
+function atualizarCacheDashboard(dadosPreparados) {
   var inicio = Date.now();
   console.log('[cache] Dashboard: iniciando leitura das planilhas');
   var dadosPCP;
-  try { dadosPCP = _processarDadosDashboardBruto(); } catch (e) {
+  try { dadosPCP = Array.isArray(dadosPreparados) ? dadosPreparados : (pgV2DiretoAtivo_() ? pgV2PrepararDashboardDireto_() : _processarDadosDashboardBruto()); } catch (e) {
     if (e.refNoCabecalhoDashboard) return pgAdiarDashboardPorRef_(e);
     throw e;
   }
@@ -467,7 +467,7 @@ function pgAtualizarArquivoCache_(arquivo, carregar) {
 // cache_pre_producao.json (Resumo Executivo) e gerado pelo projeto do Resumo Executivo.
 
 function atualizarCacheMapa() {
-  pgAtualizarArquivoCache_('cache_mapa.json', getDadosMapaSaida);
+  pgAtualizarArquivoCache_('cache_mapa.json', pgV2DiretoAtivo_() ? pgV2MapaDiretoComLegado_ : getDadosMapaSaida);
   return atualizarAcompanhamentoMapa();
 }
 
@@ -485,7 +485,7 @@ function atualizarTodoOCache() {
     ['cache_alocacao.json', getDadosAlocacao],
     ['cache_chamados.json', getDadosChamados],
     ['cache_caixas.json', getDadosCaixas],
-    ['cache_mapa.json', getDadosMapaSaida],
+    ['cache_mapa.json', pgV2DiretoAtivo_() ? pgV2MapaDiretoComLegado_ : getDadosMapaSaida],
     ['cache_observacoes.json', pgBuscarHistoricoObsGiroCacheSeguro_]
   ];
   etapas.forEach(function(etapa) {
@@ -1124,3 +1124,88 @@ function gerarPlanilhaReportExecutiva(payload) {
 }
 
 // PG_REPORT_EXPORT_SHEETS_V14
+
+// V2: a promoção é explícita; a atualização geral usa fontes diretas após ativação.
+// V1 permanece como snapshot separado até que seja solicitado seu fechamento.
+function pgV2DiretoAtivo_() {
+  return typeof PropertiesService !== 'undefined' && typeof PropertiesService.getScriptProperties === 'function' &&
+    PropertiesService.getScriptProperties().getProperty('PG_V2_DIRETO_ATIVO') === 'SIM';
+}
+function pgV2LerArquivoObrigatorio_(nome) {
+  var dados=JSON.parse(lerJSONDoDrive(nome,true));
+  if (!dados || (Array.isArray(dados) && !dados.length)) throw Error('V2: backup ausente ou vazio: '+nome);
+  return dados;
+}
+function pgV2EhEnvioAtual_(l) {
+  return pgV2Norm_(l.ENVIO || l.Envio)==='V2' && (!l.CICLO || pgV2Texto_(l.CICLO)==='2027');
+}
+function preservarCacheV1ParaV2() {
+  var antigo=lerJSONDoDrive('cache_v1_dashboard_backup.json',true);
+  if (antigo && antigo!=='[]') return {preservado:true,existente:true};
+  var publicados=JSON.parse(pgJuntarFatiasDashboard_() || lerJSONDoDrive(CACHE_DASHBOARD_ATIVO,true));
+  if(!Array.isArray(publicados)) throw Error('V2: dashboard publicado inválido.');
+  var v1=publicados.filter(function(l){return !pgV2EhEnvioAtual_(l);});
+  if(!v1.length)throw Error('V2: nenhuma linha legada para preservar.');
+  var mapaJson=lerJSONDoDrive('cache_mapa.json',true);
+  var mapa=mapaJson && mapaJson!=='[]' ? JSON.parse(mapaJson) : getDadosMapaSaida();
+  if(!mapa || Array.isArray(mapa) || mapa._ERRO_CRITICO || !mapa.__agendaTPCompleta)throw Error('V2: nao foi possivel preservar mapa V1.');
+  if(!salvarJSONNoDrive('cache_v1_mapa_backup.json',mapa))throw Error('V2: falha no backup do mapa.');
+  if(!salvarJSONNoDrive('cache_v1_dashboard_backup.json',v1))throw Error('V2: falha no backup do dashboard.');
+  return {preservado:true,registros:v1.length};
+}
+function pgV2PrepararDashboardDireto_() {
+  var v1=pgV2LerArquivoObrigatorio_('cache_v1_dashboard_backup.json');
+  if(!Array.isArray(v1)||v1.some(pgV2EhEnvioAtual_))throw Error('V2: backup legado inválido.');
+  var carga=pgV2CargaDireta_();
+  gerarJSONsV2Diretos();
+  return v1.concat(carga.linhas);
+}
+function pgV2MapaDiretoComLegado_() {
+  var mapa=pgV2LerArquivoObrigatorio_('cache_v1_mapa_backup.json');
+  if(Array.isArray(mapa))throw Error('V2: backup do mapa inválido.');
+  var carga=pgV2CargaDireta_();
+  // O mapa legado conserva a V1. Os registros V2 do APP não se somam à cópia antiga.
+  Object.keys(mapa).forEach(function(k){
+    if(Array.isArray(mapa[k]))mapa[k]=mapa[k].filter(function(e){return !e||pgV2Norm_(e.envio)!=='V2';});
+  });
+  carga.eventos.forEach(function(e){
+    var k=e.chaveMapa;(mapa[k]||(mapa[k]=[])).push(e);
+  });
+  if(!Array.isArray(mapa.__linhasFisicas))mapa.__linhasFisicas=[];
+  Array.prototype.push.apply(mapa.__linhasFisicas,carga.eventos);
+  mapa.__agendaTPGeradoEm=new Date().toISOString();
+  return mapa;
+}
+// Executar somente após auditoria dos JSONs V2 no DEV.
+// Nunca cria datas de armazém/OKR nem inventa saldo de internalização.
+function ativarV2FontesDiretas() {
+  var carga=pgV2CargaDireta_();
+  preservarCacheV1ParaV2();
+  var dados=pgV2PrepararDashboardDireto_();
+  var mapa=pgV2MapaDiretoComLegado_();
+  // Validação antes de substituir os arquivos operacionais.
+  if(!dados.length||!carga.linhas.length||mapa._ERRO_CRITICO)throw Error('V2: carga inválida.');
+  // Salvar o mapa antes do dashboard para que a primeira abertura da V2 já o encontre.
+  // Caso a publicação do dashboard falhe, restabelecer o mapa anterior.
+  var mapaAnteriorJson=lerJSONDoDrive('cache_mapa.json',true);
+  var mapaAnterior=mapaAnteriorJson && mapaAnteriorJson!=='[]' ? JSON.parse(mapaAnteriorJson) : pgV2LerArquivoObrigatorio_('cache_v1_mapa_backup.json');
+  if(!salvarJSONNoDrive('cache_mapa.json',mapa))throw Error('V2: mapa não publicado.');
+  var r;
+  try {
+    r=atualizarCacheDashboard(dados);
+    if(!r||!r.registros)throw Error('V2: dashboard não publicado.');
+  } catch(e) {
+    salvarJSONNoDrive('cache_mapa.json',mapaAnterior);
+    throw e;
+  }
+  PropertiesService.getScriptProperties().setProperty('PG_V2_DIRETO_ATIVO','SIM');
+  try{CacheService.getScriptCache().remove('DADOS_DASHBOARD_metadata');}catch(e){}
+  return {dashboard:r,auditoria:carga.auditoria};
+}
+
+// Entrada única para execução manual no Apps Script.
+function liberarV2() {
+  var token=pgReservarCachePorCopia_();
+  try { return ativarV2FontesDiretas(); }
+  finally { pgLiberarCachePorCopia_(token); }
+}
