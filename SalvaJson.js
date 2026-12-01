@@ -1128,7 +1128,7 @@ function gerarPlanilhaReportExecutiva(payload) {
 // V2: a promoção é explícita; a atualização geral usa fontes diretas após ativação.
 // V1 permanece como snapshot separado até que seja solicitado seu fechamento.
 function pgV2DiretoAtivo_() {
-  return typeof PropertiesService !== 'undefined' &&
+  return typeof PropertiesService !== 'undefined' && typeof PropertiesService.getScriptProperties === 'function' &&
     PropertiesService.getScriptProperties().getProperty('PG_V2_DIRETO_ATIVO') === 'SIM';
 }
 function pgV2LerArquivoObrigatorio_(nome) {
@@ -1179,15 +1179,26 @@ function pgV2MapaDiretoComLegado_() {
 function ativarV2FontesDiretas() {
   var carga=pgV2CargaDireta_();
   preservarCacheV1ParaV2();
-  gerarJSONsV2Diretos();
   var dados=pgV2PrepararDashboardDireto_();
   var mapa=pgV2MapaDiretoComLegado_();
   // Validação antes de substituir os arquivos operacionais.
   if(!dados.length||!carga.linhas.length||mapa._ERRO_CRITICO)throw Error('V2: carga inválida.');
-  var r=atualizarCacheDashboard(dados);
-  if(!r||!r.registros)throw Error('V2: dashboard não publicado.');
+  // Salvar o mapa antes do dashboard para que a primeira abertura da V2 já o encontre.
+  // Caso a publicação do dashboard falhe, restabelecer o mapa anterior.
+  var mapaAnterior=pgV2LerArquivoObrigatorio_('cache_mapa.json');
   if(!salvarJSONNoDrive('cache_mapa.json',mapa))throw Error('V2: mapa não publicado.');
+  var r;
+  try {
+    r=atualizarCacheDashboard(dados);
+    if(!r||!r.registros)throw Error('V2: dashboard não publicado.');
+  } catch(e) {
+    salvarJSONNoDrive('cache_mapa.json',mapaAnterior);
+    throw e;
+  }
   PropertiesService.getScriptProperties().setProperty('PG_V2_DIRETO_ATIVO','SIM');
   try{CacheService.getScriptCache().remove('DADOS_DASHBOARD_metadata');}catch(e){}
   return {dashboard:r,auditoria:carga.auditoria};
 }
+
+// Entrada única para execução manual no Apps Script.
+function liberarV2() { return ativarV2FontesDiretas(); }
