@@ -791,7 +791,7 @@ window.pgMetricasAcabamentoRealV46 = function(tRef, hojeIso, agrupar, cortePlano
 
     // 🎯 2. RENDERIZA OS CHECKBOXES DO FUNIL 
     let checkFunil = "";
-    const fasesDefaultFunil = ['env', 'rec', 'apv', 'imp', 'cus', 'oc', 'acab', 'kit', 'col_mapa', 'int_cd'];
+    const fasesDefaultFunil = ['env', 'rec', 'apv', 'imp', 'cus', 'oc', 'acab', 'kit', 'col_mapa', 'col_tp', 'ent_tp', 'int_cd'];
     FASES.forEach((f) => { 
         let isChecked = fasesDefaultFunil.includes(f.id) ? 'checked' : '';
         checkFunil += `<label class="flex items-center gap-1 cursor-pointer bg-slate-50 px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 transition-colors"><input type="checkbox" class="chk-fase-funil" value="${f.id}" onchange="window.processarFunil()" ${isChecked}> <span style="color:${f.corLinha}">${f.nome}</span></label>`; 
@@ -1024,7 +1024,7 @@ window.pgAnexarDadosDashboard = function(fatia) {
                         ${Array.from(window.listasMultiProducao[key]).sort().map(val => `
                             <div class="flex justify-between items-center hover:bg-slate-100 p-1 rounded border border-transparent hover:border-slate-200 group/item transition-colors">
                                 <label class="flex items-start gap-2 text-[11px] cursor-pointer font-bold text-slate-700 flex-1">
-                                    <input type="checkbox" value="${val}" class="chk-geral-${idCat} mt-0.5" ${key === 'Envio' && val !== 'V1' ? '' : 'checked'} onchange="window.aplicarFiltros()">
+                                    <input type="checkbox" value="${val}" class="chk-geral-${idCat} mt-0.5" ${key === 'Envio' && val !== 'V2' ? '' : 'checked'} onchange="window.aplicarFiltros()">
                                     <span class="whitespace-normal leading-tight">${key === 'Meta Aplicada' && /^\d{4}-\d{2}-\d{2}$/.test(val) ? val.slice(8,10) + '/' + val.slice(5,7) + '/' + val.slice(0,4) : val}</span>
                                 </label>
                                 <button onclick="window.checkOnlyGeral('${idCat}', '${val}')" class="hidden group-hover/item:block text-[9px] bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded font-black border border-indigo-200 hover:bg-indigo-600 hover:text-white transition-colors">Único</button>
