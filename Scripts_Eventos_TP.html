@@ -327,7 +327,7 @@
                 return legado('forecast-soberano');
             }
         }
-        const mesmaVersao = r => identidade.acabadora || r.envio === identidade.envio;
+        const mesmaVersao = r => linha?._PG_V2_FONTE_DIRETA ? r.envio === identidade.envio && !!r.evento?._PG_V2_APP : (identidade.acabadora || r.envio === identidade.envio);
         const candidatos = (indice.grupos.get(chave(identidade.partes)) || []).filter(mesmaVersao);
         detalhe.candidatos = candidatos.length;
         // Operacoes exclusivas do PCP conservam seu realizado datado e ficam identificadas.
@@ -351,7 +351,7 @@
             somaAN += volume;
             let dt = data(tipo === 'entrega' ? evento.entregaTP : evento.coletaTP);
             // A regra de ano da planilha continua usando DG, sem corrigir a base.
-            if (evento.eventoTPVersao === 2 && dt && dt.slice(0, 4) !== '2026') {
+            if (!linha?._PG_V2_FONTE_DIRETA && evento.eventoTPVersao === 2 && dt && dt.slice(0, 4) !== '2026') {
                 dt = data(primeiro(linha, ['DT_ENTREGA_DG', identidade.acabadora ? 'BU' : 'DG']));
             }
             if (!dt) { descartar('data-do-movimento-ausente-ou-invalida', volume); continue; }
