@@ -1,6 +1,6 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-01T12:56:28.770Z",
+  "lido_em": "2026-12-01T12:57:09.334Z",
   "files": {
     "HTML:abaCentralChamados": "cb8780e46adbfbd472b064c074517286160e64df5b0b86fa38e5ed7d78adcafa",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
@@ -58,7 +58,7 @@
     "HTML:PreProducao": "0da511380e5f45a042ee1ab028cfc807dd0c8299a53dd77eeec029bcc690e7ba",
     "HTML:Qualidade": "2e7fa50812e55536391ba451dc8ceb68806464644367c84e2ada6a54250843a1",
     "SERVER_JS:RegistroGiroJSON": "def59184ff3c6d9efe2ee13853b47936c97a613de611eb4040fa9aa2d13647bf",
-    "SERVER_JS:SalvaJson": "d251b3726be15f6c6c0d03f341f9406286b5d8e8ec4ac97f419e790896e844fd",
+    "SERVER_JS:SalvaJson": "38c836f0bfc8e2408b1d598afdf413bb1479c3c73e96abf9364e0e76080d4323",
     "HTML:Scripts_Acompanhamento_Mapa": "da868d37ad728d90c935d9ab3c4dc3504672a61c9478488d0d659288d44e6e34",
     "HTML:Scripts_Conclusao_SKU": "8483ba32d573ef5ddf4a22392534d1485e8f641fd326582922dafc6ff6d60458",
     "HTML:Scripts_Eficiencia_Aging_UI": "f72b957127faa413eced959412dcd77320c52bc5202944f55e6687d8aee5c42d",
