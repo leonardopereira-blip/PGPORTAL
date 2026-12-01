@@ -3594,7 +3594,7 @@ let tRef = document.getElementById('filtroReferencia').value;
     let fasesAtivas = FASES.filter(f => fasesAtivasIds.includes(f.id));
     const somenteV2 = (dadosFiltrados || []).length > 0 && (dadosFiltrados || []).every(l => l._PG_V2_FONTE_DIRETA);
     if (somenteV2) fasesAtivas = fasesAtivas.filter(f => f.id !== 'ent_cd');
-    document.querySelectorAll('.chk-fase-funil[value="ent_cd"], .chk-fase-curva[value="ent_cd"]').forEach(cb => { const label=cb.closest('label'); if(label) label.hidden=somenteV2; });
+    document.querySelectorAll('.chk-fase-funil[value="ent_cd"], .chk-fase-curva[value="ent_cd"]').forEach(cb => { const label=cb.closest?.('label'); if(label) label.hidden=somenteV2; });
 
     const initVolumeFase = () => ({ pendenciasMapaAY: 0, base: 0, real: 0, planAtHoje: 0, pendenteVencido: 0 });
     const initFase = () => ({ ...initVolumeFase(), pcp: initVolumeFase(), acab: initVolumeFase() });
