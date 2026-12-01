@@ -16,7 +16,7 @@ function pgComplementarEventosTPMapa_(mapa, jsonPublicado) {
         if (!e || e.eventoTPVersao !== 2) throw new Error('cache_mapa.json em formato antigo: atualize o cache do mapa.');
         if (vistas[e.linhaMapa]) return;
         vistas[e.linhaMapa] = true;
-        var parcela = { eventoTPVersao: 2, marca: e.marca, grafica: e.grafica, sku: e.sku,
+        var parcela = { eventoTPVersao: 2, _PG_V2_APP: e._PG_V2_APP === true, marca: e.marca, grafica: e.grafica, sku: e.sku,
           destino: e.destino, envio: e.envio, codigoMapa: e.codigoMapa, linhaMapa: e.linhaMapa,
           nfVenda: String(e.nfVenda == null ? '' : e.nfVenda).trim(),
           chaveMapa: e.chaveMapa, kit: e.kit, volumeSolicitado: e.volumeSolicitado,
