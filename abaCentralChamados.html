@@ -66,6 +66,8 @@
   #ch-central #ch-okr-kpis .ch-card b{font-size:18px;line-height:1.2;letter-spacing:-.035em;white-space:nowrap;overflow-wrap:normal;word-break:normal;min-width:0;width:100%;max-width:100%;height:auto;flex:0 0 auto}
   #ch-central #ch-okr-kpis .ch-money-card b{font-size:18px;letter-spacing:-.035em}
   #ch-central #ch-okr-kpis .ch-value-note{font-size:9px;line-height:1.2;margin:3px 0 0;color:#64748b;flex:0 0 auto}
+  #ch-central .ch-ticket-note{display:block;font-size:10px;font-weight:500;line-height:1.3;margin-top:4px;color:#5c7088;white-space:normal;overflow-wrap:anywhere;flex:0 0 auto}
+  #ch-central #ch-okr-kpis .ch-ticket-note{font-size:9.5px}
   #ch-central .ch-okr-prazo{font-weight:600}
   #ch-central .ch-okr-prazo[data-status="Dentro do prazo"]{color:#16734b}
   #ch-central .ch-okr-prazo[data-status="Fora do prazo"]{color:#b54708}
@@ -125,6 +127,7 @@
   #ch-central .ch-num{font-variant-numeric:tabular-nums;white-space:nowrap}
   #ch-central .ch-funnel{display:flex;flex-direction:column;align-items:center;gap:0;margin:18px 0 20px;padding:0 10px}
   #ch-central .ch-portal-layer{position:relative;min-width:0;max-width:100%;height:35px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:400;box-sizing:border-box;text-align:center;line-height:1.35;color:white;border-radius:0;box-shadow:none;white-space:nowrap}#ch-central .ch-portal-layer:first-child{border-radius:6px 6px 0 0}#ch-central .ch-portal-layer:last-child{border-radius:0 0 6px 6px}#ch-central .ch-portal-layer span{white-space:nowrap;font-variant-numeric:tabular-nums}#ch-central .ch-narrow span{font-size:11px}
+  #ch-central .ch-portal-layer.ch-with-tickets{height:48px;flex-direction:column;gap:2px}#ch-central .ch-portal-layer .ch-funnel-count{font-size:10px;line-height:1.1}
   #ch-central .ch-status-chip{display:block;white-space:normal;overflow-wrap:anywhere;max-width:230px;border-radius:5px;padding:4px 7px;background:#eaf2fc;color:#284081;font-size:10px;font-weight:600;margin:1px}
   #ch-central #ch-parallel{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#ch-central #ch-parallel .ch-card{padding:10px}#ch-central #ch-parallel .ch-card small{min-height:0}
   #ch-central .ch-funnel-stage{display:grid;grid-template-columns:minmax(118px,0.84fr) minmax(100px,2fr) minmax(104px,.72fr);gap:10px;align-items:center;min-height:30px}
@@ -526,6 +529,13 @@
     let sum=0;out.bands=chBands.map(([lo,hi])=>{const count=out.ages.filter(x=>x.age>=lo&&x.age<=hi).reduce((a,x)=>a+x.w,0);sum+=count;return {label:hi===Infinity?'61+':lo+'–'+hi,count,pct:chPct(count,out.delivery),cum:chPct(sum,out.delivery)};});
     out.average=chAgingAverage(out.ages);out.pct=chPct(out.num,out.den);return out;
   }
+  function chOKRTicketCounts(rows,f,result){
+    return f.unit==='tickets'&&result?result:chOKR(rows,{...f,unit:'tickets'});
+  }
+  function chCentralKpiCounts(rows){
+    const full=k=>rows.filter(t=>t.totals.qty>0&&(t.totals.coverage[k]||0)>=t.totals.qty).length;
+    return {'Tiragem':rows.length,'Mapa solicitado':full(9),'Coletado':full(10),'Entregue no CD':full(11)};
+  }
   function chOKRByFinish(rows,f){
     const keys=new Set();
     for(const t of rows){
@@ -663,10 +673,10 @@
     const d1=chAdd(f.asof,-1),effectiveEnd=f.basis==='due'&&f.end&&f.end<d1?f.end:d1;
     el('okr-cutoff').textContent='Aderência: vencimentos até '+dt(effectiveEnd)+' (D-1 da observação: '+dt(d1)+'). '+(f.basis==='due'&&f.start&&f.start>effectiveEnd?'Ainda não há vencimentos elegíveis no recorte.':'Prazos de hoje e futuros ficam fora da apuração, inclusive quando já coletados.');
     state.okrExport=null;el('okr-export').disabled=true;if(f.start&&f.end&&f.start>f.end){el('okr-kpis').textContent='O início do corte deve ser anterior ao fim.';el('okr-compare').innerHTML='';el('okr-finish-summary').innerHTML='';el('okr-brand-summary').innerHTML='';el('okr-stage-summary').innerHTML='';el('okr-aging').innerHTML='';el('okr-rows').innerHTML='';return;}
-    const d=chOKR(re,f),display=chOKRDestinationRows(d,f,re),unit=f.unit==='qty'?'Tiragem':'Chamados';state.okrExport={d,f,display};el('okr-export').disabled=!!state.okrSheetBusy;el('okr-count').textContent=num(d.items.length)+' chamados · '+num(display.length)+' linhas por destino';const pct=v=>v===null?'—':num(Math.round(v*10)/10)+'%';
-    el('okr-kpis').innerHTML=chOKRCards(d,f);
+    const d=chOKR(re,f),tickets=chOKRTicketCounts(re,f,d),display=chOKRDestinationRows(d,f,re),unit=f.unit==='qty'?'Tiragem':'Chamados';state.okrExport={d,f,display};el('okr-export').disabled=!!state.okrSheetBusy;el('okr-count').textContent=num(d.items.length)+' chamados · '+num(display.length)+' linhas por destino';const pct=v=>v===null?'—':num(Math.round(v*10)/10)+'%';
+    el('okr-kpis').innerHTML=chOKRCards(d,f,tickets);
     chFitOKRCards();
-    el('okr-compare').innerHTML=chOKRCompare(re,f,d);
+    el('okr-compare').innerHTML=chOKRCompare(re,f,d,tickets);
     el('okr-finish-summary').innerHTML=chOKRFinishTable(re,f);
     el('okr-brand-summary').innerHTML=chBrandResultTable(d,f);
     el('okr-stage-summary').innerHTML=chStageComparisonTable(d,re,f);
@@ -740,16 +750,25 @@
   const chOKRMoney=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
   const chOKROCIds=t=>[...new Set((t.ocValues||[]).map(x=>x.oc).filter(Boolean))];
   function chOKROCLabel(o,showPartial=true){return o.unavailable?'—':o.known?chOKRMoney.format(o.cents/100)+(showPartial&&(o.missing||o.conflicts)?' · parcial':''):o.count?'—':chOKRMoney.format(0);}
-  function chOKRCards(d,f){
-    const unit=f.unit==='qty'?'Tiragem: os registros são ponderados pela tiragem filtrada.':'Chamados: cada chamado tem peso 1.';
-    return [['Aderência',chOKRPct(d.pct)],['Meta','90%'],['No prazo / base apurada',num(d.num)+' / '+num(d.den)],['Fora do prazo',num(d.late)],['Vencido em aberto',num(d.pending)],['A vencer (fora da apuração)',num(d.upcoming)],['Cancelados excluídos',num(d.canceled)],...(d.historicalExcluded?[['Exclusões históricas do corte',num(d.historicalExcluded)]]:[]),['Coletados',num(d.actual)],['Não coletados',num(d.notCollected)],['Aging médio de coleta',chOKRAge(d)],['Valor total das OCs',chOKROCLabel(chTotalOC(d.items),false)]].map(([k,v],i)=>chOKRHelpCard(k,v,k==='Aderência'?chOKRTone(d):k==='Fora do prazo'||k==='Vencido em aberto'?'orange':k==='Meta'?'navy':'blue',chOKRCardHelp[k]+(k==='Meta'||k==='Valor total das OCs'?'':' '+unit),'ch-okr-help-'+i)).join('');
+  function chOKRTicketNote(k,tickets){
+    if(!tickets)return '';
+    const counts={'Fora do prazo':'late','Vencido em aberto':'pending','A vencer (fora da apuração)':'upcoming','Cancelados excluídos':'canceled','Exclusões históricas do corte':'historicalExcluded','Coletados':'actual','Não coletados':'notCollected'};
+    const label=k==='Aderência'||k==='No prazo / base apurada'?num(tickets.num)+' no prazo / '+num(tickets.den)+' chamados apurados':k==='Aging médio de coleta'?'Base: '+num(tickets.delivery)+' chamados coletados':counts[k]?num(tickets[counts[k]])+' chamados':'';
+    return label?'<span class="ch-ticket-note">'+esc(label)+'</span>':'';
   }
-  function chOKRCompare(rows,f,selected){
-    const results=chOKRCriteria.map(([rule,label,help])=>({rule,label,help,d:rule===f.rule?selected:chOKR(rows,{...f,rule})}));
+  function chOKRCards(d,f,tickets){
+    const unit=f.unit==='qty'?'Tiragem: os registros são ponderados pela tiragem filtrada.':'Chamados: cada chamado tem peso 1.';
+    return [['Aderência',chOKRPct(d.pct)],['Meta','90%'],['No prazo / base apurada',num(d.num)+' / '+num(d.den)],['Fora do prazo',num(d.late)],['Vencido em aberto',num(d.pending)],['A vencer (fora da apuração)',num(d.upcoming)],['Cancelados excluídos',num(d.canceled)],...(d.historicalExcluded?[['Exclusões históricas do corte',num(d.historicalExcluded)]]:[]),['Coletados',num(d.actual)],['Não coletados',num(d.notCollected)],['Aging médio de coleta',chOKRAge(d)],['Valor total das OCs',chOKROCLabel(chTotalOC(d.items),false)]].map(([k,v],i)=>chOKRHelpCard(k,v,k==='Aderência'?chOKRTone(d):k==='Fora do prazo'||k==='Vencido em aberto'?'orange':k==='Meta'?'navy':'blue',chOKRCardHelp[k]+(k==='Meta'||k==='Valor total das OCs'?'':' '+unit),'ch-okr-help-'+i,f.unit==='qty'?chOKRTicketNote(k,tickets):'')).join('');
+  }
+  function chOKRCompare(rows,f,selected,ticketSelected){
+    const results=chOKRCriteria.map(([rule,label,help])=>{const opts={...f,rule},d=rule===f.rule?selected:chOKR(rows,opts),tickets=rule===f.rule&&ticketSelected?ticketSelected:chOKRTicketCounts(rows,opts,d);return {rule,label,help,d,tickets};});
     const headers=['Critério','Aderência','No prazo / base apurada','Fora do prazo','Vencido em aberto','A vencer (fora da apuração)','Cancelados excluídos','Exclusões históricas do corte','Coletados','Não coletados','Aging médio de coleta','Valor total das OCs'];
-    const cards=results.map(({rule,label,help,d},i)=>chOKRHelpCard(label,chOKRPct(d.pct),chOKRTone(d),help+' '+chOKRCardHelp['Aderência'],'ch-okr-compare-help-'+i,'<button type="button" class="ch-link ch-compare-link" data-okr-criterion="'+rule+'">Ver base detalhada</button>')).join('');
-    const lines=results.map(({label,help,d})=>'<tr><td title="'+esc(help)+'">'+esc(label)+'</td>'+[chOKRPct(d.pct),num(d.num)+' / '+num(d.den),num(d.late),num(d.pending),num(d.upcoming),num(d.canceled),num(d.historicalExcluded),num(d.actual),num(d.notCollected),chOKRAge(d),chOKROCLabel(chTotalOC(d.items),false)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('');
+    const cards=results.map(({rule,label,help,d,tickets},i)=>chOKRHelpCard(label,chOKRPct(d.pct),chOKRTone(d),help+' '+chOKRCardHelp['Aderência'],'ch-okr-compare-help-'+i,(f.unit==='qty'?chOKRTicketNote('Aderência',tickets):'')+'<button type="button" class="ch-link ch-compare-link" data-okr-criterion="'+rule+'">Ver base detalhada</button>')).join('');
+    const lines=results.map(({label,help,d,tickets})=>'<tr><td title="'+esc(help)+'">'+esc(label)+'</td>'+[chOKRPct(d.pct),num(d.num)+' / '+num(d.den),num(d.late),num(d.pending),num(d.upcoming),num(d.canceled),num(d.historicalExcluded),num(d.actual),num(d.notCollected),chOKRAge(d),chOKROCLabel(chTotalOC(d.items),false)].map((v,i)=>'<td>'+esc(v)+(f.unit==='qty'?chOKRTicketNote(headers[i+1],tickets):'')+'</td>').join('')+'</tr>').join('');
     return '<p class="ch-muted">Mesmos filtros e unidade de apuração para os quatro critérios. A base elegível pode variar conforme o prazo de cada critério; todos consideram vencimento até D-1.</p><div class="ch-grid">'+cards+'</div><div class="ch-frame"><table><thead><tr>'+headers.map(h=>'<th title="'+esc(chOKRCardHelp[h]||'Critério utilizado para definir o prazo de coleta.')+'" tabindex="0">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+lines+'</tbody></table></div>';
+  }
+  function chCentralCriteriaCards(rows,f,selected){
+    return chOKRCriteria.map(([rule,label,help])=>{const opts={...f,rule},d=rule===f.rule?selected:chOKR(rows,opts),tickets=chOKRTicketCounts(rows,opts,d);return '<div class="ch-card" data-tone="'+chOKRTone(d)+'" title="'+esc(help)+'"><small>'+esc(label)+'</small><b>'+esc(chOKRPct(d.pct))+'</b><small>'+num(d.num)+' / '+num(d.den)+'</small>'+(f.unit==='qty'?chOKRTicketNote('Aderência',tickets):'')+'</div>';}).join('');
   }
   const chStageNumber=v=>v===null?'—':new Intl.NumberFormat('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}).format(v);
   const chStageDelta=v=>v===null?'—':(v>0?'+':'')+chStageNumber(v)+' d';
@@ -859,10 +878,11 @@
     const pct=new Intl.NumberFormat('pt-BR',{style:'percent',minimumFractionDigits:1,maximumFractionDigits:1});
     el('deadline-summary').innerHTML=table(['Faixa de prazo','Chamados','% chamados','Tiragem','% tiragem'],chDeadlineSummary(baseRows,today).map(r=>[r.label==='Total'?'<b>Total</b>':esc(r.label),num(r.tickets),pct.format(r.ticketPct),num(r.qty),pct.format(r.qtyPct)]));
     el('deadline-selection').textContent=(state.deadline?'Filtro: '+chDeadlineLabels[state.deadline]+'. ':'Todos os prazos. ')+'Hoje: '+dt(today)+'.';
-    el('kpis').innerHTML=[['Chamados',rows.length],['Tiragem',total('qty')],['Mapa solicitado',total('mapped')],['Coletado',total('picked')],['Entregue no CD',total('delivered')],['Aging médio de coleta',agingMarkup(rows,today)]].map(([k,v])=>'<div class="ch-card" data-tone="'+(k==='Chamados'||k==='Tiragem'?'navy':'blue')+'"><small>'+esc(k)+'</small><b>'+(typeof v==='string'?esc(v):num(v))+'</b></div>').join('');
+    const centralCounts=chCentralKpiCounts(rows);
+    el('kpis').innerHTML=[['Chamados',rows.length],['Tiragem',total('qty')],['Mapa solicitado',total('mapped')],['Coletado',total('picked')],['Entregue no CD',total('delivered')],['Aging médio de coleta',agingMarkup(rows,today)]].map(([k,v])=>'<div class="ch-card" data-tone="'+(k==='Chamados'||k==='Tiragem'?'navy':'blue')+'"><small>'+esc(k)+'</small><b>'+(typeof v==='string'?esc(v):num(v))+'</b>'+(centralCounts[k]!=null?'<span class="ch-ticket-note">'+num(centralCounts[k])+' chamados'+(k==='Tiragem'?'':' com etapa integral')+'</span>':'')+'</div>').join('');
     const centralF={central:true,rule:el('central-rule').value||'standard',basis:'due',start:'',end:'',asof:today,scope:'ativos',unit:state.funnelMode};
     const centralD=chOKR(rows,centralF);
-    el('central-criteria').innerHTML=chOKRCriteria.map(([rule,label,help])=>{const d=rule===centralF.rule?centralD:chOKR(rows,{...centralF,rule});return '<div class="ch-card" data-tone="'+chOKRTone(d)+'" title="'+esc(help)+'"><small>'+esc(label)+'</small><b>'+esc(chOKRPct(d.pct))+'</b><small>'+num(d.num)+' / '+num(d.den)+'</small></div>';}).join('');
+    el('central-criteria').innerHTML=chCentralCriteriaCards(rows,centralF,centralD);
     el('central-brand-summary').innerHTML=chBrandResultTable(centralD,centralF);
     el('central-stage-summary').innerHTML=chStageComparisonTable(centralD,rows,centralF);
     const oc=chTotalOC(rows),money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
@@ -873,9 +893,9 @@
     el('dist').innerHTML=table([el('by').selectedOptions[0].text,'Chamados','Tiragem'],[...groups].sort((a,b)=>b[1][1]-a[1][1]).map(([k,g])=>['<button class="ch-link" data-filter="'+esc(k)+'">'+esc(k)+'</button>',...g.map(num)]).concat(rows.length?[['<b>Total</b>',num(rows.length),num(total('qty'))]]:[]));
     const qty=total('qty'),mode=state.funnelMode,base=mode==='qty'?qty:rows.length,colors=['#0C2340','#284081','#284081','#418EDE','#418EDE','#FCB04E','#FA4616','#049FEC','#284081'];
     const values=state.data.phases.map((label,i)=>({label,v:rows.reduce((s,t)=>s+t.totals.coverage[i],0),n:rows.filter(t=>t.totals.qty>0&&t.totals.coverage[i]>=t.totals.qty).length}));
-    const layer=(label,v,pct,color,idx)=>'<div class="funnel-layer ch-portal-layer text-center'+(pct<35?' ch-narrow':'')+'" style="width:'+Math.min(100,Math.max(pct,32))+'%;background:'+color+';color:'+(color==='#FCB04E'?'#0C2340':'white')+'" title="'+esc(label)+' · '+num(v)+'"><span>'+String(idx).padStart(2,'0')+' - '+esc(label)+' ('+num(v)+' | '+num(Math.round(pct*10)/10)+'%)</span></div>';
+    const layer=(label,v,pct,color,idx,tickets)=>'<div class="funnel-layer ch-portal-layer text-center'+(pct<35?' ch-narrow':'')+(mode==='qty'?' ch-with-tickets':'')+'" style="width:'+Math.min(100,Math.max(pct,32))+'%;background:'+color+';color:'+(color==='#FCB04E'?'#0C2340':'white')+'" title="'+esc(label)+' · '+num(v)+(mode==='qty'?' · '+num(tickets)+' chamados'+(idx?' com etapa integral':''):'')+'"><span>'+String(idx).padStart(2,'0')+' - '+esc(label)+' ('+num(v)+' | '+num(Math.round(pct*10)/10)+'%)</span>'+(mode==='qty'?'<span class="ch-funnel-count">'+num(tickets)+' chamados'+(idx?' com etapa integral':'')+'</span>':'')+'</div>';
     const physical=[0,1,2,3,4,5,6,10,11];
-    el('funnel').innerHTML=layer(mode==='qty'?'Tiragem total':'Total de chamados',base,base?100:0,'#0C2340',0)+physical.map((k,i)=>{const v=mode==='qty'?values[k].v:values[k].n;return layer(values[k].label,v,base?100*v/base:0,colors[i],i+1);}).join('');for(const [id,v] of [['funnel-qty','qty'],['funnel-tickets','tickets']]){el(id).classList.toggle('ch-primary',mode===v);el(id).setAttribute('aria-pressed',String(mode===v));}
+    el('funnel').innerHTML=layer(mode==='qty'?'Tiragem total':'Total de chamados',base,base?100:0,'#0C2340',0,rows.length)+physical.map((k,i)=>{const v=mode==='qty'?values[k].v:values[k].n;return layer(values[k].label,v,base?100*v/base:0,colors[i],i+1,values[k].n);}).join('');for(const [id,v] of [['funnel-qty','qty'],['funnel-tickets','tickets']]){el(id).classList.toggle('ch-primary',mode===v);el(id).setAttribute('aria-pressed',String(mode===v));}
     el('parallel').innerHTML=[7,8,9].map(k=>'<div class="ch-card"><small>'+esc(values[k].label)+'</small><b>'+num(values[k].v)+'</b><small>'+num(qty?Math.round(1000*values[k].v/qty)/10:0)+'% · '+num(values[k].n)+' chamados</small></div>').join('');
     const destinationRows=rows.flatMap(t=>chDestinationRows(t).map(r=>({...r,deadlineBucket:chDeadlineBucket(r,today),deadlineLabel:chDeadlineLabel(r,today)})));
     const maxPage=Math.max(1,Math.ceil(destinationRows.length/30));state.page=Math.min(state.page,maxPage);

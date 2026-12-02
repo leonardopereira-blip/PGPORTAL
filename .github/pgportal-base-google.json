@@ -1,6 +1,6 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-02T11:57:10.345Z",
+  "lido_em": "2026-12-02T13:08:22.830Z",
   "files": {
     "HTML:abaCentralChamados": "62ece343ed383045bfc66840815f54ef32b700b23d8075d89660c7b5eea4438d",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
@@ -43,7 +43,7 @@
     "SERVER_JS:ChamadosPortal": "2788b5df0a6d488ac1c54969e5be5e9d4dd185882409806bb440ce04286b260d",
     "HTML:Cockpit": "a65c8dfabf5de840075f985dabae4b3096b8fc4e1ecec6f92c2e7ce676063f12",
     "SERVER_JS:Code": "f2c166ad32778afce06cfbe960a9cfcce35af9dd01e723b588813678fd497a3b",
-    "SERVER_JS:Código": "74cbcdb7ae26466a909fa5fa6deba2d3c41a24bb9a5972f71d5f46afa67fb0f8",
+    "SERVER_JS:C\u00c3\u00b3digo": "74cbcdb7ae26466a909fa5fa6deba2d3c41a24bb9a5972f71d5f46afa67fb0f8",
     "HTML:Eficiencia_Aging_Extras": "809573fd0d9ba2a42c595ef556b35c039e8945af5229ca9ac117bd69c7a69ceb",
     "HTML:Eficiencia_Aging_UI": "15a7d134d00a8dc6b962aea853762763f7a0bfe9678a7da025e8b75010a358cf",
     "SERVER_JS:EntregasCDPrevisoes": "09face1702c77f9b2f33bfa550d07e47adce1ea08d6b21fdc733a52245a46db0",
@@ -71,7 +71,7 @@
     "HTML:Scripts_Historico_PCP2026": "33472b97e2544666ed72606c9da7059b392df6742f2030d974d7746544d629e2",
     "HTML:Scripts_Meta_Armazem_Realizado": "ae22d29077e27b204359486acc6557a4769d2ab99ee5556d65876220f17e51f5",
     "HTML:Scripts_Resultados_Analistas": "0f946077fad4d426c123e0bfaac5d17c12f714e86a6ced41e9c81f6c93d7080c",
-    "SERVER_JS:Sem título": "0d554ca9e8b80dd09850906f18cdd0f84d35dd7bbe6abab69ab4ccbada526ef8",
+    "SERVER_JS:Sem t\u00c3\u00adtulo": "0d554ca9e8b80dd09850906f18cdd0f84d35dd7bbe6abab69ab4ccbada526ef8",
     "SERVER_JS:TempSasAdapt": "17d05be350b3e2bf434d3982f4165754631a32063b15a5d82a8aabb0b11ad433"
   }
 }
