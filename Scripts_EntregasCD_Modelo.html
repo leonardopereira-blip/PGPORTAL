@@ -3,6 +3,7 @@
     'use strict';
     const normal = valor => String(valor ?? '').normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toUpperCase();
+    const normalFornecedor = valor => /^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(String(valor == null ? '' : valor).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'')) ? 'TRATTO' : normal(valor);
     const preenchido = valor => valor !== undefined && valor !== null && String(valor).trim() !== '';
     const campo = (linha, nome) => typeof window.pgCampoColeta === 'function'
         ? window.pgCampoColeta(linha, nome) : linha?.[nome];
@@ -81,15 +82,15 @@
         return linhas.map((linha, indice) => {
             const conciliacao = linha._PG_MA;
             const origem = temFonteAcabadora(linha) ? 'ACABADORA' : 'PCP';
-            const cd = normal(primeiro(linha, ['CD_FINAL', 'CD DESTINO', 'CD_DESTINO', 'CD', 'CK']));
-            const grafica = normal(primeiro(linha, ['GRAFICA_FINAL', 'GRÁFICA', 'GRAFICA', 'BQ']));
+            const cd = normalFornecedor(primeiro(linha, ['CD_FINAL', 'CD DESTINO', 'CD_DESTINO', 'CD', 'CK']));
+            const grafica = normalFornecedor(primeiro(linha, ['GRAFICA_FINAL', 'GRÁFICA', 'GRAFICA', 'BQ']));
             const marca = String(primeiro(linha, ['MARCA_FINAL', 'UNIDADE', 'MARCA'])).trim();
             const sku = String(primeiro(linha, ['SKU_REAL', 'SKU'])).trim();
             const envio = String(primeiro(linha, ['ENVIO', 'Envio'])).trim();
             const kit = String(primeiro(linha, ['KIT', 'Kit'])).trim();
             const op = String(primeiro(linha, ['OP', 'O.P.'])).trim();
             const join = primeiro(linha, ['JOIN_KEY', 'JOIN KEY']);
-            const chavesOrigem = [...new Set((conciliacao?.linhas || [linha]).map(chaveDaLinha))];
+            const chavesOrigem = [...new Set((conciliacao?.linhas || [linha]).flatMap(l=>chavesDaLinhaComHistorico(l,salvas)))];
             const chave = chavesOrigem[0];
             const rawTotalCD = campo(linha, 'TIRAGEM A ENTREGAR (total por CD)');
             const total = Math.round(numero(!opcoes.volumeCanonico && origem === 'ACABADORA' && preenchido(rawTotalCD)
@@ -277,13 +278,28 @@
         }];
     }
     function chaveDaLinha(linha) {
-        return JSON.stringify(['ECD1', temFonteAcabadora(linha) ? 'ACABADORA' : 'PCP',
+        const partes=['ECD1', temFonteAcabadora(linha) ? 'ACABADORA' : 'PCP',
             primeiro(linha, ['MARCA_FINAL', 'UNIDADE', 'MARCA']),
             primeiro(linha, ['GRAFICA_FINAL', 'GRÁFICA', 'GRAFICA', 'BQ']),
             primeiro(linha, ['SKU_REAL', 'SKU']),
             primeiro(linha, ['CD_FINAL', 'CD DESTINO', 'CD_DESTINO', 'CD', 'CK']),
             primeiro(linha, ['ENVIO', 'Envio']), primeiro(linha, ['JOIN_KEY', 'JOIN KEY']),
-            primeiro(linha, ['KIT', 'Kit']), primeiro(linha, ['OP', 'O.P.'])].map(normal));
+            primeiro(linha, ['KIT', 'Kit']), primeiro(linha, ['OP', 'O.P.'])].map(normal);
+        partes[3]=normalFornecedor(partes[3]);partes[5]=normalFornecedor(partes[5]);return JSON.stringify(partes);
+    }
+    // Previsões já gravadas mantêm suas chaves e versões originais. Quando
+    // houver dois históricos, ambos entram na verificação de divergências.
+    function chavesDaLinhaComHistorico(linha,salvas) {
+        const principal=chaveDaLinha(linha),p=JSON.parse(principal),keys=new Set([principal]);
+        const nomes=v=>v==='TRATTO'?['TRATTO','FELK','FELC']:[v];
+        const joins=new Set([p[7]]);
+        const candidatos=nomes(p[5]).flatMap(d=>nomes(p[3]).map(f=>p[2]+d+f+p[4]+p[6]));
+        if(candidatos.includes(p[7]))candidatos.forEach(v=>joins.add(v));
+        nomes(p[3]).forEach(f=>nomes(p[5]).forEach(d=>joins.forEach(j=>{
+            const v=p.slice();v[3]=f;v[5]=d;v[7]=j;keys.add(JSON.stringify(v));
+        })));
+        const existentes=[...keys].filter(k=>Object.prototype.hasOwnProperty.call(salvas,k));
+        return existentes.length?existentes:[principal];
     }
     // Uma parcela representa um movimento real ou o saldo que ainda aguarda coleta.
     // O plano permanece inteiro no denominador, inclusive as parcelas em backlog.

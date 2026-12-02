@@ -1208,7 +1208,7 @@ function pgV2PrepararDashboardDireto_() {
   if(!Array.isArray(v1)||!v1.length||v1.some(pgV2EhEnvioAtual_))throw Error('V2: backup legado inválido.');
   var carga=pgV2CargaDireta_();
   gerarJSONsV2Diretos();
-  return v1.concat(carga.linhas);
+  return v1.concat(carga.linhas).map(pgCanonRegistroFornecedor_);
 }
 function pgV2MapaDiretoComLegado_() {
   var mapa=pgV2LerArquivoObrigatorio_('cache_v1_mapa_backup.json');
@@ -1216,7 +1216,7 @@ function pgV2MapaDiretoComLegado_() {
   var carga=pgV2CargaDireta_();
   // O mapa legado conserva a V1. Os registros V2 do APP não se somam à cópia antiga.
   Object.keys(mapa).forEach(function(k){
-    if(Array.isArray(mapa[k]))mapa[k]=mapa[k].filter(function(e){return !e||pgV2Norm_(e.envio)!=='V2';});
+    if(Array.isArray(mapa[k]))mapa[k]=mapa[k].filter(function(e){return !e||pgV2Norm_(e.envio)!=='V2';}).map(pgCanonRegistroFornecedor_);
   });
   carga.eventos.forEach(function(e){
     var k=e.chaveMapa;(mapa[k]||(mapa[k]=[])).push(e);

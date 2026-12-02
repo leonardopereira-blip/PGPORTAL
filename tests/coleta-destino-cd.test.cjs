@@ -7,7 +7,7 @@ const context = vm.createContext({ window: {} });
 vm.runInContext(source.slice(source.indexOf('window.pgCampoColeta ='), source.indexOf('window.pgObterResumoColeta =')), context);
 vm.runInContext(source.slice(source.indexOf('window.pgCalcularColetaFunil ='), source.indexOf('window.extrairColetaFunilDia =')), context);
 const norm = source.slice(source.indexOf('    function pgNorm(v)'), source.indexOf('    function pgCasaGrafica('));
-vm.runInContext("const PG_ACABADORAS = ['ANTILHAS', 'FELK', 'HR', 'ATHOS', 'EMBALARTE'];" + norm, context);
+vm.runInContext("const PG_ACABADORAS = ['ANTILHAS', 'TRATTO', 'HR', 'ATHOS', 'EMBALARTE'];" + norm, context);
 const w = context.window;
 const plan = 'Coleta/Internalização de estoque final (re) plan';
 const row = (destino, extra = {}) => ({ _SOURCE: 'PCP', 'CD DESTINO': destino, TIRAGEM: 100, [plan]: '2026-09-20', ...extra });

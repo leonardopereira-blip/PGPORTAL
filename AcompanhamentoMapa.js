@@ -3,6 +3,7 @@
 
 function pgAMTexto_(v) { return String(v == null ? '' : v).trim(); }
 function pgAMNormal_(v) { return pgAMTexto_(v).toUpperCase(); }
+function pgAMFornecedor_(v) {return /^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(pgAMNormal_(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]/g,''))?'TRATTO':pgAMNormal_(v);}
 function pgAMNumero_(v) {
   if (v === '' || v == null || (typeof v !== 'number' && typeof v !== 'string')) return null;
   var s = typeof v === 'string' ? v.trim() : v;
@@ -32,13 +33,13 @@ function pgAMIdentidade_(l, fonte) {
   var acab = fonte === 'ACABADORA';
   var linhaFisica = Number(l._PG_TP_LINHA);
   if (!Number.isInteger(linhaFisica) || linhaFisica <= 0) linhaFisica = null;
-  if (i) return { marca: pgAMNormal_(i.marca), grafica: pgAMNormal_(i.grafica),
-    destino: pgAMNormal_(i.destino), sku: pgAMNormal_(i.sku), envio: pgAMNormal_(i.envio),
+  if (i) return { marca: pgAMNormal_(i.marca), grafica: pgAMFornecedor_(i.grafica),
+    destino: pgAMFornecedor_(i.destino), sku: pgAMNormal_(i.sku), envio: pgAMNormal_(i.envio),
     origem: fonte, linha: linhaFisica || Number(i.linha) || null };
   return { origem: fonte, linha: linhaFisica,
     marca: pgAMNormal_(pgAMCampo_(l, ['UNIDADE', 'MARCA_FINAL', acab ? 'AE' : 'BR'])),
-    grafica: pgAMNormal_(pgAMCampo_(l, acab ? ['GRÁFICA', 'GRAFICA_FINAL', 'AD'] : ['GRÁFICA_MAPA', 'S'])),
-    destino: pgAMNormal_(acab ? pgAMCampo_(l, ['CD DESTINO', 'CD_DESTINO', 'AS', 'CD_FINAL']) : l.CD_MAPA),
+    grafica: pgAMFornecedor_(pgAMCampo_(l, acab ? ['GRÁFICA', 'GRAFICA_FINAL', 'AD'] : ['GRÁFICA_MAPA', 'S'])),
+    destino: pgAMFornecedor_(acab ? pgAMCampo_(l, ['CD DESTINO', 'CD_DESTINO', 'AS', 'CD_FINAL']) : l.CD_MAPA),
     sku: pgAMNormal_(pgAMCampo_(l, acab ? ['SKU', 'AJ'] : ['SKU', 'SKU_REAL', 'BW'])),
     envio: pgAMNormal_(pgAMCampo_(l, ['ENVIO', acab ? 'AG' : 'BT'])) };
 }
@@ -105,7 +106,7 @@ function pgAMComparar_(linhasMapa, linhasPCP) {
       if (linhasVistas[e.linhaMapa]) { repetidas++; return; }
       linhasVistas[e.linhaMapa] = true;
     }
-    var i = { marca: pgAMNormal_(e.marca), grafica: pgAMNormal_(e.grafica), destino: pgAMNormal_(e.destino),
+    var i = { marca: pgAMNormal_(e.marca), grafica: pgAMFornecedor_(e.grafica), destino: pgAMFornecedor_(e.destino),
       sku: pgAMNormal_(e.sku), envio: pgAMNormal_(e.envio) };
     var candidatas = porSKU[i.sku] || [], exatas = [];
     var pcp = fontes['PCP:' + pgAMChave_(i, false)];

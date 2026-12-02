@@ -7,6 +7,7 @@ function pgChNormal_(v) {
 function pgChToken_(v) { return pgChNormal_(v).replace(/[^A-Z0-9]/g, ''); }
 // De-para oficial do PCP informado em 18/11/2026. Gráfica e destino são domínios distintos.
 const PG_CH_DEPARA_GRAF={
+  "FELK":"TRATTO","FELC":"TRATTO","TRATTO":"TRATTO","ACABADORATRATTOFELK":"TRATTO","ACABADORAFELKMANUSEIOLTDA":"TRATTO","ACABADORAFELKPRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS":"TRATTO",
   "COAN": "COAN",
   "MIDIOGRAF": "MIDIOGRAF",
   "MAXIGRAFICA": "MAXI",
@@ -160,8 +161,10 @@ Object.assign(PG_CH_DEPARA_DESTINO,{
   "ACABADORAKNEMLOUVEIRA": "KN",
   "ACABADORAANTILHAS": "ANTILHAS",
   "ANTILHAS": "ANTILHAS",
-  "ACABADORATRATTOFELK": "FELK",
-  "FELK": "FELK",
+  "ACABADORATRATTOFELK": "TRATTO",
+  "FELK": "TRATTO",
+  "FELC": "TRATTO",
+  "TRATTO": "TRATTO",
   "ACABADORAATHOS": "ATHOS",
   "ACABADORAATHOSMANUSEIOEARMAZENAGEMLTDAFILIAL": "ATHOS",
   "ACABADORAHRACABAMENTO": "HR",
@@ -175,7 +178,7 @@ Object.assign(PG_CH_DEPARA_DESTINO,{
   "ACABADORAATHOSGUARULHOS": "ATHOS",
   "ACABADORAKN": "KN",
   "ACABADORAPOSIGRAF": "POSIGRAF",
-  "ACABADORAFELKMANUSEIOLTDA": "FELK",
+  "ACABADORAFELKMANUSEIOLTDA": "TRATTO",
   "SAOBERNARDO": "CD SBC",
   "SAOBERNARDODOCAMPO": "CD SBC",
   "SBC": "CD SBC",
@@ -186,7 +189,7 @@ Object.assign(PG_CH_DEPARA_DESTINO,{
   "GRAFICALOGPRINT":"LOGPRINT",
   "GRAFICAANTILHAS":"ANTILHAS",
   "GRAFICAFORMACERTA":"FORMA CERTA",
-  "ACABADORAFELKPRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS":"FELK",
+  "ACABADORAFELKPRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS":"TRATTO",
   "ACABADORATRATTOMANUSEIOLTDA":"KN",
   "ACABADORALOGPRINT":"LOGPRINT",
   "ACABADORALOGPRINTGRAFICADADOSVARIAVEIS":"LOGPRINT",
@@ -215,10 +218,10 @@ function pgChChaveChamadoDestino_(n,cd){
 function pgChRefsMapa_(v){
   return (pgChNormal_(v).replace(/[‐‑‒–—−]/g,'-').replace(/\s*-\s*/g,'-').match(/(?:MP-?)?\d{6}(?:-[A-Z0-9]+)*/g)||[]).map(pgChCodigoMapa_);
 }
-function pgChGraf_(v){return pgChCanon_(v,PG_CH_DEPARA_GRAF);}
-function pgChCD_(v){const raw=pgChToken_(v);return PG_CH_DEPARA_DESTINO[raw]||pgChCanon_(pgChNormal_(v).replace(/\s*-\s*(SP|CE|PR)$/,''),PG_CH_DEPARA_DESTINO);}
-function pgChGrafNome_(v){return PG_CH_DEPARA_GRAF[pgChToken_(v)]||pgChTexto_(v);}
-function pgChCDNome_(v){const s=pgChNormal_(v).replace(/\s*-\s*(SP|CE|PR)$/,'');return PG_CH_DEPARA_DESTINO[pgChToken_(v)]||PG_CH_DEPARA_DESTINO[pgChToken_(s)]||pgChTexto_(v);}
+function pgChGraf_(v){return /^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(pgChToken_(v))?'TRATTO':pgChCanon_(v,PG_CH_DEPARA_GRAF);}
+function pgChCD_(v){const raw=pgChToken_(v);if(/^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(raw))return 'TRATTO';return PG_CH_DEPARA_DESTINO[raw]||pgChCanon_(pgChNormal_(v).replace(/\s*-\s*(SP|CE|PR)$/,''),PG_CH_DEPARA_DESTINO);}
+function pgChGrafNome_(v){if(/^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(pgChToken_(v)))return 'TRATTO';return PG_CH_DEPARA_GRAF[pgChToken_(v)]||pgChTexto_(v);}
+function pgChCDNome_(v){if(/^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(pgChToken_(v)))return 'TRATTO';const s=pgChNormal_(v).replace(/\s*-\s*(SP|CE|PR)$/,'');return PG_CH_DEPARA_DESTINO[pgChToken_(v)]||PG_CH_DEPARA_DESTINO[pgChToken_(s)]||pgChTexto_(v);}
 function pgChMarcaNome_(v){return PG_CH_DEPARA_MARCA[pgChToken_(v)]||pgChTexto_(v);}
 function pgChData_(v) {
   const s = pgChTexto_(v);

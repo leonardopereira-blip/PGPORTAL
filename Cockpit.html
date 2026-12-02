@@ -379,7 +379,7 @@
         }
         if (linha["_SOURCE"] === "PCP") {
             let cd = String(findVal(linha, "CD DESTINO") || "").toUpperCase();
-            let vaiParaAcabadora = cd.includes("FELK") || cd.includes("ATHOS");
+            let vaiParaAcabadora = /\b(?:FELK|FELC|TRATTO)\b/.test(cd) || cd.includes("ATHOS");
             if (vaiParaAcabadora) {
                 const fasesDaAcabadora = ['rec_acab', 'acab', 'kit', 'col'];
                 if (fasesDaAcabadora.includes(fId)) return false;

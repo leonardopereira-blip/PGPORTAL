@@ -68,6 +68,7 @@
 
   function texto(v) { return String(v == null ? '' : v).trim(); }
   function normal(v) { return texto(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase(); }
+  function normalFornecedor(v) { return /^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(normal(v).replace(/[^A-Z0-9]/g,''))?'TRATTO':normal(v); }
   function numero(v) {
     if (typeof v === 'number') return Number.isFinite(v) ? Math.max(0,v) : 0;
     var s = texto(v);
@@ -114,8 +115,8 @@
     ['WALPRINT|HR',2]
   ]);
   function slaComplementarAcabadora(l) {
-    var origem=normal(l.GRAFICA_FINAL||campo(l,'GRÁFICA')||l.GRAFICA);
-    var destino=normal(campo(l,'CD_MAPA'));
+    var origem=normalFornecedor(l.GRAFICA_FINAL||campo(l,'GRÁFICA')||l.GRAFICA);
+    var destino=normalFornecedor(campo(l,'CD_MAPA'));
     return SLA_ACABADORA_COMPLEMENTAR.get(origem+'|'+destino);
   }
   function chegadaMatriz(linhas,diaColeta,rotaAcabadora) {
@@ -387,7 +388,7 @@
   var WALPRINT_CHAVES=new Set(WALPRINT_EXATOS.map(function(r){return r[0]+'|'+r[1];}));
   function walprintOrigem(item) {
     var l=item.linha||{};
-    var grafica=normal(item.grafica||l.GRAFICA_FINAL||campo(l,'GRÁFICA'));
+    var grafica=normalFornecedor(item.grafica||l.GRAFICA_FINAL||campo(l,'GRÁFICA'));
     var marca=normal(item.marca||l.MARCA_FINAL||l.UNIDADE||l.MARCA);
     if(grafica!=='WALPRINT'||marca!=='SAS')return null;
     var sku=normal(l.SKU_REAL||campo(l,'SKU')||l.SKU);

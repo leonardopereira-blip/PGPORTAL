@@ -151,6 +151,16 @@
         return pgChavesLinhas.get(l);
     }
 
+    // Mantém chaves físicas e legadas; normaliza apenas campos de fornecedor/destino.
+    window.pgCanonLinhaTratto = function(l) {
+        if(!l || typeof l!=='object') return l;
+        const campos=['GRAFICA_FINAL','GRÁFICA','GRAFICA','GRÁFICA_MAPA','GRÁFICA DE ORIGEM','GRAFICA DE ORIGEM','CD_MAPA','CD DESTINO','CD_DESTINO','CD_FINAL','CD','CK','BQ','AD','S','R','AS','CD_DESTINO_PCP_ORIGINAL'];
+        for(const k of campos) if(typeof l[k]==='string' && l[k]!=='TRATTO' && /^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(String(l[k] == null ? '' : l[k]).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,''))) {
+            (l._PG_TRATTO_ORIGEM ||= {})[k]=l[k]; l[k]='TRATTO';
+        }
+        if(l._PG_MAPA_IDENTIDADE) for(const k of ['grafica','destino']) if(/^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(String(l._PG_MAPA_IDENTIDADE[k] == null ? '' : l._PG_MAPA_IDENTIDADE[k]).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,''))) l._PG_MAPA_IDENTIDADE[k]='TRATTO';
+        return l;
+    };
     window.pgLinhasUnicas = function(linhas) {
         const vistas = new Set();
         return (linhas || []).filter(l => {
@@ -394,7 +404,7 @@ window.pgDataPlanoColetaLinha = function(l) {
 // Zero é um prazo válido; rota ausente não recebe prazo inventado.
 window.pgDiasSLALinha = function(l) {
     const matriz = window.PG_MATRIZ_SLA;
-    const norm = v => String(v ?? '').normalize('NFD')
+    const norm = v => /^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'')) ? 'TRATTO' : String(v ?? '').normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toUpperCase();
     const fornecedor = norm(l.GRAFICA_FINAL || window.pgCampoColeta(l, 'GRÁFICA') || l.GRAFICA);
     const destino = norm(l.CD_FINAL || window.pgCampoColeta(l, 'CD DESTINO') || l.CD);
@@ -773,7 +783,7 @@ window.pgMetricasAcabamentoRealV46 = function(tRef, hojeIso, agrupar, cortePlano
     };
 
     function iniciarDashboard(dados) {
-    const dadosAtivos = window.pgLinhasUnicas((dados || []).filter(l => !window.pgSolicitacaoCancelada(l)));
+    const dadosAtivos = window.pgLinhasUnicas((dados || []).filter(l => !window.pgSolicitacaoCancelada(l))).map(window.pgCanonLinhaTratto || (l=>l));
     window.DADOS_PCP_CACHE = dadosAtivos;
     window.dadosGlobais = dadosAtivos;
     if(window.setLoading && !window.pgCarregamentoInicial) window.setLoading(false);
@@ -824,7 +834,7 @@ window.pgMetricasAcabamentoRealV46 = function(tRef, hojeIso, agrupar, cortePlano
 window.pgAnexarDadosDashboard = function(fatia) {
     if (!Array.isArray(fatia) || !fatia.length) return (window.dadosGlobais || []).length;
     const base = window.dadosGlobais || [];
-    const juntos = window.pgLinhasUnicas(base.concat(fatia).filter(l => !window.pgSolicitacaoCancelada(l)));
+    const juntos = window.pgLinhasUnicas(base.concat(fatia).filter(l => !window.pgSolicitacaoCancelada(l))).map(window.pgCanonLinhaTratto || (l=>l));
     window.dadosGlobais = juntos;
     window.DADOS_PCP_CACHE = juntos;
 
@@ -886,6 +896,7 @@ window.pgAnexarDadosDashboard = function(fatia) {
     window.pgNormalizarDestinoFiltro = function(valor) {
         const nome = String(valor ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
             .trim().replace(/\s+/g, ' ').toUpperCase();
+        if (/^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(nome.replace(/[^A-Z0-9]/g,''))) return 'TRATTO';
         if (nome === 'RAIZES') return 'RAÍZES';
         if (nome === 'RAIZES ACABADORA') return 'RAÍZES ACABADORA';
         return nome;
@@ -907,7 +918,7 @@ window.pgAnexarDadosDashboard = function(fatia) {
         // GRÁFICA pode colidir com outras colunas na importacao da planilha.
         if (categoria === 'Meta Aplicada') return typeof window.pgMAMetaAplicadaDaLinha === 'function'
             ? window.pgMAMetaAplicadaDaLinha(l) : '';
-        if (categoria === 'Gráfica') return l.GRAFICA_FINAL || l['GRÁFICA'] || l.GRAFICA || '';
+        if (categoria === 'Gráfica') { const v=l.GRAFICA_FINAL || l['GRÁFICA'] || l.GRAFICA || ''; return /^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,''))?'TRATTO':v; }
         if (categoria === 'Tipo') return window.pgTipoMaterialProducao(l);
         if (categoria === 'Série') return typeof window.pgSerieCorrigidaFunil === 'function'
             ? window.pgSerieCorrigidaFunil(l) : (l.serie_corrigida || l['SÉRIE'] || l.SERIE || '');
@@ -1039,6 +1050,21 @@ window.pgAnexarDadosDashboard = function(fatia) {
         if (typeof window.pgMontarFiltrosExtras === 'function') window.pgMontarFiltrosExtras();
     }
 
+    // Compatibilidade de AP/JOIN_KEY: só gera variantes quando a chave corresponde
+    // integralmente aos cinco componentes da rota. Não troca letras dentro do SKU.
+    function pgMapaParcelasTratto(l, mapa, joinKey) {
+        const keys=new Set([joinKey]);
+        const marca=String(l.MARCA_FINAL||l.UNIDADE||'').trim().toUpperCase();
+        const grafica=String(l.GRAFICA_FINAL||l['GRÁFICA']||l.GRAFICA||'').trim().toUpperCase();
+        const destino=String(l.CD_MAPA||l.CD_FINAL||l['CD DESTINO']||'').trim().toUpperCase();
+        const sku=String(l.SKU_REAL||l.SKU||'').trim().toUpperCase(),envio=String(l.ENVIO||'').trim().toUpperCase();
+        const nomes=v=>/^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(v.replace(/[^A-Z0-9]/g,''))?['TRATTO','FELK','FELC']: [v];
+        if(marca&&grafica&&destino&&sku&&envio&&(nomes(grafica).length>1||nomes(destino).length>1)){
+            const candidatos=nomes(destino).flatMap(d=>nomes(grafica).map(f=>marca+d+f+sku+envio));
+            if(candidatos.includes(String(joinKey||'').toUpperCase()))candidatos.forEach(k=>keys.add(k));
+        }
+        return [...keys].flatMap(k=>Array.isArray(mapa[k])?mapa[k]:[]);
+    }
     function injetarDatasMapa() {
     if (!window.MAPA_SAIDA_CACHE || !window.dadosGlobais) return;
     const mapa = window.MAPA_SAIDA_CACHE;
@@ -1056,9 +1082,10 @@ window.pgAnexarDadosDashboard = function(fatia) {
         let dtEntregaReal = "";
         let dtColetaMapa = "";
 
-        if (mapa[joinKey] && mapa[joinKey].length > 0) {
-            dtEntregaReal = mapa[joinKey].reduce((max, e) => ((e.dataEntrega && e.dataEntrega > max) ? e.dataEntrega : max), "");
-            dtColetaMapa = mapa[joinKey].reduce((max, e) => ((e.dataColeta && e.dataColeta > max) ? e.dataColeta : max), "");
+        const parcelas=pgMapaParcelasTratto(l,mapa,joinKey);
+        if (parcelas.length > 0) {
+            dtEntregaReal = parcelas.reduce((max, e) => ((e.dataEntrega && e.dataEntrega > max) ? e.dataEntrega : max), "");
+            dtColetaMapa = parcelas.reduce((max, e) => ((e.dataColeta && e.dataColeta > max) ? e.dataColeta : max), "");
         }
         
         // 🎯 EXCEÇÃO POSIGRAF -> POSIGRAF
@@ -7915,9 +7942,9 @@ window.processarOKRQ2 = function() {
             let dtEntregaReal = "";
             if (g.includes("POSIGRAF") && cd.includes("POSIGRAF")) { 
                 dtEntregaReal = dtColetaReal; 
-            } else if (mapa[joinKey] && mapa[joinKey].length > 0) { 
+            } else if (pgMapaParcelasTratto(l,mapa,joinKey).length > 0) { 
                 // 🎯 AJUSTADO PARA LER 'e.dataEntrega'
-                dtEntregaReal = mapa[joinKey].reduce((max, e) => ((e.dataEntrega && e.dataEntrega > max) ? e.dataEntrega : max), ""); 
+                dtEntregaReal = pgMapaParcelasTratto(l,mapa,joinKey).reduce((max, e) => ((e.dataEntrega && e.dataEntrega > max) ? e.dataEntrega : max), ""); 
             }
             dtEntregaReal = parseMeta(dtEntregaReal);
 
@@ -8252,6 +8279,9 @@ window.pgGiroChaveObs = function(tipo, chave) {
             .replace(/\b(\d+)[ªA](?=\s+SERIES?\b)/g,'$1'));
     // Migração da chave anterior: gráfica|marca|SKU|tiragem|envio|CD.
     if (tipo==='SKU' && partes.length===6 && /^\d[\d.,]*$/.test(partes[3])) partes.splice(3,1);
+    const fornecedor = v=>/^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(String(v||'').replace(/[^A-Z0-9]/g,''))?'TRATTO':v;
+    if(partes.length)partes[0]=fornecedor(partes[0]);
+    if(partes.length>=5&&/^V\s*\d+\b/.test(partes[partes.length-2]))partes[partes.length-1]=fornecedor(partes[partes.length-1]);
     return partes.join('|');
 };
 window.pgGiroEscaparChaveObs = function(chave) {
@@ -9374,7 +9404,7 @@ let arrGrupos = Object.values(grupos);
 <!-- PG_ONEPAGE_FILTROS_V1 -->
 <script>
 (function() {
-    const PG_ACABADORAS = ['HR', 'EMBALARTE', 'TRATTO', 'FELK', 'ANTILHAS'];
+    const PG_ACABADORAS = ['HR', 'EMBALARTE', 'TRATTO', 'ANTILHAS'];
     // A exceção pertence ao destino informado em CD_MAPA, nunca à gráfica de origem.
     const PG_DESTINOS_FORCAM_ACABADORA = new Set(['WALPRINT', 'REPROSET', 'OCEANO']);
 
@@ -9393,7 +9423,7 @@ let arrGrupos = Object.values(grupos);
         },
         'elisandraramos@arcoeducacao.com.br': {
             nome: 'Elis', time: 'JAQUELINE',
-            graficas: ['PIFFER', 'PITFER', 'SAO FRANCISCO', 'FORMA CERTA', 'EMBALART', 'EMBALARTE', 'FELK', 'HR', 'ANTILHAS', 'TRATTO', 'KN', 'RAIZES']
+            graficas: ['PIFFER', 'PITFER', 'SAO FRANCISCO', 'FORMA CERTA', 'EMBALART', 'EMBALARTE', 'TRATTO', 'HR', 'ANTILHAS', 'KN', 'RAIZES']
         },
         'matheus.vasconcelos@arcoeducacao.com.br': {
             nome: 'Matheus', time: 'JAQUELINE',
@@ -9418,6 +9448,7 @@ let arrGrupos = Object.values(grupos);
 
         // Correção de cadastro: "Antihas" é erro de digitação de ANTILHAS.
         if (normalizado === 'ANTIHAS') return 'ANTILHAS';
+        if (/^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(normalizado.replace(/[^A-Z0-9]/g,''))) return 'TRATTO';
 
         // A base alterna STAR7 e STAR 7 para a mesma gráfica do Matheus.
         if (normalizado.replace(/[\s._-]+/g, '') === 'STAR7') return 'STAR 7';
@@ -9503,7 +9534,7 @@ let arrGrupos = Object.values(grupos);
     // EXCLUSIVO do filtro Origem = Gráfica + Destino = Acabadora.
     // Não altera a classificação dos demais filtros.
     const PG_ACABADORAS_GRAFICA_FILTRO = new Set([
-        'HR', 'EMBALARTE', 'TRATTO', 'FELK', 'ATHOS', 'ANTILHAS',
+        'HR', 'EMBALARTE', 'TRATTO', 'ATHOS', 'ANTILHAS',
         'RAIZES ACABADORA', 'KN ACABADORA'
     ]);
     window.pgEhDestinoAcabadoraGraficaFiltro = function(l) {
@@ -9571,7 +9602,7 @@ let arrGrupos = Object.values(grupos);
     // Não usar esta lista para filtrar coleta/forecast ou classificar Destino.
     window.pgDestinoAcabadoraCongelado = function(l) {
         const cd = pgCdDestinoRoteamento(l);
-        return ['ANTILHAS', 'ANTIHAS', 'FELK', 'TRATTO', 'EMBALARTE', 'HR'].includes(cd) || cd.includes('ACABADORA');
+        return ['ANTILHAS', 'ANTIHAS', 'TRATTO', 'EMBALARTE', 'HR'].includes(cd) || cd.includes('ACABADORA');
     };
     window.pgAthosCongelado = function(l) {
         return window.pgEhFonteAcabadora(l) && (pgGraficaLinha(l).includes('ATHOS') || pgCdLinha(l).includes('ATHOS'));

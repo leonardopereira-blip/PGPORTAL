@@ -12,6 +12,7 @@
         '_PG_TP_CHAVE_FORECAST', '_PG_TP_FORECAST', '_PG_TP_ORIGEM'];
     const normal = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .trim().replace(/\s+/g, ' ').toUpperCase();
+    const normalFornecedor = v => /^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'')) ? 'TRATTO' : normal(v);
     const textoCompleto = v => !!normal(v) && !['-', 'N/A', 'NA', 'UNDEFINED', 'NULL', '#N/A'].includes(normal(v));
     const numero = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
     const data = v => {
@@ -35,10 +36,10 @@
             acabadora,
             partes: [
                 normal(primeiro(linha, ['MARCA_FINAL', 'UNIDADE', acabadora ? 'AE' : 'BR'])),
-                normal(primeiro(linha, acabadora ? ['GRAFICA_FINAL', 'GRÁFICA', 'GRAFICA', 'AD']
+                normalFornecedor(primeiro(linha, acabadora ? ['GRAFICA_FINAL', 'GRÁFICA', 'GRAFICA', 'AD']
                     : ['GRÁFICA_MAPA', 'S', 'GRAFICA_FINAL', 'GRÁFICA', 'GRAFICA', 'BQ'])),
                 normal(primeiro(linha, acabadora ? ['SKU', 'AJ', 'SKU_REAL'] : ['SKU_REAL', 'SKU', 'BW'])),
-                normal(acabadora ? primeiro(linha, ['CD DESTINO', 'CD_DESTINO', 'CD_FINAL', 'AS']) : linha?.CD_MAPA)
+                normalFornecedor(acabadora ? primeiro(linha, ['CD DESTINO', 'CD_DESTINO', 'CD_FINAL', 'AS']) : linha?.CD_MAPA)
             ],
             envio: normal(primeiro(linha, ['ENVIO', 'BT']))
         };
@@ -69,7 +70,7 @@
             if (!Array.isArray(lista)) return;
             lista.forEach(evento => {
                 if (!evento || ![1, 2].includes(evento.eventoTPVersao)) { indice.legado = true; return; }
-                const partes = [evento.marca, evento.grafica, evento.sku, evento.destino].map(normal);
+                const partes = [normal(evento.marca), normalFornecedor(evento.grafica), normal(evento.sku), normalFornecedor(evento.destino)];
                 const registro = { evento, partes, envio: normal(evento.envio) };
                 const mascara = partes.reduce((m, p, i) => textoCompleto(p) ? m | (1 << i) : m, 0);
                 if (mascara !== 15) {
@@ -117,6 +118,24 @@
         return normal(primeiro(linha, ['_PG_TP_CHAVE_FORECAST', 'G']) ||
             identidade.partes[3] + identidade.partes[1] + identidade.partes[2] + identidade.envio);
     }
+    function forecastTemChave(linha, identidade, indice, set) {
+        if(!set)return false;
+        const original=chaveForecastLinha(linha,identidade,indice);
+        if(set.has(original))return true;
+        const variantes=v=>normalFornecedor(v)==='TRATTO'?['TRATTO','FELK','FELC']:[normal(v)];
+        let candidatos=[];
+        if(indice?.forecast?.formato==='grafica-marca-sku-destino'){
+            const grafica=primeiro(linha,['GRAFICA_FINAL','BQ','GRÁFICA','GRAFICA']);
+            const marca=primeiro(linha,['MARCA_FINAL','UNIDADE','BR','AE']);
+            const sku=primeiro(linha,['SKU_REAL','SKU','BW','AJ']);
+            const destino=primeiro(linha,['CD_DESTINO_PCP_ORIGINAL','R']);
+            candidatos=variantes(grafica).flatMap(f=>variantes(destino).map(d=>normal(f+marca+sku+d)));
+        }else{
+            const [,grafica,sku,destino]=identidade.partes;
+            candidatos=variantes(destino).flatMap(d=>variantes(grafica).map(f=>normal(d+f+sku+identidade.envio)));
+        }
+        return candidatos.includes(original)&&candidatos.some(k=>set.has(k));
+    }
     window.pgTiragemAgendadaPCP = function(linha) {
         const campo = nome => window.pgCampoPrazoV35?.(linha, nome) ?? linha?.[nome];
         const valor = campo('TIRAGEM AGENDADA');
@@ -129,7 +148,7 @@
     // Agenda independente de AZ/EB. O matching usa a grafica da quantidade (S).
     const identidadeAgenda = linha => {
         const id = identidadeLinha(linha);
-        if (id.acabadora && !linha?._PG_V2_FONTE_DIRETA) id.partes[1] = normal(primeiro(linha,
+        if (id.acabadora && !linha?._PG_V2_FONTE_DIRETA) id.partes[1] = normalFornecedor(primeiro(linha,
             ['GRÁFICA_MAPA', 'GRÁFICA DE ORIGEM', 'S', 'GRAFICA_FINAL', 'GRÁFICA', 'GRAFICA', 'AD']));
         return { ...id, chave: chave([...id.partes, id.envio]),
             completa: id.partes.every(textoCompleto) && textoCompleto(id.envio) };
@@ -214,7 +233,7 @@
                 }
                 const id = identidadeAgenda(dono);
                 const chaveForecast = chaveForecastLinha(dono, id, indice);
-                const excecao = temExcecao(dono, id) || (indice.forecastColeta.has(chaveForecast) ? 'forecast-soberano' : '');
+                const excecao = temExcecao(dono, id) || (forecastTemChave(dono,id,indice,indice.forecastColeta) ? 'forecast-soberano' : '');
                 if (excecao) { descartar(excecao, volume); return; }
                 totaisFormula.set(k, (totaisFormula.get(k) || 0) + volume);
                 if (!dono?._PG_V2_FONTE_DIRETA && dt && dt.slice(0, 4) !== '2026') dt = data(primeiro(dono,
@@ -245,7 +264,7 @@
         }
         const chaveForecast = chaveForecastLinha(linha, id, estado.indice);
         const excecao = temExcecao(linha, id) ||
-            (estado.indice?.forecastColeta.has(chaveForecast) ? 'forecast-soberano' : '');
+            (forecastTemChave(linha,id,estado.indice,estado.indice?.forecastColeta) ? 'forecast-soberano' : '');
         if (excecao) return resultado(vetorLegado(volumeLegado, dataLegada), excecao, 'legado');
         if (!estado.disponivel) return resultado([], estado.mapa?.__agendaTPCompleta
             ? 'forecast-nao-conferido' : 'parcelas-indisponiveis', 'indisponivel');
@@ -323,7 +342,7 @@
         if (indice.forecast) {
             if (!indice.forecast.conferido) return vazio('forecast-nao-conferido');
             const chaveForecast = chaveForecastLinha(linha, identidade, indice);
-            if ((tipo === 'entrega' ? indice.forecastEntrega : indice.forecastColeta).has(chaveForecast)) {
+            if (forecastTemChave(linha,identidade,indice,tipo === 'entrega' ? indice.forecastEntrega : indice.forecastColeta)) {
                 return legado('forecast-soberano');
             }
         }

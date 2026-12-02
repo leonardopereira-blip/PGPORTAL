@@ -2,6 +2,17 @@
 // MÓDULO 0 - CACHE TURBO (FATIAMENTO PARA BURLAR O LIMITE DE 100KB)
 // =========================================================================
 
+// Alias de fornecedor: apenas nomes/campos de rota, nunca SKU, NF, OP ou ID físico.
+function pgCanonFornecedorTratto_(v) { return typeof v === 'string' && /^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'')) ? 'TRATTO' : v; }
+function pgCanonRegistroFornecedor_(l) {
+  if(!l || typeof l!=='object')return l;
+  var campos=['GRAFICA_FINAL','GRÁFICA','GRAFICA','GRÁFICA_MAPA','GRÁFICA DE ORIGEM','GRAFICA DE ORIGEM','CD_MAPA','CD DESTINO','CD_DESTINO','CD_FINAL','CD','CK','BQ','AD','S','R','AS','CD_DESTINO_PCP_ORIGINAL','grafica','destino','printer','cd','fornecedor','Fornecedor','FORNECEDOR','Acabadora','ACABADORA'];
+  campos.forEach(function(k){if(!Object.prototype.hasOwnProperty.call(l,k))return;var antes=l[k],depois=pgCanonFornecedorTratto_(antes);if(antes!==depois){(l._PG_TRATTO_ORIGEM||(l._PG_TRATTO_ORIGEM={}))[k]=antes;l[k]=depois;}});
+  if(l._PG_MAPA_IDENTIDADE)pgCanonRegistroFornecedor_(l._PG_MAPA_IDENTIDADE);
+  if(l.METADATA)pgCanonRegistroFornecedor_(l.METADATA);
+  return l;
+}
+
 function salvarNoCache(chave, dados) {
   var cache = CacheService.getScriptCache();
   var jsonString = JSON.stringify(dados);
@@ -194,7 +205,7 @@ function _processarDadosDashboardBruto() {
           obj["CAPA_PERSONALIZADA"] = personalizacaoSimNao(dataPCP[i][137]); // EH
           obj["_SOURCE"] = "PCP";
           obj['_PG_TP_LINHA'] = i + 1;
-          result.push(obj);
+          result.push(pgCanonRegistroFornecedor_(obj));
         }
       }
     }
@@ -273,7 +284,7 @@ function _processarDadosDashboardBruto() {
           obj["CAPA_PERSONALIZADA"] = personalizacaoSimNao(dataAcab[i][indiceCapaAcab]);
           obj["_SOURCE"] = "ACABADORA";
           obj['_PG_TP_LINHA'] = i + 1;
-          result.push(obj);
+          result.push(pgCanonRegistroFornecedor_(obj));
         }
       }
     }
@@ -332,6 +343,8 @@ function pgGiroNormalizarChave_(tipo, chave) {
   if(tipo === 'SKU' && partes.length === 6 && /^\d[\d.,]*$/.test(partes[3])) {
     partes.splice(3, 1);
   }
+  if(partes.length)partes[0]=pgCanonFornecedorTratto_(partes[0]);
+  if(partes.length>=5&&/^V\s*\d+\b/.test(partes[partes.length-2]))partes[partes.length-1]=pgCanonFornecedorTratto_(partes[partes.length-1]);
   return partes.join('|');
 }
 function pgGiroTextoComparavel_(texto) {
@@ -381,7 +394,7 @@ function getDadosCockpit() {
       row["PAPEL"]     = { status: data[i][20], dtPlan: safeDate(data[i][21]), dtReal: safeDate(data[i][22]), resp: data[i][23], obs: data[i][24] };
       row["ENVIO_EZ"]  = { status: data[i][25], dtPlan: safeDate(data[i][26]), dtReal: safeDate(data[i][27]), resp: data[i][28], obs: data[i][29] };
       
-      result.push(row);
+      result.push(pgCanonRegistroFornecedor_(row));
     }
   }
   return result;
@@ -609,7 +622,7 @@ function getDadosPreProducao() {
       serie: row[21],      
       tipo: row[22],        
       paginas: row[24],    
-      grafica: row[25],    
+      grafica: pgCanonFornecedorTratto_(row[25]),    
       dtEnvioPlan: row[33],
       dtEnvioReal: row[34],
       dtRecBonPlan: row[35],
@@ -681,7 +694,7 @@ function getDadosAlocacao() {
         var valor = data[i][j];
         obj[header] = (valor instanceof Date) ? valor.toISOString() : valor;
       }
-      result.push(obj);
+      result.push(pgCanonRegistroFornecedor_(obj));
     }
     return result;
   } catch (e) {
@@ -714,7 +727,7 @@ function getDadosChamados() {
       }
      
       obj["_linhaBruta"] = rawRow;
-      result.push(obj);
+      result.push(pgCanonRegistroFornecedor_(obj));
     }
     return result;
   } catch (e) {
@@ -754,7 +767,7 @@ function getDadosCaixas() {
         var valor = row[j];
         obj[header] = (valor instanceof Date) ? valor.toISOString() : valor;
       }
-      result.push(obj);
+      result.push(pgCanonRegistroFornecedor_(obj));
     }
     return result;
   } catch (e) {
@@ -852,8 +865,8 @@ function getDadosMapaSaida() {
         codigoMapa: texto(row[4]), // E: COD MP
         nfVenda: texto(row[20]), // U: NF VENDA
         marca: texto(row[0]), // A: UN PCP
-        destino: texto(row[1]), // B: CD PCP, destino aceito pela formula
-        grafica: texto(row[2]), // C: GRAFICA PCP
+        destino: pgCanonFornecedorTratto_(texto(row[1])), // B: CD PCP, destino aceito pela formula
+        grafica: pgCanonFornecedorTratto_(texto(row[2])), // C: GRAFICA PCP
         kit: texto(row[10]), // K: COD KIT; nao elimina parcelas do mesmo SKU
         sku: texto(row[11]), // L: SKU
         envioRaw: texto(row[7]), // H: envio original
@@ -921,7 +934,7 @@ function pgV2Texto_(v){return String(v==null?"":v).trim();}
 
 function pgV2Norm_(v){return pgV2Texto_(v).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").toUpperCase();}
 
-function pgV2Grafica_(v){var n=pgV2Norm_(v);if(n==="ANTIHAS")return "ANTILHAS";if(n.replace(/[\s._&-]/g,"")==="LOGPRINT")return "LOGPRINT";if(n.replace(/[\s._-]/g,"")==="STAR7")return "STAR 7";if(n==="EMBALART")return "EMBALARTE";if(n==="TRATTO")return "FELK";return n;}
+function pgV2Grafica_(v){var n=pgV2Norm_(v);if(n==="ANTIHAS")return "ANTILHAS";if(n.replace(/[\s._&-]/g,"")==="LOGPRINT")return "LOGPRINT";if(n.replace(/[\s._-]/g,"")==="STAR7")return "STAR 7";if(n==="EMBALART")return "EMBALARTE";if(pgCanonFornecedorTratto_(n)==="TRATTO")return "TRATTO";return n;}
 
 function pgV2Destino_(v){var n=pgV2Norm_(v);if(/^(CD\s*)?(JDI|JUNDIAI)(\s*-\s*SP)?$/.test(n))return "CD JDI";if(/^(CD\s*)?(FOR|FORTALEZA|ITAITINGA)(\s*-\s*CE)?$/.test(n))return "CD FOR";if(/^(CD\s*)?(RP|RIBEIRAO PRETO)(\s*-\s*SP)?$/.test(n))return "CD RP";if(/^(CJUN)$/.test(n))return "CD JDI";if(n==="CITA")return "CD FOR";if(n==="CRPR")return "CD RP";if(/^(KN ACABADORA|CLOV|LOUVEIRA(?:\s*-\s*SP)?)$/.test(n))return "KN";if(/^(RAIZES ACABADORA|CSJR|SAO JOSE DO RIO PRETO(?:\s*-\s*SP)?)$/.test(n))return "RAIZES";if(/^(CCWB|CURITIBA(?:\s*-\s*PR)?)$/.test(n))return "POSIGRAF";return pgV2Grafica_(n);}
 
@@ -944,13 +957,13 @@ function pgV2AdaptarPCP_(matriz,acab,linhaCabecalho){
   if(/CANCELAD/.test(pgV2Norm_(o["Status da produção"]))||/CANCELAD/.test(pgV2Norm_(o["CARACTERÍSTICA DA SOLICITAÇÃO"]))){audit.cancelados++;return;}
   var sku=pgV2Texto_(o.SKU),marca=pgV2Norm_(o.UNIDADE),grafica=pgV2Grafica_(o["GRÁFICA"]),destino=pgV2Destino_(o["CD DESTINO"]),v=pgV2Numero_(o[campoVolume]);
   if(!sku||!marca||!grafica||v===null)throw Error("V2: identidade/volume inválido em "+audit.fonte+" linha "+(i+linhaCabecalho+1));
-  var rawDestino=o["CD DESTINO"];var chave=[grafica,marca,"2027","V2",pgV2Texto_(o["CARACTERÍSTICA DA SOLICITAÇÃO"]),pgV2Texto_(o.SEGMENTO),pgV2Texto_(o["SÉRIE"]),pgV2Texto_(o.TIPO),pgV2Texto_(rawDestino)].join("");
+  var rawDestino=o["CD DESTINO"];var chave=[grafica,marca,"2027","V2",pgV2Texto_(o["CARACTERÍSTICA DA SOLICITAÇÃO"]),pgV2Texto_(o.SEGMENTO),pgV2Texto_(o["SÉRIE"]),pgV2Texto_(o.TIPO),pgV2Texto_(pgCanonFornecedorTratto_(rawDestino))].join("");
   var join=[marca,destino,grafica,sku,"V2"].join("");
   Object.keys(o).forEach(function(h){if(/\b(?:plan|real|baseline)\b|^META DE ENTREGA NO CD$|^DATA LIMITE DE COLETA$|^Inicio de envio material$|^Final do envio de material$|^Data entrega final$/i.test(h)&&!/atraso/i.test(h)&&!/^Tiragem/i.test(h)){var d=pgV2Data_(o[h]);if(d)o[h]=d;else delete o[h];}});
   o._SOURCE=acab?"ACABADORA":"PCP";o._PG_V2_FONTE_DIRETA=true;o._PG_V2_LINHA_ORIGEM=i+linhaCabecalho+1;
   o._PG_TP_LINHA=1000000+i+linhaCabecalho+1;
   o._PG_V2_GRAFICA_ORIGINAL=o["GRÁFICA"]||"";o._PG_V2_GRAFICA_ORIGEM_ORIGINAL=o["GRÁFICA DE ORIGEM"]||"";o.GRAFICA_FINAL=grafica;o.MARCA_FINAL=marca;o.SKU_REAL=sku;o.UNIDADE=marca;o["GRÁFICA"]=grafica;
-  o.CD_DESTINO_PCP_ORIGINAL=rawDestino||"";o.CD_DESTINO=destino;o["CD DESTINO"]=destino;o.CD_MAPA=destino;o.CD_FINAL=destino;o.CD=destino;o.CK=destino;
+  o.CD_DESTINO_PCP_ORIGINAL=pgCanonFornecedorTratto_(rawDestino)||"";o.CD_DESTINO=destino;o["CD DESTINO"]=destino;o.CD_MAPA=destino;o.CD_FINAL=destino;o.CD=destino;o.CK=destino;
   o["GRÁFICA_MAPA"]=grafica;o.S=grafica;o.R=destino;o.Chave=chave;o.CHAVE_PESQUISA_COCKPIT=chave;o.JOIN_KEY=join;o.Chave_mapa=join;
   o._PG_TP_CHAVE_FORECAST=[destino,grafica,sku,"V2"].join("");o["CD+GRAF+SKU+ENVIO"]=o._PG_TP_CHAVE_FORECAST;o["CD+SKU+ENVIO"]=[destino,sku,"V2"].join("");o["SKU+ENVIO"]=sku+"V2";o["chave_marca_mapa"]=sku+grafica+"V2";
   o.TIRAGEM=v;o[campoVolume]=v;o["TIRAGEM TOTAL"]=v;o.GIRO_TOTAL_BA=v;o["TIRAGEM COLETADA"]=0;o.GIRO_COLETADA_AZ=0;o.VOLUME_AZ=0;o["STATUS COLETA"]="Pendente";o.GIRO_STATUS_AY="Pendente";

@@ -7,7 +7,7 @@
     const texto = valor => String(valor == null ? '' : valor).normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().replace(/\s+/g, ' ');
     const vazio = valor => !valor || ['-', '(VAZIO)', 'N/A', 'NAO INFORMADO', 'NAO INFORMADA'].includes(valor);
-    const grafica = valor => texto(valor).replace(/^STAR\s*7$/, 'STAR7');
+    const grafica = valor => /^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(texto(valor).replace(/[^A-Z0-9]/g,''))?'TRATTO':texto(valor).replace(/^STAR\s*7$/, 'STAR7');
 
     function serie(valor) {
         const partes = String(valor == null ? '' : valor).split(/[|;]/).map(v => v.trim()).filter(Boolean);
@@ -29,7 +29,7 @@
     }
 
     function cd(valor) {
-        let s = texto(valor);
+        let s = grafica(valor);
         if (typeof window.pgNormalizarDestinoFiltro === 'function') s = texto(window.pgNormalizarDestinoFiltro(s));
         if (vazio(s)) return '';
         if (/\bJDI\b|\bJUNDIAI\b/.test(s)) return 'JDI';
