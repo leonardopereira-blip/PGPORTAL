@@ -786,7 +786,7 @@ function pgTempSasAdaptConciliarJanelas_(janelas, saidasMapa, internalizado) {
     expedicoesAthos:cds,tiragemJanelas:somaCD('total'),mapaSolicitado:somaCD('mapaSolicitado'),coletadoAthos:somaCD('coletado'),entregueAthos:somaCD('entregue'),internalizadoAthos:cds.some(function(r){return r.internalizado===null;})?null:somaCD('internalizado')};
 }
 
-function getTempSasAdapt() {
+function pgTempSasAdaptCalcular_() {
   var inicio=Date.now(), marco=inicio;
   function medir(etapa) { var agora=Date.now(); console.log('[TEMP SAS ADAPT] '+etapa+' ms='+(agora-marco)+' totalMs='+(agora-inicio)); marco=agora; }
   var pcp = pgTempSasAdaptLerColunas_('PCP', PG_TEMP_SAS_ADAPT_CAMPOS_PCP);
@@ -816,4 +816,54 @@ function getTempSasAdapt() {
   }
   resumo.atualizadoEm = new Date().toISOString();
   return resumo;
+}
+
+
+var PG_TEMP_SAS_JSON_ = 'cache_temp_sas_adapt.json';
+var PG_TEMP_SAS_FILA_ = 'PG_TEMP_SAS_ADAPT_GERACAO';
+
+function pgAgendarTempSasAdapt_() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var fila = JSON.parse(props.getProperty(PG_TEMP_SAS_FILA_) || 'null');
+    if (fila && fila.ate > Date.now()) return;
+    var trigger = ScriptApp.newTrigger('atualizarCacheTempSasAdapt').timeBased().after(1000).create();
+    props.setProperty(PG_TEMP_SAS_FILA_, JSON.stringify({id: trigger.getUniqueId(), ate: Date.now() + 10 * 60000}));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function atualizarCacheTempSasAdapt(evento) {
+  var id = evento && evento.triggerUid;
+  try {
+    var dados = pgTempSasAdaptCalcular_();
+    if (dados.erroEntregasPorJanela) throw new Error(dados.erroEntregasPorJanela);
+    if (dados.internalizacaoIndisponivel && dados.internalizacaoIndisponivel.length) {
+      throw new Error('Internalização indisponível em ' + dados.internalizacaoIndisponivel.join(', '));
+    }
+    if (!salvarJSONNoDrive(PG_TEMP_SAS_JSON_, dados)) throw new Error('Falha ao gravar ' + PG_TEMP_SAS_JSON_);
+    return {atualizadoEm: dados.atualizadoEm};
+  } finally {
+    if (id) {
+      var lock = LockService.getScriptLock();
+      lock.waitLock(5000);
+      try {
+        var props = PropertiesService.getScriptProperties();
+        var fila = JSON.parse(props.getProperty(PG_TEMP_SAS_FILA_) || 'null');
+        if (fila && fila.id === String(id)) props.deleteProperty(PG_TEMP_SAS_FILA_);
+      } finally {
+        lock.releaseLock();
+      }
+    }
+  }
+}
+
+function getTempSasAdapt(apenasConsultar) {
+  var json = lerJSONDoDrive(PG_TEMP_SAS_JSON_, true);
+  if (json && json !== '[]') return JSON.parse(json);
+  if (!apenasConsultar) pgAgendarTempSasAdapt_();
+  return {preparando: true};
 }

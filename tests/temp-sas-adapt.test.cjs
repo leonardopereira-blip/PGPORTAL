@@ -355,7 +355,7 @@ test('endpoint usa PCP para gráficas e Mapa original mais fontes do CD para ent
     ['P-JDI', 'K-1', 'SKU-2', 'Jundiaí - SP', '', '', '', '', '', '', 45],
     ['P-FOR', 'K-2', 'SKU-2', 'Fortaleza - CE', '', '', '', '', '', '', 30]
   ] }];
-  const r = api.getTempSasAdapt();
+  const r = api.pgTempSasAdaptCalcular_();
   assert.deepEqual(sourceRequests, [['PCP'], ['PCP_ACABADORAS'],
     ['MAPA DE SAÍDA','MAPA DE SAIDA','MAPA DE SAIDA ']]);
   assert.deepEqual(headers, ['PCP', 'PCP_ACABADORAS', 'SAS V1 27', 'SAS V1 27', 'TIRAGEM ADAPT SAS']);
@@ -750,3 +750,16 @@ test('HTTP 0 tenta novamente sem chamadas paralelas e preserva dados na falha pe
  h.context.window.pgFiltrarGlobalTempSasAdapt();assert.match(h.elements.get('statusTempSasAdapt').textContent,/última atualização válida/);
 });
 test('erro definitivo de fonte não repete chamada',()=>{const h=frontHarness(dadosVisaoAthos(),[new Error('Coluna ausente')]);h.context.window.pgCarregarTempSasAdapt(true);assert.equal(h.calls(),1);assert.equal(h.timers.length,0);assert.match(h.elements.get('statusTempSasAdapt').textContent,/Coluna ausente/);});
+
+test('abertura e atualização da aba leem o JSON e só agendam a primeira geração', () => {
+  let agendamentos = 0;
+  let json = '[]';
+  const api = vm.createContext({lerJSONDoDrive: () => json});
+  vm.runInContext(fs.readFileSync(path.join(root, 'TempSasAdapt.js'), 'utf8'), api);
+  api.pgAgendarTempSasAdapt_ = () => agendamentos++;
+  assert.equal(api.getTempSasAdapt().preparando, true);
+  assert.equal(api.getTempSasAdapt(true).preparando, true);
+  json = '{"pcpTotal":150}';
+  assert.equal(api.getTempSasAdapt().pcpTotal, 150);
+  assert.equal(agendamentos, 1);
+});

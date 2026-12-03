@@ -382,7 +382,7 @@
     carregando = true;
     estadoCarregando(true);
     el('statusTempSasAdapt').textContent = original ? 'Atualizando… Dados anteriores disponíveis.' : 'Carregando…';
-    var tentativa = 0, maxTentativas = 3;
+    var tentativa = 0, maxTentativas = 3, consultas = 0;
     function finalizar() { carregando = false; estadoCarregando(false); }
     function falha(mensagem) {
       finalizar();
@@ -393,6 +393,15 @@
     function executar() {
       tentativa++;
       google.script.run.withSuccessHandler(function(d) {
+        if (d && d.preparando) {
+          if (++consultas > 36) {
+            falha('A primeira geração do JSON ainda não foi confirmada'); return;
+          }
+          tentativa = 0;
+          el('statusTempSasAdapt').textContent = 'Preparando o primeiro JSON da SAS ADAPT…';
+          setTimeout(executar, 10000);
+          return;
+        }
         if (!d || typeof d.pcpTotal !== 'number' || typeof d.mapaSolicitado !== 'number' ||
             !Array.isArray(d.graficas) || !Array.isArray(d.expedicoesAthos) ||
             typeof d.coletadoAthos !== 'number' || typeof d.entregueAthos !== 'number' ||
@@ -414,7 +423,7 @@
           return;
         }
         falha(mensagem);
-      }).getTempSasAdapt();
+      }).getTempSasAdapt(consultas > 0);
     }
     executar();
   };

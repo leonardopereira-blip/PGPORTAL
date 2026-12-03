@@ -7,6 +7,7 @@ const path = require('node:path');
 function app(values, formats = {}) {
   const calls = [];
   const ctx = vm.createContext({
+    pgAgendarTempSasAdapt_() { ctx.agendamentosSas = (ctx.agendamentosSas || 0) + 1; },
     console: { log() {}, error() {}, warn() {} }, Logger: { log() {} },
     SpreadsheetApp: { getActiveSpreadsheet: () => ({
       getId: () => 'test-id',
@@ -230,6 +231,7 @@ test('snapshot converte somente a copia e publica depois de preparar todos os JS
     assert.equal(a.ramWrites(), previousRamWrites);
   };
   const result = a.ctx.atualizarTodoOCachePorCopia();
+  assert.equal(a.ctx.agendamentosSas, 1);
   assert.equal(result.arquivos.length, 2);
   assert.equal(a.writes.length, 2);
   assert.equal(a.ramWrites(), 1);

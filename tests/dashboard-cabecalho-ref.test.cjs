@@ -54,6 +54,7 @@ function portal() {
     }
   };
   const ctx = vm.createContext({
+    pgAgendarTempSasAdapt_() { ctx.agendamentosSas = (ctx.agendamentosSas || 0) + 1; },
     console: { log() {}, error() {}, warn() {} }, Logger: { log() {} },
     SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'portal-id' }) },
     Sheets: { Spreadsheets: {
@@ -167,6 +168,7 @@ test('REF/#REF! aceita caixa e espacos, mas REFERÊNCIA e valores contendo REF s
     const p = portal();
     p.externa.PCP[0][134] = valor;
     assert.equal(p.ctx.atualizarCacheDashboard().registros, 2);
+    assert.equal(p.ctx.agendamentosSas, 1);
     assert.ok(p.escritas.includes('Drive.setContent'));
   }
 });

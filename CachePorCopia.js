@@ -107,6 +107,7 @@ function atualizarTodoOCachePorCopia() {
     pgRemoverFatiasObsoletas_(Object.keys(preparados).filter(function(nome) {
       return nome.indexOf(CACHE_DASHBOARD_PREFIXO) === 0;
     }).map(function(nome) { return nome.slice(CACHE_DASHBOARD_PREFIXO.length).replace(/\.json$/, ''); }));
+    pgAgendarTempSasAdapt_();
     estado.concluido = true;
     props.setProperty(chave, JSON.stringify(estado));
     console.log('[snapshot] Todos os JSONs publicados; RAM=' + ram);

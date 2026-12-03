@@ -434,6 +434,7 @@ function atualizarCacheDashboard(dadosPreparados) {
     pgRemoverFatiasObsoletas_(meses);
   }
 
+  if (typeof pgPreparacaoCache_ === 'undefined' || !pgPreparacaoCache_) pgAgendarTempSasAdapt_();
   console.log('[cache] Dashboard: ' + meses.length + ' fatias atualizadas em ' + ((Date.now() - inicio) / 1000) + 's');
   return { registros: dadosPCP.length, meses: indice.meses };
 }
