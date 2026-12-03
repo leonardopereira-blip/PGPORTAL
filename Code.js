@@ -108,8 +108,8 @@ function getDadosDashboard() {
 }
 
 // A FUNÇÃO ORIGINAL RENOMEADA (A "LEITURA TURBO REVISADA")
-function _processarDadosDashboardBruto() {
-  if (typeof pgV2DiretoAtivo_ === "function" && pgV2DiretoAtivo_()) return pgV2PrepararDashboardDireto_();
+function _processarDadosDashboardBruto(lerLegado) {
+  if (lerLegado !== true && typeof pgV2DiretoAtivo_ === "function" && pgV2DiretoAtivo_()) return pgV2PrepararDashboardDireto_();
   pgValidarCabecalhosDashboard_();
   var result = [];
 
@@ -777,8 +777,8 @@ function getDadosCaixas() {
   }
 }
 
-function getDadosMapaSaida() {
-  if (typeof pgV2DiretoAtivo_ === "function" && pgV2DiretoAtivo_()) return pgV2MapaDiretoComLegado_();
+function getDadosMapaSaida(lerLegado) {
+  if (lerLegado !== true && typeof pgV2DiretoAtivo_ === "function" && pgV2DiretoAtivo_()) return pgV2MapaDiretoComLegado_();
   try {
     // AT/AU guardam as datas TP e AX o envio usado pela formula do PCP.
     var data = pgLerAbaCache_(['MAPA DE SAÍDA', 'MAPA DE SAIDA', 'MAPA DE SAIDA '], 53);
