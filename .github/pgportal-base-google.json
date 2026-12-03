@@ -1,6 +1,6 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-03T15:20:32.342Z",
+  "lido_em": "2026-12-03T18:39:41.216Z",
   "files": {
     "HTML:abaCentralChamados": "61f7587f442d3b50be9284931889b1f473b7faa67d383c41a54b5d971a198962",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
@@ -32,6 +32,7 @@
     "SERVER_JS:AlertasMapaSlack": "f00d10dacf3c68da2e3464db6f0d1542d23345a8388c1c5c9a0be2e18b61cbc4",
     "JSON:appsscript": "20b115bba6cff6e3ae8bc779d641380f4e009c8b8b494245ce2a4490e0f1835e",
     "SERVER_JS:Atualizar_PCPs": "40e02007215b2c73b41fb4d31cfde6bbf8e292106cd4e7115b5be70409e98dc2",
+    "SERVER_JS:AtualizaV1": "5fe933ee25255f12bae7ff48e09b7b76032d9de49ce4bc3874c54e9984c6d95d",
     "SERVER_JS:AuditoriaMetaArmazem": "7d32a16b41b4509f81f2913a61d63b68ec3dd1820afe9c7bd87adc559e673a8e",
     "HTML:AuditoriaPortalSheets": "378d2c5194568fc3352c66b2c9fc065f6658567363b82ffb1b5201446165b389",
     "SERVER_JS:CachePorCopia": "5acb6689ec43f373169b3301b6d4b681ee005cdc3e2ba8e1ec0277069d1468c5",
@@ -42,7 +43,7 @@
     "SERVER_JS:ChamadosModelo": "c362c750323bdfd340647c2318f4c22c454ffd99bc2535eacd0dd0979545cf56",
     "SERVER_JS:ChamadosPortal": "898a5bf636a0dd06d6a11dc7f9869d83dcbe8718413cee0047c51d9d09c202f5",
     "HTML:Cockpit": "a65c8dfabf5de840075f985dabae4b3096b8fc4e1ecec6f92c2e7ce676063f12",
-    "SERVER_JS:Code": "f2c166ad32778afce06cfbe960a9cfcce35af9dd01e723b588813678fd497a3b",
+    "SERVER_JS:Code": "2e171f0f3aba3bcb09145ae214275d247a7ac4d833bf1d447ca363a37e5bfaa8",
     "SERVER_JS:Código": "74cbcdb7ae26466a909fa5fa6deba2d3c41a24bb9a5972f71d5f46afa67fb0f8",
     "HTML:Eficiencia_Aging_Extras": "809573fd0d9ba2a42c595ef556b35c039e8945af5229ca9ac117bd69c7a69ceb",
     "HTML:Eficiencia_Aging_UI": "15a7d134d00a8dc6b962aea853762763f7a0bfe9678a7da025e8b75010a358cf",
