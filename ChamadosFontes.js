@@ -200,6 +200,7 @@ const PG_CH_FONTES = {
     "fields": {
       "lotId": "ID do lote da validação",
       "lot": "Lote",
+      "material": "Classificação",
       "type": "Tipo de produção",
       "cycle": "Ciclo",
       "brand": "Marca",
