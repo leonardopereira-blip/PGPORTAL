@@ -235,6 +235,8 @@ function getDadosDashboardIndice() {
       var indice = JSON.parse(json);
       if (indice && indice.meses && indice.meses.length) {
         salvarNoCacheRAM('DADOS_DASHBOARD_INDICE', json);
+        // Compatível com índices já publicados. A divisão começa a valer sem ler planilhas vivas.
+        if (typeof pgV2DiretoAtivo_ === 'function' && pgV2DiretoAtivo_()) indice.cargaPorEnvio = true;
         return JSON.stringify(indice);
       }
     } catch (e) {
@@ -421,7 +423,9 @@ function atualizarCacheDashboard(dadosPreparados) {
       throw new Error('Falha ao gravar ' + arquivo + '. Consulte o erro do Drive acima.');
     }
     salvarNoCacheRAM(pgChaveRamMesDashboard_(mes), JSON.stringify(otimizarPayload(fatia)));
-    indice.meses.push({ mes: mes, registros: fatia.length, arquivo: arquivo });
+    var v2 = fatia.reduce(function(n,l) { return n + (pgDashboardEhV2_(l) ? 1 : 0); }, 0);
+    indice.meses.push({ mes: mes, registros: fatia.length, arquivo: arquivo,
+      envios: { V2: v2, LEGADO: fatia.length - v2 } });
   });
 
   if (!salvarJSONNoDrive(CACHE_DASHBOARD_INDICE, indice)) {
