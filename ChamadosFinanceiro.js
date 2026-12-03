@@ -67,10 +67,15 @@ function pgChFinanceiro_(dados,tickets,numeros) {
     t.costs.push(detail);
     pgChAdd_(lotes,key,t);
   }
-  for(const r of dados.oc||[]){
+  for(const original of dados.oc||[]){
+    const r={...original};
     const kind=pgChTipoFinanceiro_(r.type);
     if(!r.id || !kind || kind==='PRINCIPAL' || /CANCEL|REPROV/.test(pgChNormal_(r.status+' '+r.approval)))continue;
     const key=pgChNormal_(r.id),byLot=lotes.get(key)||[];
+    // ID integral idêntico nas duas bases: permite corrigir grafia do fornecedor
+    // apenas se a marca e o CD conferem e o lote aponta para uma única gráfica.
+    const linkedPrinters=pgChUnicos_(byLot.filter(t=>pgChMarca_(t.brand)===pgChMarca_(r.brand)).flatMap(t=>t.costs.filter(c=>pgChNormal_(c.lot)===key&&pgChCD_(c.cd)===pgChCD_(r.cd)).map(c=>c.printer)));
+    if(linkedPrinters.length===1&&key.includes(pgChNormal_(linkedPrinters[0]).replace(/ /g,'_')))r.printer=linkedPrinters[0];
     // O ID da linha antiga tem campos delimitados. O número de requisição
     // da coluna N pertence a Compras e nunca identifica um chamado PG.
     const legacy=/^([^_]+)_(20\d{2})_([^_]+)_([^_]+)_(\d+)(?:_.*)?$/.exec(key);
@@ -89,7 +94,7 @@ function pgChFinanceiro_(dados,tickets,numeros) {
       if(legacy && ((ciclo(t) && legacy[2]!==ciclo(t)) || pgChMarca_(legacy[3])!==pgChMarca_(r.brand) || pgChCD_(legacy[4])!==pgChCD_(r.cd)))return false;
       // O ID explícito pode localizar a OC mesmo sem linha no Controle Geral.
       const s=/^V(\d+)(?:[\/-](\d{2,4}))?$/.exec(pgChNormal_(r.shipment));
-      if(s && (pgChNormal_(t.shipment)!=='V'+s[1] || (s[2] && ciclo(t) && !ciclo(t).endsWith(s[2]))))return false;
+      if(s && !pgChCicloFinanceiro_(t,r.shipment))return false;
       if(byLot.includes(t)){
         const linhas=t.costs.filter(c=>pgChNormal_(c.lot)===key);
         if(!linhas.some(c=>pgChCD_(c.cd)===pgChCD_(r.cd) && pgChGraf_(c.printer)===pgChGraf_(r.printer)))return false;
@@ -152,6 +157,21 @@ function pgChOCsResumo_(t,history){
      result.push({key:'OC|'+oc,oc,centavos:[...v.values][0],printer:o.printer||'',cd:o.cd||'',priority:v.rank,source:v.rank===3?'SPG':'BD OC',estimated:false});
    }
    const fullBD=local.some(o=>known.has(pgChTexto_(o.oc))&&/ID completo do lote|Chamado no ID/.test(o.method||''));
+   // Uma solicitação com valor e ID inequívoco pode não ter OC numerada ainda.
+   const bdWithoutNumber=local.filter(o=>o.source==='oc'&&!refs(o.oc).length&&pgChOCCentavos_(o.value)>0&&/ID completo do lote|Chamado no ID/.test(o.method||''));
+   const bdKeys=new Map();
+   for(const o of bdWithoutNumber){
+     const key=pgChNormal_(o.id),cents=pgChOCCentavos_(o.value);
+     if(!key||local.some(v=>known.has(pgChTexto_(v.oc))&&pgChNormal_(v.id)===key))continue;
+     if(!bdKeys.has(key))bdKeys.set(key,{o,values:new Set()});
+     bdKeys.get(key).values.add(cents);
+   }
+   const bdValid=[...bdKeys.values()].filter(v=>v.values.size===1);
+   if(!known.size&&bdValid.length===1){
+     const v=bdValid[0];
+     push(items[0],'BD|'+t.id+'|'+k+'|'+pgChNormal_(v.o.id),[...v.values][0],'BD OC',false,{rows:[v.o.row]});
+     continue;
+   }
    for(const it of items){
      const id='CUSTO|'+t.id+'|'+k+'|'+pgChSku_(it.sku);
      const sp=(it.spg||[]).filter(s=>!s.legacy&&!/CANCEL|REPROV/.test(pgChNormal_(s.ocStatus)));
