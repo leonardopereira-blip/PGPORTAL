@@ -424,12 +424,131 @@ window.exportarSkusFiltradosSheets = function() {
             return dados;
         }
 
-        // O portal só é liberado depois que TODAS as fatias mensais foram baixadas e consolidadas.
+        // Carrega V2 integralmente; os outros envios só são anexados após a
+        // validação da base inteira. Nunca exibe uma V1 parcial.
+        const pgDashboardEhV2 = l => String(l?.ENVIO || l?.Envio || '').trim().toUpperCase()==='V2';
+        async function pgCarregarGrupoDashboard(indice,grupo,rpc,comRetry,aviso) {
+            let proximo=0, concluidos=0;
+            const fatias=new Array(indice.meses.length), falhas=[];
+            const validar=(item,p)=>{
+                if(!p||p.mes!==item.mes||p.grupo!==grupo||p.geradoEm!==indice.geradoEm||
+                    p.totalMes!==item.registros||!Number.isSafeInteger(p.registros)||p.registros<0||
+                    typeof p.json!=='string') throw Error('Fatia de envio inválida: '+item.mes);
+                const l=JSON.parse(p.json),esperado=item.envios?.[grupo];
+                if(!Array.isArray(l)||l.length!==p.registros||
+                    (Number.isSafeInteger(esperado)&&l.length!==esperado)||
+                    !l.every(x=>pgDashboardEhV2(x)===(grupo==='V2')))throw Error('Quantidade/envio divergente: '+item.mes);
+                return l;
+            };
+            const carregar=async item=>{
+                if(item.envios?.[grupo]===0)return [];
+                const chave='PG_DASH_ENVIO_'+indice.geradoEm+':'+grupo+':'+item.mes;
+                try{const local=JSON.parse(localStorage.getItem(chave)||'null');if(local)return validar(item,local);}catch(e){}
+                let p;
+                try{p=await rpc('getDadosDashboardMesEnvio',item.mes,grupo,indice.geradoEm);validar(item,p);}
+                catch(e){
+                    let inicio=0,identidade='',total,quantidade;
+                    const partes=[];
+                    while(inicio!==null){
+                        const q=await comRetry(()=>rpc('getDadosDashboardMesEnvioParte',item.mes,grupo,indice.geradoEm,inicio,identidade),2);
+                        if(!q||q.mes!==item.mes||q.grupo!==grupo||q.geradoEm!==indice.geradoEm||
+                            q.totalMes!==item.registros||q.inicio!==inicio||typeof q.json!=='string'||
+                            !q.json.length||q.json.length>500000||!Number.isSafeInteger(q.totalCaracteres)||
+                            q.totalCaracteres<1||!q.identidade||!Number.isSafeInteger(q.registros)||q.registros<0||
+                            (identidade&&(identidade!==q.identidade||total!==q.totalCaracteres||quantidade!==q.registros)))
+                            throw Error('Parte de envio inválida: '+item.mes);
+                        identidade=q.identidade;total=q.totalCaracteres;quantidade=q.registros;
+                        const fim=inicio+q.json.length;
+                        if(fim>total||(q.proximo===null?fim!==total:q.proximo!==fim||fim>=total))throw Error('Parte incompleta');
+                        partes.push(q.json);inicio=q.proximo;
+                    }
+                    p={mes:item.mes,grupo,geradoEm:indice.geradoEm,totalMes:item.registros,registros:quantidade,json:partes.join('')};
+                }
+                const l=validar(item,p);
+                try{localStorage.setItem(chave,JSON.stringify(p));}catch(e){}
+                return l;
+            };
+            const worker=async()=>{
+                while(true){
+                    const i=proximo++;if(i>=indice.meses.length)return;
+                    try{fatias[i]=await comRetry(()=>carregar(indice.meses[i]));}
+                    catch(e){falhas.push(indice.meses[i].mes+': '+String(e.message||e));}
+                    finally{concluidos++;if(aviso)aviso(grupo+' '+concluidos+'/'+indice.meses.length+' meses');}
+                }
+            };
+            await Promise.all(Array.from({length:Math.min(grupo==='V2'?3:2,indice.meses.length)},()=>worker()));
+            if(falhas.length)throw Error('Carga '+grupo+': '+falhas.join('; '));
+            return {dados:fatias.flat(),quantidades:fatias.map(f=>f.length)};
+        }
+        async function pgPrepararDashboardPorEnvio(indice,rpc,comRetry,aviso,localCompleto){
+            const estado={indice,status:'pendente',tentativa:null};
+            window.PG_CARGA_CICLOS=estado;
+            window.PG_DASHBOARD_TOTAL_COMPLETO=false;
+            let v2,restoLocal;
+            if(localCompleto.length){v2={dados:localCompleto.filter(pgDashboardEhV2)};restoLocal=localCompleto.filter(l=>!pgDashboardEhV2(l));}
+            else{
+                try{Object.keys(localStorage).filter(k=>k.startsWith('PG_DASH_ENVIO_')&&!k.startsWith('PG_DASH_ENVIO_'+indice.geradoEm+':')).forEach(k=>localStorage.removeItem(k));}catch(e){}
+                v2=await pgCarregarGrupoDashboard(indice,'V2',rpc,comRetry,aviso);
+            }
+            if(!v2.dados.length)throw Error('O índice atual não contém V2. Atualize os JSONs.');
+            const conferirGeracao=async()=>{
+                const atual=await comRetry(async()=>JSON.parse(await rpc('getDadosDashboardIndice')));
+                if(atual.geradoEm!==indice.geradoEm)throw Error('A base foi atualizada. Recarregue o portal.');
+            };
+            await conferirGeracao();
+            estado.iniciar=async()=>{
+                const legado=restoLocal?{dados:restoLocal}:await pgCarregarGrupoDashboard(indice,'LEGADO',rpc,comRetry);
+                if(v2.quantidades&&legado.quantidades&&indice.meses.some((m,i)=>v2.quantidades[i]+legado.quantidades[i]!==m.registros))
+                    throw Error('A união dos envios não confere com o índice mensal.');
+                if(v2.dados.length+legado.dados.length!==indice.registros)throw Error('A união dos envios não confere com o índice.');
+                await conferirGeracao();
+                return legado.dados;
+            };
+            window.PG_DASHBOARD_COMPLETO=true;
+            if(aviso)aviso('');
+            return v2.dados;
+        }
+        function pgAtualizarStatusCiclos(){
+            const estado=window.PG_CARGA_CICLOS;
+            if(!estado||typeof document==='undefined')return;
+            const botao=document.getElementById('btn-filtro-geral-Envio'),menu=document.getElementById('menu-geral-Envio');
+            if(!botao||!menu)return;
+            let status=document.getElementById('pgStatusEnvioDashboard');
+            if(!status){status=document.createElement('span');status.id='pgStatusEnvioDashboard';status.className='text-[9px] normal-case font-semibold';status.setAttribute('role','status');botao.appendChild(status);}
+            let detalhe=document.getElementById('pgDetalheEnvioDashboard');
+            if(!detalhe){detalhe=document.createElement('div');detalhe.id='pgDetalheEnvioDashboard';detalhe.className='text-[11px] p-2 mt-1 rounded bg-slate-100 text-slate-700';menu.appendChild(detalhe);}
+            const pronto=estado.status==='pronto',erro=estado.status==='erro';
+            status.textContent=pronto?'':erro?'V1 indisponível':'V1 carregando…';
+            detalhe.hidden=pronto;
+            detalhe.textContent=pronto?'':erro?'Falha ao carregar V1 e demais envios. ':'V1 e demais envios carregando em segundo plano. Disponíveis após a carga completa.';
+            if(erro){const b=document.createElement('button');b.type='button';b.className='font-bold underline';b.textContent='Tentar novamente';b.onclick=()=>pgIniciarLegadoDashboard(estado);detalhe.appendChild(b);}
+        }
+        function pgIniciarLegadoDashboard(estado){
+            if(!estado||window.PG_CARGA_CICLOS!==estado||estado.status==='pronto'||estado.tentativa)return;
+            estado.status='carregando';pgAtualizarStatusCiclos();
+            estado.tentativa=Promise.resolve().then(estado.iniciar).then(dados=>{
+                if(window.PG_CARGA_CICLOS!==estado)return;
+                if(dados.length&&typeof window.pgAnexarDadosDashboard!=='function')throw Error('Motor de anexação indisponível.');
+                if(dados.length)window.pgAnexarDadosDashboard(dados);
+                estado.status='pronto';window.PG_DASHBOARD_TOTAL_COMPLETO=true;pgAtualizarStatusCiclos();
+                return (window.dadosGlobais||[]).length;
+            }).catch(e=>{
+                if(window.PG_CARGA_CICLOS!==estado)return;
+                estado.status='erro';pgAtualizarStatusCiclos();
+                console.error('[DASHBOARD] V1/legado:',e);
+                showToast('V2 disponível. Falha na carga V1; tente novamente no filtro Envio.','error','Carga V1');
+            }).finally(()=>{estado.tentativa=null;});
+            window.PG_DASHBOARD_RESTO=estado.tentativa;
+        }
+
+        // Sem V2 ativa, mantém o carregamento completo original.
         async function carregarDashboardPorMes(aviso) {
             // Sem indice atual confirmado, uma copia anterior nao prova a geracao servida.
             window.PG_DASHBOARD_INDICE = null;
             window.PG_DASHBOARD_COMPLETO = false;
             window.PG_DASHBOARD_RESTO = null;
+            window.PG_CARGA_CICLOS = null;
+            window.PG_DASHBOARD_TOTAL_COMPLETO = false;
             const rpc = (nome, ...args) => new Promise((resolve, reject) => {
                 google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[nome](...args);
             });
@@ -454,8 +573,10 @@ window.exportarSkusFiltradosSheets = function() {
             // Se todas as fatias daquela geração já estão completas neste
             // navegador, reutilize-as sem transferir os mesmos meses novamente.
             const fatiasJaSalvas = pgLerDashboardLocal(indice);
+            if (indice.cargaPorEnvio === true) return pgPrepararDashboardPorEnvio(indice,rpc,comRetry,aviso,fatiasJaSalvas);
             if (fatiasJaSalvas.length) {
                 window.PG_DASHBOARD_COMPLETO = true;
+                window.PG_DASHBOARD_TOTAL_COMPLETO = true;
                 if (aviso) aviso('');
                 console.info('[DASHBOARD] Geração atual reaproveitada do cache local:', fatiasJaSalvas.length);
                 return fatiasJaSalvas;
@@ -545,6 +666,7 @@ window.exportarSkusFiltradosSheets = function() {
                 } catch (e) {}
             }
             window.PG_DASHBOARD_COMPLETO = true;
+            window.PG_DASHBOARD_TOTAL_COMPLETO = true;
             if (aviso) aviso('');
             console.info('[DASHBOARD] Todas as fatias carregadas antes de liberar o portal:', todos.length, 'registros');
             return todos;
@@ -714,7 +836,7 @@ window.exportarSkusFiltradosSheets = function() {
                     }
                 } catch (erro) {
                     if (chave === 'DADOS_PCP_CACHE') {
-                        const valorSalvo = pgLerDashboardLocal(window.PG_DASHBOARD_INDICE);
+                        const valorSalvo = window.PG_CARGA_CICLOS ? [] : pgLerDashboardLocal(window.PG_DASHBOARD_INDICE);
                         if (valorSalvo.length) {
                             resultados[chave] = valorSalvo;
                             window[chave] = valorSalvo;
@@ -759,6 +881,7 @@ window.exportarSkusFiltradosSheets = function() {
                 });
                 const processamento = performance.now();
                 iniciarDashboard(window.DADOS_PCP_CACHE);
+                if(window.PG_CARGA_CICLOS)pgAtualizarStatusCiclos();
                 window.PG_PERFORMANCE.processamentoInicialMs = Math.round(performance.now() - processamento);
                 window.PG_PERFORMANCE.inicialCompletoMs = Math.round(performance.now() - inicio);
                 window.pgCarregamentoInicial = false;
@@ -773,24 +896,14 @@ window.exportarSkusFiltradosSheets = function() {
                     .withFailureHandler(() => atualizarRodapeDatas(dataF5, null))
                     .getMetadadosCachePortal();
                 console.info('[PERFORMANCE] Portal completo:', window.PG_PERFORMANCE);
-                showToast(`Dados carregados em ${(window.PG_PERFORMANCE.inicialCompletoMs / 1000).toFixed(1)}s`, 'success', 'Carregamento concluído');
+                showToast(`${window.PG_CARGA_CICLOS?'V2 carregada':'Dados carregados'} em ${(window.PG_PERFORMANCE.inicialCompletoMs / 1000).toFixed(1)}s`, 'success', 'Carregamento concluído');
                 let bgIndex = 0;
                 const bgWorker = async () => {
                     while (bgIndex < fontesBackground.length) {
                         await carregarFonte(fontesBackground[bgIndex++]);
                     }
                 };
-                if (window.PG_DASHBOARD_RESTO) {
-                    window.PG_DASHBOARD_RESTO
-                        .then(total => {
-                            const meses = (window.PG_DASHBOARD_INDICE && window.PG_DASHBOARD_INDICE.meses || []).length;
-                            showToast(`${formatarNum(total)} registros em ${meses} meses`, 'success', 'Dashboard completo');
-                        })
-                        .catch(erro => {
-                            console.error('[DASHBOARD] Falha ao liberar fatias:', erro);
-                            showToast('Alguns meses não foram carregados. Atualize a página.', 'error', 'Dashboard incompleto');
-                        });
-                }
+                if(window.PG_CARGA_CICLOS)pgIniciarLegadoDashboard(window.PG_CARGA_CICLOS);
                 Promise.all(Array.from({ length: 3 }, bgWorker)).then(() => {
                     clearInterval(timer);
                     console.info('[PERFORMANCE] Bases em segundo plano:', window.PG_PERFORMANCE);
