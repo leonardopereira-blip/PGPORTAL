@@ -1,6 +1,6 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-02T13:10:05.444Z",
+  "lido_em": "2026-12-03T11:37:57.933Z",
   "files": {
     "HTML:abaCentralChamados": "694ddca3e40f56a2c1718e8fcdad7bd56c188795f1d00965e68f76dbfc58f329",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
@@ -26,7 +26,7 @@
     "HTML:abaReentradasProducao": "12998876d02407bf1f2dbcb130963ad60779e6e536e6880048e313f43bead263",
     "HTML:abaReportExecutiva": "ed7f076084b1d95a74bab64a61f29b5ef4bc8ba6e504d54ac1815d7724a3d9bf",
     "HTML:abaResultadosAnalistas": "ccfc669051696a35145f0709d16544266748f91f5f5cbb56b884e33ca1898d56",
-    "HTML:abaTempSasAdapt": "1f4571f498baa408510ff8f2105e1de36868c6a2263d8c61aab12fdf6998cd8d",
+    "HTML:abaTempSasAdapt": "f08aa611b3c7253f772b339af9171a79e2a5f0808955febf04c8c70a36941aa3",
     "SERVER_JS:AcompanhamentoMapa": "d4d22946eab6d5564248522d785e060aa7135c20b8fe295b0bcc0b81a7f3c38c",
     "SERVER_JS:AlertasMapa": "d418b14431a0381e48d18516afb43a0b5417278a833a531c7655aba886ff9f2c",
     "SERVER_JS:AlertasMapaSlack": "f00d10dacf3c68da2e3464db6f0d1542d23345a8388c1c5c9a0be2e18b61cbc4",
@@ -34,7 +34,7 @@
     "SERVER_JS:Atualizar_PCPs": "40e02007215b2c73b41fb4d31cfde6bbf8e292106cd4e7115b5be70409e98dc2",
     "SERVER_JS:AuditoriaMetaArmazem": "7d32a16b41b4509f81f2913a61d63b68ec3dd1820afe9c7bd87adc559e673a8e",
     "HTML:AuditoriaPortalSheets": "378d2c5194568fc3352c66b2c9fc065f6658567363b82ffb1b5201446165b389",
-    "SERVER_JS:CachePorCopia": "c094537469895360979f0a183e9a71fae119de3e86d9f8ffc8b6d320ece4c6a2",
+    "SERVER_JS:CachePorCopia": "5acb6689ec43f373169b3301b6d4b681ee005cdc3e2ba8e1ec0277069d1468c5",
     "SERVER_JS:ChamadosAcordos": "fb5e768990cde243dd8fcc592e8c36615bd7063de46530e16bc90267f8296adc",
     "SERVER_JS:ChamadosFinanceiro": "ab224714aa76556ae0b9be9a098be8d86428b4bb5cfb6a43cf745855168ea77d",
     "SERVER_JS:ChamadosFontes": "dac7d9f547293fcd5b549761e79f2bc3f222c7e63925a0511be8fa6af9923885",
@@ -58,7 +58,7 @@
     "HTML:PreProducao": "0da511380e5f45a042ee1ab028cfc807dd0c8299a53dd77eeec029bcc690e7ba",
     "HTML:Qualidade": "2e7fa50812e55536391ba451dc8ceb68806464644367c84e2ada6a54250843a1",
     "SERVER_JS:RegistroGiroJSON": "def59184ff3c6d9efe2ee13853b47936c97a613de611eb4040fa9aa2d13647bf",
-    "SERVER_JS:SalvaJson": "21b7be8809a6b63a77243c350738835ade803041d50e6e0d6f2b651a2d0a8c71",
+    "SERVER_JS:SalvaJson": "84af2dd8c0b6fd3f3dcd264508978e876bd95eefda7d950b60aaddc9cb6fc069",
     "HTML:Scripts_Acompanhamento_Mapa": "da868d37ad728d90c935d9ab3c4dc3504672a61c9478488d0d659288d44e6e34",
     "HTML:Scripts_Conclusao_SKU": "8483ba32d573ef5ddf4a22392534d1485e8f641fd326582922dafc6ff6d60458",
     "HTML:Scripts_Eficiencia_Aging_UI": "f72b957127faa413eced959412dcd77320c52bc5202944f55e6687d8aee5c42d",
@@ -72,6 +72,6 @@
     "HTML:Scripts_Meta_Armazem_Realizado": "ae22d29077e27b204359486acc6557a4769d2ab99ee5556d65876220f17e51f5",
     "HTML:Scripts_Resultados_Analistas": "0f946077fad4d426c123e0bfaac5d17c12f714e86a6ced41e9c81f6c93d7080c",
     "SERVER_JS:Sem título": "0d554ca9e8b80dd09850906f18cdd0f84d35dd7bbe6abab69ab4ccbada526ef8",
-    "SERVER_JS:TempSasAdapt": "17d05be350b3e2bf434d3982f4165754631a32063b15a5d82a8aabb0b11ad433"
+    "SERVER_JS:TempSasAdapt": "f6ffc1af9eb9d8e029b3f3da25572c14d943552eb1f1e946c47cb3cf3889346b"
   }
 }
