@@ -367,7 +367,7 @@
     'Matheus':['RICARGRAF','ATHOS','RONA','STAR 7','OCEANO']
   };
   // Estrutura de Produção V2 fornecida pelo usuário, válida a partir de 10/11/2026.
-  const chOwnersV2={
+  const chOwnersTransicaoHistorica={
     'João Alberti':['POSIGRAF'],
     'Klayton':['WALPRINT','IMOS','MAXI'],
     'Amanda Costa':['REPROSET','FTD','LOGPRINT','META'],
@@ -375,21 +375,35 @@
     'Matheus Jesus':['LEOGRAF','MARGRAF','RICARGRAF','RONA','STAR 7'],
     'Amanda EZ':['BERCROM','FORMA CERTA','OCEANO','ATHOS','TRATTO']
   };
+  // O organograma novo vale exclusivamente para os chamados do envio V2.
+  const chOwnersV2={
+    'João Alberti':['POSIGRAF'],
+    'Klayton Matos':['WALPRINT','IMOS','MAXI'],
+    'Amanda Costa':['REPROSET','LOGPRINT','META'],
+    'Elisandra Ramos':['PIFFER','SAO FRANCISCO','HR','ATHOS','FELK'],
+    'Matheus Jesus':['LEOGRAF','RICARGRAF','RONA','STAR 7'],
+    'Amanda Esquivel':['BERCROM','FORMA CERTA','OCEANO','FTD','MARGRAF']
+  };
+  const chOwnerNomeCompleto=n=>({'Klayton':'Klayton Matos','Elis':'Elisandra Ramos','Matheus':'Matheus Jesus','Amanda EZ':'Amanda Esquivel'})[n]||n;
   function chOwnerKey(v){
     const n=String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
     return ({FELK:'TRATTO',FELC:'TRATTO',ANTIHAS:'ANTILHAS',PITFER:'PIFFER',EMBALART:'EMBALARTE'})[n]||n;
   }
-  function chOwnerForPrinter(printer,created,category){
+  function chOwnerForPrinter(printer,created,category,shipment){
     const fallback=/INCLUSIV|BRAILLE|AMPLIAD/.test(chOwnerKey(category))?'Klayton':'João Alberti';
+    if(/^V2(?:$|[./-])/.test(String(shipment||'').trim().toUpperCase())){
+      const key=chOwnerKey(printer);
+      return Object.entries(chOwnersV2).find(([,list])=>list.some(g=>chOwnerKey(g)===key))?.[0]||'Sem responsável';
+    }
     const date=String(created||'').slice(0,10);
-    const map=/^\d{4}-\d{2}-\d{2}$/.test(date)?(date<='2026-11-09'?chOwnersV1:chOwnersV2):null;
+    const map=/^\d{4}-\d{2}-\d{2}$/.test(date)?(date<='2026-11-09'?chOwnersV1:chOwnersTransicaoHistorica):null;
     const key=chOwnerKey(printer);
     if(!map||!key)return fallback;
     return Object.entries(map).find(([,list])=>list.some(g=>chOwnerKey(g)===key))?.[0]||fallback;
   }
   function chResponsible(t){
     const printers=(t.groups||t.items||[]).filter(g=>g.qty==null||g.qty>0).map(g=>g.printer);
-    return [...new Set((printers.length?printers:['']).map(p=>chOwnerForPrinter(p,t.created,t.cat)))].join(' | ');
+    return [...new Set((printers.length?printers:['']).map(p=>chOwnerNomeCompleto(chOwnerForPrinter(p,t.created,t.cat,t.shipment))))].join(' | ');
   }
   function chDestinationRows(t){
     const by=new Map();
