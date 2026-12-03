@@ -149,7 +149,7 @@ function pgChOCsResumo_(t,history){
  for(const it of t.items||[]){const k=route(it.printer,it.cd);if(!routes.has(k))routes.set(k,[]);routes.get(k).push(it);}
  for(const [k,items] of routes){
    const local=orders.filter(o=>route(o.printer,o.cd)===k),known=new Set();
-   const push=(it,key,centavos,source,estimated,extra={})=>result.push({key,oc:'',centavos,printer:it.printer||'',cd:it.cd||'',priority:estimated?0:1,source,estimated,...extra});
+   const push=(it,key,centavos,source,estimated,extra={})=>result.push({key,oc:'',centavos,printer:it.printer||'',cd:it.cd||'',priority:estimated?0:1,source,estimated,sku:it.sku||'',ocRefs:pgChUnicos_((it.spg||[]).flatMap(s=>refs(s.oc)).concat(local.flatMap(o=>refs(o.oc)))),...extra});
    for(const o of local){
      const oc=pgChTexto_(o.oc),v=byOC.get(oc);
      if(!v||v.values.size!==1||known.has(oc))continue;
@@ -169,7 +169,7 @@ function pgChOCsResumo_(t,history){
    const bdValid=[...bdKeys.values()].filter(v=>v.values.size===1);
    if(!known.size&&bdValid.length===1){
      const v=bdValid[0];
-     push(items[0],'BD|'+t.id+'|'+k+'|'+pgChNormal_(v.o.id),[...v.values][0],'BD OC',false,{rows:[v.o.row]});
+     push(items[0],'BD|'+t.id+'|'+k+'|'+pgChNormal_(v.o.id),[...v.values][0],'BD OC',false,{sku:'',rows:[v.o.row]});
      continue;
    }
    for(const it of items){
@@ -181,20 +181,21 @@ function pgChOCsResumo_(t,history){
        push(it,id,pgChOCCentavos_(sp[0].ocValue),'SPG',false);continue;
      }
      let remaining=Math.max(0,(Number(it.qty)||0)-covered);
-     const candidates=(t.costs||[]).filter(c=>pgChSku_(c.sku)===pgChSku_(it.sku)&&route(c.printer,c.cd)===k&&/^(CONCLUID[OA]|VALIDAD[OA]|FINALIZAD[OA])$/.test(pgChNormal_(c.status)));
+     const candidates=(t.costs||[]).filter(c=>pgChSku_(c.sku)===pgChSku_(it.sku)&&route(c.printer,c.cd)===k&&!/CANCEL|REPROV/.test(pgChNormal_(c.status)));
      const unique=new Map();
      for(const c of candidates){
        if(refs(c.oc).some(n=>known.has(n))||local.some(o=>known.has(pgChTexto_(o.oc))&&pgChNormal_(o.id)===pgChNormal_(c.lot)))continue;
        const qty=pgChQtd_(c.qty),total=pgChOCCentavos_(c.value),unit=pgChUnitValue_(c.unitValue);
        const cents=total>0?total:unit>0&&qty>0?Math.round(unit*qty*100):null;
        if(!(qty>0&&cents>0))continue;
-       const key=pgChNormal_(c.lot)||('LINHA '+c.row),old=unique.get(key);
-       if(old&&(old.qty!==qty||old.cents!==cents)){old.conflict=true;continue;}
-       if(!old)unique.set(key,{qty,cents,row:c.row});
+       const key=pgChNormal_(c.lot)||('LINHA '+c.row),old=unique.get(key),validated=/^(CONCLUID[OA]|VALIDAD[OA]|FINALIZAD[OA])$/.test(pgChNormal_(c.status));
+       if(old&&old.validated&&!validated)continue;
+       if(old&&old.validated===validated&&(old.qty!==qty||old.cents!==cents)){old.conflict=true;continue;}
+       if(!old||validated&&!old.validated)unique.set(key,{qty,cents,row:c.row,validated});
      }
      const valid=[...unique.values()].filter(c=>!c.conflict),qty=valid.reduce((a,c)=>a+c.qty,0),cents=valid.reduce((a,c)=>a+c.cents,0);
      if(remaining>0&&qty>0&&qty<=remaining){
-       push(it,id+'|VALIDADO',cents,'Controle Geral',false,{rows:valid.map(c=>c.row),qty});
+       push(it,id+'|CONTROLE',cents,valid.every(c=>c.validated)?'Controle Geral':'Controle Geral · em validação',false,{rows:valid.map(c=>c.row),qty});
        remaining-=qty;
      }
      if(remaining>0){
