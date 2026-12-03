@@ -212,13 +212,13 @@ test('responsável PG da carteira é por gráfica/destino, sem utilizar respons�
  const a=group('CD JDI','2026-11-24'),b=group('CD FOR','2026-11-24');
  a.printer='WALPRINT';b.printer='REPROSET';
  const t=ticket('105','2026-11-24',{created:'2026-11-10',owner:'Não usar SPG',groups:[a,b]});
- assert.equal(rules.chResponsible(t),'Klayton | Amanda Costa');
+ assert.equal(rules.chResponsible(t),'Klayton Matos | Amanda Costa');
  const rows=rules.chDestinationRows(t);
- assert.equal(rules.chResponsible(rows.find(r=>r.cd==='CD JDI')),'Klayton');
+ assert.equal(rules.chResponsible(rows.find(r=>r.cd==='CD JDI')),'Klayton Matos');
  assert.equal(rules.chResponsible(rows.find(r=>r.cd==='CD FOR')),'Amanda Costa');
  const h=viewHarness([t]);h.ui.render();
  const html=h.elements.get('ch-table').innerHTML;
- assert.match(html,/>Klayton<\/td>/);assert.match(html,/>Amanda Costa<\/td>/);
+ assert.match(html,/>Klayton Matos<\/td>/);assert.match(html,/>Amanda Costa<\/td>/);
  assert.doesNotMatch(html,/Não usar SPG/);
 });
 
@@ -233,4 +233,10 @@ test('entrega integral fornece data de referência da coleta na carteira',()=>{
  assert.equal(rules.chCarteiraColeta_(partial,'',today).confirmed,false);
  const future={...base,okrRoutes:[{qty:10,delivery:'2026-11-26'}]};
  assert.equal(rules.chCarteiraColeta_(future,'',today).confirmed,false);
+});
+
+test('V2 usa o novo organograma pelo envio, não pela data do chamado',()=>{
+ const casos=[['ATHOS','Elisandra Ramos'],['FELK','Elisandra Ramos'],['MARGRAF','Amanda Esquivel'],['FTD','Amanda Esquivel'],['WALPRINT','Klayton Matos']];
+ for(const [g,d] of casos)assert.equal(rules.chOwnerForPrinter(g,'2026-10-01','REENTRADA','V2'),d);
+ assert.equal(rules.chOwnerForPrinter('WALPRINT','2026-10-01','REENTRADA','V1'),'João Alberti');
 });
