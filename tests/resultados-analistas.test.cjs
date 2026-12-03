@@ -136,14 +136,14 @@ test('resolvedor compartilhado, filtros e nomes sem responsável preservam a bas
     item({grafica:'<Fornecedor desconhecido & Cia>',linha:{SKU_REAL:'A<B',DESCRIÇÃO:'Texto & <teste>'}})];
   const r=apurar(itens);
   assert.equal(r.analistas.length,3);
-  assert.deepEqual(r.analistas.find(a=>a.analista==='Klayton').graficas,['IPSIS','MARGRAF']);
+  assert.deepEqual(r.analistas.find(a=>a.analista==='Klayton Matos').graficas,['IPSIS','MARGRAF']);
   const sem=r.analistas.find(a=>a.semResponsavel);
   assert.equal(sem.analista,'Sem responsável');assert.equal(sem.time,'Não informado');
   assert.equal(r.detalhes[3].grafica,'<Fornecedor desconhecido & Cia>');
   assert.equal(r.detalhes[3].descricao,'Texto & <teste>','modelo retorna texto cru; apresentação faz escape');
   assert.equal(apurar(itens,{time:'jaqueline'}).resumo.total,100);
-  assert.equal(apurar(itens,{analista:'Klayton'}).resumo.total,200);
-  assert.equal(apurar(itens,{analista:'Klayton',time:'JAQUELINE'}).resumo.total,0);
+  assert.equal(apurar(itens,{analista:'Klayton Matos'}).resumo.total,200);
+  assert.equal(apurar(itens,{analista:'Klayton Matos',time:'JAQUELINE'}).resumo.total,0);
 });
 
 test('fechamento financeiro do volume: entregue + pendente = total e vencido/a vencer/sem prazo conciliam',()=>{
