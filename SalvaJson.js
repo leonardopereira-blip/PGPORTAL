@@ -235,6 +235,8 @@ function getDadosDashboardIndice() {
       var indice = JSON.parse(json);
       if (indice && indice.meses && indice.meses.length) {
         salvarNoCacheRAM('DADOS_DASHBOARD_INDICE', json);
+        // Compatível com índices já publicados. A divisão começa a valer sem ler planilhas vivas.
+        if (typeof pgV2DiretoAtivo_ === 'function' && pgV2DiretoAtivo_()) indice.cargaPorEnvio = true;
         return JSON.stringify(indice);
       }
     } catch (e) {
@@ -341,6 +343,81 @@ function getDadosDashboardMesParte(mes, inicio, identidadeEsperada) {
     proximo: proximo < manifesto.totalCaracteres ? proximo : null };
 }
 
+// A separação usa os mesmos registros já publicados, sem reprocessar PCP,
+ // sem mudar volumes/regras e sem trazer a planilha viva para a abertura.
+function pgDashboardEhV2_(l) {
+  return String(l && (l.ENVIO || l.Envio) || '').trim().toUpperCase() === 'V2';
+}
+function pgDashboardContextoEnvio_(mes, grupo, geracao) {
+  if (!['V2','LEGADO'].includes(grupo)) throw new Error('Envio de dashboard inválido.');
+  if (!/^(\d{4}-\d{2}|sem-data)$/.test(String(mes))) throw new Error('Mês inválido.');
+  var indice = JSON.parse(getDadosDashboardIndice());
+  if (!geracao || indice.geradoEm !== geracao) throw new Error('A geração do dashboard mudou. Atualize o portal.');
+  var item = indice.meses.find(function(m) { return m.mes === mes; });
+  if (!item || !Number.isSafeInteger(item.registros)) throw new Error('Mês não localizado no índice.');
+  var esperado = item.envios && item.envios[grupo];
+  if (!Number.isSafeInteger(esperado)) esperado = null;
+  return { item:item, esperado:esperado, geracao:geracao,
+    chave:'DADOS_DASH_ENVIO_'+grupo+'_'+mes+'_'+String(geracao) };
+}
+function pgDashboardJsonEnvio_(mes,grupo,geracao) {
+  var ctx = pgDashboardContextoEnvio_(mes,grupo,geracao);
+  var json = lerDoCacheRAM(ctx.chave);
+  var quantidade = null;
+  // Uma fatia de envio tem identidade própria e é reutilizada nas partes.
+  if (json) {
+    try {
+      var linhasCache = JSON.parse(json);
+      if (Array.isArray(linhasCache) && (ctx.esperado===null||linhasCache.length===ctx.esperado) &&
+          linhasCache.every(function(l){return pgDashboardEhV2_(l)===(grupo==='V2');})) quantidade=linhasCache.length;
+    } catch(e) {}
+  }
+  if (quantidade===null) {
+    if(ctx.esperado===0){json='[]';quantidade=0;}
+    else {
+      var original=JSON.parse(getDadosDashboardMes(mes));
+      if(!Array.isArray(original)||original.length!==ctx.item.registros)
+        throw new Error('Quantidade do mês diverge do índice: '+mes);
+      var fatia=original.filter(function(l){return pgDashboardEhV2_(l)===(grupo==='V2');});
+      quantidade=fatia.length;
+      if(ctx.esperado!==null&&quantidade!==ctx.esperado)
+        throw new Error('Quantidade do envio diverge do índice: '+mes+' '+grupo);
+      json=JSON.stringify(fatia);
+      // Para índices anteriores à separação, a contagem também é validada
+      // no navegador somando os dois grupos do mesmo mês.
+      if(JSON.parse(getDadosDashboardIndice()).geradoEm!==geracao)
+        throw new Error('A geração do dashboard mudou durante a leitura.');
+      salvarNoCacheRAM(ctx.chave,json);
+    }
+  }
+  return {mes:mes,grupo:grupo,geradoEm:geracao,registros:quantidade,totalMes:ctx.item.registros,json:json};
+}
+function getDadosDashboardMesEnvio(mes,grupo,geracao) {
+  return pgDashboardJsonEnvio_(mes,grupo,geracao);
+}
+function getDadosDashboardMesEnvioParte(mes,grupo,geracao,inicio,identidadeEsperada) {
+  if(!Number.isSafeInteger(inicio)||inicio<0)throw new Error('Início de parte inválido.');
+  var ctx=pgDashboardContextoEnvio_(mes,grupo,geracao);
+  var json=lerDoCacheRAM(ctx.chave), manifesto;
+  // A identidade de transporte inclui a geração e o conteúdo exato da fatia.
+  // Releitura da fatia após expiração da RAM não permite misturar versões.
+  try {manifesto=JSON.parse(CacheService.getScriptCache().get(ctx.chave+'_manifesto')||'null');}catch(e){}
+  if(!json||!manifesto||manifesto.totalCaracteres!==json.length){
+    var pacote=pgDashboardJsonEnvio_(mes,grupo,geracao);
+    json=pacote.json;
+    manifesto={totalCaracteres:json.length,identidade:pgHashParteDashboard_(json),registros:pacote.registros};
+    try{CacheService.getScriptCache().put(ctx.chave+'_manifesto',JSON.stringify(manifesto),21600);}catch(e){}
+  }else if(pgHashParteDashboard_(json)!==manifesto.identidade){
+    throw new Error('A fatia do envio mudou durante o carregamento.');
+  }
+  if(identidadeEsperada&&manifesto.identidade!==identidadeEsperada)throw new Error('A fatia do envio mudou durante o carregamento.');
+  if(inicio>=json.length)throw new Error('Início fora da fatia do envio.');
+  var trecho=json.substring(inicio,inicio+PG_DASHBOARD_PARTE_MAX),fim=inicio+trecho.length;
+  return {mes:mes,grupo:grupo,geradoEm:geracao,inicio:inicio,identidade:manifesto.identidade,
+    totalCaracteres:json.length,registros:manifesto.registros,totalMes:ctx.item.registros,json:trecho,
+    proximo:fim<json.length?fim:null};
+}
+
 // Junta todas as fatias. Usado por chamadores antigos; o portal carrega mes a mes.
 function pgJuntarFatiasDashboard_() {
   var indice;
@@ -421,7 +498,9 @@ function atualizarCacheDashboard(dadosPreparados) {
       throw new Error('Falha ao gravar ' + arquivo + '. Consulte o erro do Drive acima.');
     }
     salvarNoCacheRAM(pgChaveRamMesDashboard_(mes), JSON.stringify(otimizarPayload(fatia)));
-    indice.meses.push({ mes: mes, registros: fatia.length, arquivo: arquivo });
+    var v2 = fatia.reduce(function(n,l) { return n + (pgDashboardEhV2_(l) ? 1 : 0); }, 0);
+    indice.meses.push({ mes: mes, registros: fatia.length, arquivo: arquivo,
+      envios: { V2: v2, LEGADO: fatia.length - v2 } });
   });
 
   if (!salvarJSONNoDrive(CACHE_DASHBOARD_INDICE, indice)) {
