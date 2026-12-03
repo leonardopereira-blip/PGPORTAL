@@ -31,14 +31,14 @@ test('analista só enxerga a própria carteira em totais, ranking, detalhe e mar
  assert.equal(r.detalhes.length,1);
  assert.equal(r.graficasMarcas.length,1);
  assert.equal(r.detalhes[0].grafica,'OCEANO');
- assert.equal(r.detalhes[0].analista,'Matheus');
+ assert.equal(r.detalhes[0].analista,'Matheus Jesus');
 });
 test('trocar filtros próprios ou informar nome de colega não amplia o acesso',()=>{
  const w=portal('matheus.vasconcelos@arcoeducacao.com.br');
  for(const op of [{...opts,analista:'João Alberti',time:'CAMILA'}, {...opts,analista:'',time:''}]){
   const r=w.pgRAApurar(itens,op);
   assert.equal(r.resumo.total,100);
-  assert.equal(r.analistas[0].analista,'Matheus');
+  assert.equal(r.analistas[0].analista,'Matheus Jesus');
  }
 });
 test('cada analista recebe sua carteira pelo cadastro já usado no filtro geral',()=>{
@@ -70,4 +70,11 @@ test('interface limita seletores, ranking e exportações sem alterar outras aba
  // Não altera a função/definição dos filtros gerais das outras abas.
  assert.match(global,/window\.pgCompilarFiltrosExtras = function/);
  assert.match(global,/window\.pgResponsavelGraficaGiro = function/);
+});
+
+test('Amanda Esquivel vê somente sua carteira V2 e não recebe gráficas V1',()=>{
+ const w=portal('amanda.correa@arcoeducacao.com.br');
+ const dados=[...itens.map(i=>({...i,linha:{...i.linha,ENVIO:'V1'}})),...itens.map(i=>({...i,linha:{...i.linha,ENVIO:'V2'}}))];
+ const r=w.pgRAApurar(dados,opts);
+ assert.equal(r.resumo.total,400);assert.equal(r.analistas[0].analista,'Amanda Esquivel');
 });
