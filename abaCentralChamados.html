@@ -227,10 +227,11 @@
   // CH_OKR_PURE_BEGIN
   function chJsonCompativel(d){return !!d&&Number.isInteger(d.requiredCalculationVersion)&&d.calculationVersion===d.requiredCalculationVersion;}
   function chTotalOC(rows){
-    const orders=new Map();let unavailable=false;
+    const orders=new Map(),ocNumbers=new Set();let unavailable=false;
     for(const t of rows){
       if(!Array.isArray(t.ocValues)){unavailable=true;continue;}
       for(const o of t.ocValues){
+        for(const n of [o.oc,...(o.ocRefs||[])].filter(Boolean))ocNumbers.add(n);
         const key=o.key||o.oc;if(!key)continue;
         const prev=orders.get(key)||{priority:-1,values:new Set(),estimated:false,oc:!!o.oc};
         if(Number.isSafeInteger(o.centavos)&&o.centavos>=0){
@@ -247,7 +248,7 @@
       if(o.values.size===1){const c=[...o.values][0];cents+=c;known++;if(o.estimated){estimated++;estimatedCents+=c;}}
       else if(o.values.size>1)conflicts++;else missing++;
     }
-    return {cents,known,missing,conflicts,count:orders.size,unavailable,estimated,estimatedCents,orderCount};
+    return {cents,known,missing,conflicts,count:orders.size,unavailable,estimated,estimatedCents,orderCount:ocNumbers.size};
   }
   const chPriority=t=>String(t.priority||"").trim().toUpperCase()||"SEM CLASSIFICAÇÃO";
   function chPrioritySummary(rows){
@@ -299,7 +300,7 @@
     const targets=groups.filter(g=>g.target).map(g=>g.target),pending=targets.filter(x=>x.next).sort((a,b)=>a.next.localeCompare(b.next));const target=targets.length?{dates:Array.from({length:12},(_,i)=>{const ds=targets.map(x=>x.dates?.[i]).filter(Boolean).sort();return (i<10?ds[0]:ds.pop())||'';}),deadline:targets.map(x=>x.deadline).filter(Boolean).sort().pop()||'',next:pending[0]?.next||'',nextStage:pending[0]?.nextStage??-1}:t.target;
     const stages=Array.from({length:12},(_,i)=>{const ss=groups.filter(g=>g.qty>0).map(g=>g.stages?.[i]);return {agreed:ss.length&&ss.every(s=>s?.agreed)?ss.map(s=>s.agreed).sort().pop():'',agreedStart:ss.length&&ss.every(s=>s?.agreedStart)?ss.map(s=>s.agreedStart).sort().pop():'',agreedStatus:ss.length&&ss.every(s=>s?.agreedStatus==='ACERVO')?'ACERVO':'',agreedSource:[...new Set(ss.map(s=>s?.agreedSource).filter(Boolean))].join(' + '),agreedStartSource:[...new Set(ss.map(s=>s?.agreedStartSource).filter(Boolean))].join(' + '),p:ss.map(s=>s?.p).filter(Boolean).sort().pop()||'',r:ss.length&&ss.every(s=>s?.r)?ss.map(s=>s.r).sort().pop():'',a:[...new Set(ss.map(s=>s?.a).filter(Boolean))].join(' | '),f:[...new Set(ss.map(s=>s?.f).filter(Boolean))].join(' + ')};});
     const okrRoutes=(t.okrRoutes||[]).filter(r=>chDimensions.every(k=>chDimMatch(f[k],({...r,...r.dimensions})[k]))&&(!f.finishKey||chFinishKey(r.dimensions?.finish??r.finish)===f.finishKey));
-    const ocValues=Array.isArray(t.ocValues)?t.ocValues.filter(o=>groups.some(g=>(g.printer||'')===(o.printer||'')&&(g.cd||'')===(o.cd||''))):undefined;
+    const ocValues=Array.isArray(t.ocValues)?t.ocValues.filter(o=>groups.some(g=>(g.printer||'')===(o.printer||'')&&(g.cd||'')===(o.cd||'')&&(!o.sku||(g.commercial||[]).some(c=>c.sku===o.sku)))):undefined;
     return {...t,groups,totals,target,stages,okrRoutes,ocValues,...(t.okrRoutes?.length&&!okrRoutes.length?{pickDone:'',pickDue:'',pickLate:false,pickUnverified:false,pickSource:'',pickMaps:[]}:{}),production:Array.from(by,([label,qty])=>({label,qty})).sort((a,b)=>b.qty-a.qty),eta:groups.map(g=>g.eta).filter(Boolean).sort().pop()||'',partial:groups.some(g=>g.partial)};
   }
   function chAgingDays(created,date){
@@ -752,7 +753,7 @@
     return '<div class="ch-card ch-help-card'+(isMoney?' ch-money-card':'')+'" data-tone="'+tone+'" tabindex="0" aria-describedby="'+id+'" title="'+esc(help)+'"><small>'+esc(k)+'</small><b>'+esc(value)+'</b>'+(partial?'<span class="ch-value-note">Parcial</span>':'')+extra+'<span class="ch-card-tooltip" role="tooltip" id="'+id+'">'+esc(help)+'</span></div>';
   }
   const chOKRMoney=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
-  const chOKROCIds=t=>[...new Set((t.ocValues||[]).map(x=>x.oc).filter(Boolean))];
+  const chOKROCIds=t=>[...new Set((t.ocValues||[]).flatMap(x=>[x.oc,...(x.ocRefs||[])]).filter(Boolean))];
   function chOKROCLabel(o,showPartial=true){return o.unavailable?'Atualize a base':o.known?chOKRMoney.format(o.cents/100)+(o.estimated?' · inclui estimativa':'')+((o.missing||o.conflicts)?' · parcial':''):o.count?'Sem referência de custo':chOKRMoney.format(0);}
   function chOKRTicketNote(k,tickets){
     if(!tickets)return '';
@@ -904,7 +905,7 @@
     const destinationRows=rows.flatMap(t=>chDestinationRows(t).map(r=>({...r,deadlineBucket:chDeadlineBucket(r,today),deadlineLabel:chDeadlineLabel(r,today)})));
     const maxPage=Math.max(1,Math.ceil(destinationRows.length/30));state.page=Math.min(state.page,maxPage);
     const portfolio=chPortfolioTotals(rows,state.data.phases.length),commercial=chCommercial(rows),fixedTotals=Array(21).fill('—');
-    const financialCells=t=>{const c=chCommercial([t]),o=chTotalOC([t]),ids=[...new Set((t.ocValues||[]).map(x=>x.oc).filter(Boolean))];
+    const financialCells=t=>{const c=chCommercial([t]),o=chTotalOC([t]),ids=[...new Set((t.ocValues||[]).flatMap(x=>[x.oc,...(x.ocRefs||[])]).filter(Boolean))];
       return [cell(ids.join(' / ')),esc(chOKROCLabel(o)),chPaginationCell(c)];};
     fixedTotals[0]='TOTAL GERAL<small>'+num(portfolio.tickets)+' chamados</small>';fixedTotals[9]=num(destinationRows.length)+'<small>destinos</small>';fixedTotals[11]=num(portfolio.qty);fixedTotals[12]=num(oc.orderCount)+'<small>OCs únicas</small>';fixedTotals[13]=esc(chOKROCLabel(oc));fixedTotals[14]=chPaginationCell(commercial);fixedTotals[15]=num(portfolio.picked)+'<small>un. coletadas</small>';fixedTotals[16]=num(portfolio.delivered)+'<small>un. entregues</small>';
     el('table').innerHTML=chStageTable(['Chamado','Data de abertura','Categoria','Envio','Marca','Série','Prioridade','Responsável PG','Gráfica','CD','Status de produção','Tiragem','OC','Custo','Paginação','Data de coleta','Data de entrega','Previsão final de entrega','Prazo final (25 dias)','Situação do prazo','Próxima etapa'],state.data.phases,destinationRows.slice((state.page-1)*30,state.page*30).map(t=>[
@@ -965,7 +966,7 @@
       '<section class="ch-box"><h2>Tratativa do time</h2><div class="ch-tools"><label>Status da tratativa<select id="ch-manual-state"><option value="">Selecionar</option>'+state.data.states.map(v=>opt(v)).join('')+'</select></label><label style="flex:1;min-width:200px">Observação opcional<input id="ch-note" maxlength="1500"></label><button id="ch-save" class="ch-btn ch-primary">Salvar</button></div><p id="ch-save-msg" role="status"></p><div id="ch-history"></div></section>'+
       '<section class="ch-box"><h2>Marcos do chamado</h2>'+table(['Etapa','Previsão da etapa','Real da etapa','Fonte'],Object.entries(t.steps).map(([k,s])=>[esc(k),dt(s.p),dt(s.r),'SPG']))+
       detailBox('Registros do painel de produção ('+t.panel.length+')',table(['Gráfica / CD','Status','Andamento','Início plan. / real','Fim plan. / real','Origem'],t.panel.map(p=>[cell(p.printer)+' / '+cell(cdLabel(p.cd)),cell(p.status),cell([p.note,p.cause].filter(Boolean).join(' | ')),dt(p.startP)+' / '+dt(p.startR),dt(p.endP)+' / '+dt(p.endR),source('panel',p.row)])))+'</section>'+
-      '<section class="ch-box"><h2>Validação de custos e ordens de compra</h2>'+detailBox('Composição do custo',table(['Fonte','Gráfica / CD','OC','Quantidade','Custo'],(t.ocValues||[]).map(o=>[cell(o.source),cell(o.printer)+' / '+cell(cdLabel(o.cd)),cell(o.oc),cell(o.qty),cell(o.centavos==null?'Sem referência':chOKRMoney.format(o.centavos/100))])))+detailBox('Validação de custos · '+t.costs.length+' linhas de SKU',table(['Lote','SKU','Gráfica / CD','Tiragem','Valor unitário','Valor','Status','Fim','Enviado a Pós','OC','Origem'],t.costs.map(c=>[cell(c.lot),cell(c.sku),cell(c.printer)+' / '+cell(cdLabel(c.cd)),cell(c.qty),cell(c.unitValue),cell(c.value),cell(c.status),dt(c.date),dt(c.sent),cell(c.oc),source('cost',c.row)])))+
+      '<section class="ch-box"><h2>Validação de custos e ordens de compra</h2>'+detailBox('Composição do custo',table(['Fonte','Gráfica / CD','OC','Quantidade','Custo'],(t.ocValues||[]).map(o=>[cell(o.source),cell(o.printer)+' / '+cell(cdLabel(o.cd)),cell([o.oc,...(o.ocRefs||[])].filter(Boolean).join(' / ')),cell(o.qty),cell(o.centavos==null?'Sem referência':chOKRMoney.format(o.centavos/100))])))+detailBox('Validação de custos · '+t.costs.length+' linhas de SKU',table(['Lote','SKU','Gráfica / CD','Tiragem','Valor unitário','Valor','Status','Fim','Enviado a Pós','OC','Origem'],t.costs.map(c=>[cell(c.lot),cell(c.sku),cell(c.printer)+' / '+cell(cdLabel(c.cd)),cell(c.qty),cell(c.unitValue),cell(c.value),cell(c.status),dt(c.date),dt(c.sent),cell(c.oc),source('cost',c.row)])))+
       detailBox('Solicitações de OC · '+t.orders.length+' registros',table(['Sistema','Requisição','OC','OC triangulação','Fornecedor / CD','Status / aprovação','Valor','Abertura / envio','Aprovação em','Vínculo','Origem'],t.orders.map(o=>[cell(o.system),cell(o.req),cell(o.oc),cell(o.tri),cell(o.printer)+' / '+cell(cdLabel(o.cd)),cell(o.status)+' / '+cell(o.approval),cell(o.value),dt(o.opened)+' / '+dt(o.sent),dt(o.approved),cell(o.method),source(o.source||'oc',o.row)+(o.externalRow?' / '+source('oc',o.externalRow):'')])))+'</section>'+
       '<section class="ch-box"><h2>Itens e rotas</h2><div id="ch-items"></div><div id="ch-itempages" class="ch-pager"></div></section>'+
       '';
