@@ -9184,7 +9184,7 @@ let arrGrupos = Object.values(grupos);
             chaveMaster, idCampoNovaData: idCampoDataGiro(indiceGrupo)
         });
         const responsavel = typeof window.pgResponsavelGraficaGiro === 'function'
-            ? window.pgResponsavelGraficaGiro(g.grafica) : { analista: '', time: '' };
+            ? window.pgResponsavelGraficaGiro(g.grafica,g.envio) : { analista: '', time: '' };
         return g.skus.map((l, indiceSku) => ({
             grafica: g.grafica, marca: g.marca, serie: g.serie, cd: l.cd || g.cd, envio: g.envio,
             sku: l.sku, desc: l.descricao,
@@ -9414,7 +9414,7 @@ let arrGrupos = Object.values(grupos);
             graficas: ['POSIGRAF', 'WALPRINT', 'LEOGRAF']
         },
         'klaytonmatos@arcoeducacao.com.br': {
-            nome: 'Klayton', time: 'CAMILA',
+            nome: 'Klayton Matos', time: 'CAMILA',
             graficas: ['COAN', 'MAXI', 'MIDIOGRAF', 'REPROSET', 'IMOS', 'ZIT', 'IPSIS', 'MARGRAF']
         },
         'amanda.costa@arcoeducacao.com.br': {
@@ -9422,14 +9422,31 @@ let arrGrupos = Object.values(grupos);
             graficas: ['LOGPRINT', 'BERCROM', 'META']
         },
         'elisandraramos@arcoeducacao.com.br': {
-            nome: 'Elis', time: 'JAQUELINE',
+            nome: 'Elisandra Ramos', time: 'JAQUELINE',
             graficas: ['PIFFER', 'PITFER', 'SAO FRANCISCO', 'FORMA CERTA', 'EMBALART', 'EMBALARTE', 'TRATTO', 'HR', 'ANTILHAS', 'KN', 'RAIZES']
         },
         'matheus.vasconcelos@arcoeducacao.com.br': {
-            nome: 'Matheus', time: 'JAQUELINE',
+            nome: 'Matheus Jesus', time: 'JAQUELINE',
             graficas: ['RICARGRAF', 'ATHOS', 'RONA', 'STAR 7', 'OCEANO']
+        },
+        'amanda.correa@arcoeducacao.com.br': {
+            nome: 'Amanda Esquivel', time: 'JAQUELINE', graficas: []
         }
     };
+
+    // Carteiras independentes: graficas é o cadastro histórico V1, intocado.
+    const PG_GRAFICAS_V2 = {
+        'joao.alberti@arcoeducacao.com.br': ['POSIGRAF'],
+        'klaytonmatos@arcoeducacao.com.br': ['WALPRINT','IMOS','MAXI'],
+        'amanda.costa@arcoeducacao.com.br': ['REPROSET','LOGPRINT','META'],
+        'elisandraramos@arcoeducacao.com.br': ['PIFFER','SAO FRANCISCO','HR','ATHOS','FELK'],
+        'matheus.vasconcelos@arcoeducacao.com.br': ['LEOGRAF','RICARGRAF','RONA','STAR 7'],
+        'amanda.correa@arcoeducacao.com.br': ['BERCROM','FORMA CERTA','OCEANO','FTD','MARGRAF']
+    };
+    function pgCarteiraPorEnvio(email, envio) {
+        return String(envio || '').trim().toUpperCase() === 'V2'
+            ? (PG_GRAFICAS_V2[email] || []) : (PG_PESSOAS[email]?.graficas || []);
+    }
 
     const PG_GESTORES = {
         'camila.pagliuca@arcoeducacao.com.br': 'CAMILA',
@@ -9448,6 +9465,8 @@ let arrGrupos = Object.values(grupos);
 
         // Correção de cadastro: "Antihas" é erro de digitação de ANTILHAS.
         if (normalizado === 'ANTIHAS') return 'ANTILHAS';
+        if (normalizado === 'PITFER') return 'PIFFER';
+        if (normalizado.replace(/[\s._-]+/g, '') === 'LOGPRINT') return 'LOGPRINT';
         if (/^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(normalizado.replace(/[^A-Z0-9]/g,''))) return 'TRATTO';
 
         // A base alterna STAR7 e STAR 7 para a mesma gráfica do Matheus.
@@ -9625,25 +9644,25 @@ let arrGrupos = Object.values(grupos);
 
     // Compartilha o cadastro de responsáveis com os filtros existentes.
     // Não força uma atribuição quando o nome da gráfica é ambíguo.
-    window.pgResponsavelGraficaGiro = function(grafica) {
+    window.pgResponsavelGraficaGiro = function(grafica, envio) {
         const nome = pgNorm(grafica);
         if (!nome) return { analista: '', time: '' };
-        const pessoas = Object.values(PG_PESSOAS);
+        const pessoas = Object.entries(PG_PESSOAS).map(([email,p]) => ({...p,graficas:pgCarteiraPorEnvio(email,envio)}));
         const exatas = pessoas.filter(p => p.graficas.some(g => pgNorm(g) === nome));
-        const candidatas = exatas.length ? exatas : pessoas.filter(p => pgCasaGrafica(nome, p.graficas));
+        const candidatas = exatas.length ? exatas : String(envio||'').trim().toUpperCase()==='V2' ? [] : pessoas.filter(p => pgCasaGrafica(nome, p.graficas));
         if (candidatas.length !== 1) return { analista: '', time: '' };
         return { analista: candidatas[0].nome, time: candidatas[0].time };
     };
 
-    function pgPessoasDoTime(time) {
+    function pgPessoasDoTime(time, envio) {
         return Object.entries(PG_PESSOAS)
             .filter(([, p]) => p.time === time)
-            .map(([email, p]) => ({ email, ...p }));
+            .map(([email, p]) => ({ email, ...p, graficas:pgCarteiraPorEnvio(email,envio) }));
     }
 
-    function pgGraficasDoTime(time) {
+    function pgGraficasDoTime(time, envio) {
         const out = [];
-        pgPessoasDoTime(time).forEach(p => out.push(...p.graficas));
+        pgPessoasDoTime(time,envio).forEach(p => out.push(...p.graficas));
         return out;
     }
 
@@ -9800,10 +9819,10 @@ let arrGrupos = Object.values(grupos);
         const listas = [];
         let unica = null;
         if (role === 'LIDERANCA' || role === 'GESTOR') {
-            if (time !== 'TODOS') listas.push(pgGraficasDoTime(time));
-            if (analista !== 'TODOS' && PG_PESSOAS[analista]) listas.push(PG_PESSOAS[analista].graficas);
+            if (time !== 'TODOS') listas.push(envio=>pgGraficasDoTime(time,envio));
+            if (analista !== 'TODOS' && PG_PESSOAS[analista]) listas.push(envio=>pgCarteiraPorEnvio(analista,envio));
         } else if (role === 'ANALISTA') {
-            if (grafica === 'MINHAS' && PG_PESSOAS[email]) listas.push(PG_PESSOAS[email].graficas);
+            if (grafica === 'MINHAS' && PG_PESSOAS[email]) listas.push(envio=>pgCarteiraPorEnvio(email,envio));
             else if (grafica.startsWith('GRAFICA:')) unica = pgNorm(grafica.substring(8));
         }
         return (l, opcoes = {}) => {
@@ -9815,7 +9834,8 @@ let arrGrupos = Object.values(grupos);
             if (unica !== null || listas.length) {
                 const g = pgGraficaLinha(l);
                 if (unica !== null && unica !== g) return false;
-                if (!listas.every(lista => pgCasaGrafica(g, lista))) return false;
+                const envio = l.ENVIO || l.Envio;
+                if (!listas.every(lista => String(envio||'').trim().toUpperCase()==='V2' ? lista(envio).some(x=>pgNorm(x)===g) : pgCasaGrafica(g, lista(envio)))) return false;
             }
             return true;
         };
