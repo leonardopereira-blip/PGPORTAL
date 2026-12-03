@@ -64,10 +64,43 @@ function pgTempSasAdaptColuna_(numero) {
   }
   return letra;
 }
+var PG_TEMP_SAS_JDI_ = '1qyRgj1_hdiJDo1zEu21vMSioeZe_i-emmnCPV4FMErk';
+
+// Uma única consulta para a planilha de Jundiaí. Confere os cabeçalhos
+// recebidos na mesma leitura; se mudarem, o leitor por nome resolve o novo layout.
+function pgTempSasAdaptLerJdi_(campos) {
+  var indices = [0, 2, 15, 17];
+  var resposta = Sheets.Spreadsheets.get(PG_TEMP_SAS_JDI_, {
+    ranges: ['A','C','P','R'].map(function(c) { return "'SAS V1 27'!" + c + ':' + c; }),
+    fields: 'sheets(data(startColumn,rowData(values(effectiveValue))))'
+  });
+  var blocos = resposta.sheets && resposta.sheets[0] && resposta.sheets[0].data || [];
+  var colunas = indices.map(function(indice) {
+    var bloco = blocos.find(function(b) { return (b.startColumn || 0) === indice; });
+    if (!bloco || !bloco.rowData) throw new Error('Jundiaí: resposta incompleta da planilha.');
+    return bloco.rowData.map(function(row) {
+      var v = row.values && row.values[0] && row.values[0].effectiveValue;
+      if (!v) return '';
+      if (v.errorValue) throw new Error('Jundiaí: ' + (v.errorValue.message || v.errorValue.type));
+      return v.numberValue != null ? v.numberValue : (v.stringValue || '');
+    });
+  });
+  if (!colunas.every(function(c,i) {
+    return pgTempSasAdaptNormalizar_(c[0]) === pgTempSasAdaptNormalizar_(campos[i]);
+  })) return null;
+  var n = Math.max.apply(null, colunas.map(function(c) { return c.length; }));
+  return Array.from({length:n}, function(_,i) {
+    return colunas.map(function(c) { return c[i] == null ? '' : c[i]; });
+  });
+}
 // Resolve as colunas pelo cabecalho atual antes de buscar somente os campos usados.
 // Values.batchGet conserva os indices fisicos mesmo com celulas vazias.
 function pgTempSasAdaptLerColunas_(nomes, campos, idExterno) {
   if (!Array.isArray(nomes)) nomes = [nomes];
+  if (idExterno === PG_TEMP_SAS_JDI_ && nomes[0] === 'SAS V1 27') {
+    var jdi = pgTempSasAdaptLerJdi_(campos);
+    if (jdi) return jdi;
+  }
   var meta = pgMetadadosPlanilhaCache_(idExterno || pgFonteExternaCache_(nomes));
   var aba = nomes.filter(function(n) { return meta.nomes.indexOf(n) >= 0; })[0];
   if (!aba) throw new Error('TEMP SAS ADAPT: aba nao encontrada: ' + nomes.join('/'));
@@ -100,7 +133,7 @@ function pgTempSasAdaptLerColunas_(nomes, campos, idExterno) {
 
 function pgTempSasAdaptLerInternalizado_() {
   var fontes = {
-    'CD JDI': '1qyRgj1_hdiJDo1zEu21vMSioeZe_i-emmnCPV4FMErk',
+    'CD JDI': PG_TEMP_SAS_JDI_,
     'CD FOR': '1nCVxwkQw_loqHCGahYoTa-8ZyFy42gXg7hC2MliUoHM'
   };
   var porCD = Object.create(null), previsoesPorCD = Object.create(null), indisponiveis = [];
@@ -812,7 +845,7 @@ function pgTempSasAdaptCalcular_() {
   } catch (e) {
     console.warn('[TEMP SAS ADAPT] Janelas: '+e.message);
     resumo.entregasPorJanela = []; resumo.janelasPorCD = []; resumo.athosPorSku = []; resumo.expedicoesAthos = []; resumo.divergenciasMapa=[]; resumo.trilhaMapa=[];
-    resumo.erroEntregasPorJanela = 'Não foi possível atualizar as entregas por janela. Tente atualizar a visão.';
+    resumo.erroEntregasPorJanela = 'Entregas por janela: ' + e.message;
   }
   resumo.atualizadoEm = new Date().toISOString();
   return resumo;
@@ -828,7 +861,7 @@ function pgAgendarTempSasAdapt_() {
   try {
     var props = PropertiesService.getScriptProperties();
     var fila = JSON.parse(props.getProperty(PG_TEMP_SAS_FILA_) || 'null');
-    if (fila && fila.ate > Date.now()) return;
+    if (fila && !fila.erro && fila.ate > Date.now()) return;
     var trigger = ScriptApp.newTrigger('atualizarCacheTempSasAdapt').timeBased().after(1000).create();
     props.setProperty(PG_TEMP_SAS_FILA_, JSON.stringify({id: trigger.getUniqueId(), ate: Date.now() + 10 * 60000}));
   } finally {
@@ -837,7 +870,19 @@ function pgAgendarTempSasAdapt_() {
 }
 
 function atualizarCacheTempSasAdapt(evento) {
-  var id = evento && evento.triggerUid;
+  var id = String(evento && evento.triggerUid || Utilities.getUuid());
+  var props = PropertiesService.getScriptProperties();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    var fila = JSON.parse(props.getProperty(PG_TEMP_SAS_FILA_) || 'null');
+    if (evento && evento.triggerUid && (!fila || fila.id !== id)) return;
+    if (fila && fila.executando && fila.ate > Date.now()) return;
+    props.setProperty(PG_TEMP_SAS_FILA_, JSON.stringify({id:id, executando:true, ate:Date.now()+6*60000}));
+  } finally {
+    lock.releaseLock();
+  }
+  var erro = '';
   try {
     var dados = pgTempSasAdaptCalcular_();
     if (dados.erroEntregasPorJanela) throw new Error(dados.erroEntregasPorJanela);
@@ -846,17 +891,19 @@ function atualizarCacheTempSasAdapt(evento) {
     }
     if (!salvarJSONNoDrive(PG_TEMP_SAS_JSON_, dados)) throw new Error('Falha ao gravar ' + PG_TEMP_SAS_JSON_);
     return {atualizadoEm: dados.atualizadoEm};
+  } catch (e) {
+    erro = String(e.message || e);
+    throw e;
   } finally {
-    if (id) {
-      var lock = LockService.getScriptLock();
-      lock.waitLock(5000);
-      try {
-        var props = PropertiesService.getScriptProperties();
-        var fila = JSON.parse(props.getProperty(PG_TEMP_SAS_FILA_) || 'null');
-        if (fila && fila.id === String(id)) props.deleteProperty(PG_TEMP_SAS_FILA_);
-      } finally {
-        lock.releaseLock();
+    lock.waitLock(5000);
+    try {
+      var atual = JSON.parse(props.getProperty(PG_TEMP_SAS_FILA_) || 'null');
+      if (atual && atual.id === id) {
+        if (erro) props.setProperty(PG_TEMP_SAS_FILA_, JSON.stringify({id:id, erro:erro}));
+        else props.deleteProperty(PG_TEMP_SAS_FILA_);
       }
+    } finally {
+      lock.releaseLock();
     }
   }
 }
@@ -865,5 +912,12 @@ function getTempSasAdapt(apenasConsultar) {
   var json = lerJSONDoDrive(PG_TEMP_SAS_JSON_, true);
   if (json && json !== '[]') return JSON.parse(json);
   if (!apenasConsultar) pgAgendarTempSasAdapt_();
-  return {preparando: true};
+  var fila = JSON.parse(PropertiesService.getScriptProperties().getProperty(PG_TEMP_SAS_FILA_) || 'null');
+  if (!fila || fila.erro || fila.ate <= Date.now()) {
+    // O worker pode ter publicado entre a leitura do Drive e a leitura da fila.
+    json = lerJSONDoDrive(PG_TEMP_SAS_JSON_, true);
+    if (json && json !== '[]') return JSON.parse(json);
+    return {erroGeracao: fila && fila.erro || 'A geração terminou ou expirou sem gravar o JSON.'};
+  }
+  return {preparando:true, executando:!!fila.executando};
 }

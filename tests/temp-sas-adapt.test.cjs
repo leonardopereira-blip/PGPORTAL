@@ -326,7 +326,15 @@ test('endpoint usa PCP para gráficas e Mapa original mais fontes do CD para ent
         title, gridProperties: { rowCount: 12, columnCount: rows[0].length }
       })) };
     },
-    Sheets: { Spreadsheets: { Values: {
+    Sheets: { Spreadsheets: { get(id, options) {
+      assert.deepEqual(Array.from(options.ranges), ['A','C','P','R'].map(c => "'SAS V1 27'!" + c + ':' + c));
+      const rows = fontes[id]['SAS V1 27'];
+      return {sheets: [{data: [0,2,15,17].map((startColumn,i) => ({
+        startColumn, rowData: rows.map(row => ({values: row[i] == null ? [] : [{
+          effectiveValue: typeof row[i] === 'number' ? {numberValue: row[i]} : {stringValue: row[i]}
+        }]}))
+      }))}]};
+    }, Values: {
       get(id, range, options) {
         const match = /^'([^']+)'!A1:([A-Z]+)1$/.exec(range);
         assert.ok(match, range);
@@ -358,8 +366,8 @@ test('endpoint usa PCP para gráficas e Mapa original mais fontes do CD para ent
   const r = api.pgTempSasAdaptCalcular_();
   assert.deepEqual(sourceRequests, [['PCP'], ['PCP_ACABADORAS'],
     ['MAPA DE SAÍDA','MAPA DE SAIDA','MAPA DE SAIDA ']]);
-  assert.deepEqual(headers, ['PCP', 'PCP_ACABADORAS', 'SAS V1 27', 'SAS V1 27', 'TIRAGEM ADAPT SAS']);
-  assert.equal(batches.length, 6);
+  assert.deepEqual(headers, ['PCP', 'PCP_ACABADORAS', 'SAS V1 27', 'TIRAGEM ADAPT SAS']);
+  assert.equal(batches.length, 5);
   assert.equal(batches[0].length, pHeader.length);
   assert.deepEqual(batches[2], ['C','E','G','H','K','L','O','AN','AT','AU','U','W'].map(c => "'MAPA DE SAÍDA'!" + c + "2:" + c + "12"));
   assert.equal(r.pcpTotal, 150);
@@ -754,12 +762,29 @@ test('erro definitivo de fonte não repete chamada',()=>{const h=frontHarness(da
 test('abertura e atualização da aba leem o JSON e só agendam a primeira geração', () => {
   let agendamentos = 0;
   let json = '[]';
-  const api = vm.createContext({lerJSONDoDrive: () => json});
+  let fila = {id:'1', ate:Date.now()+60000};
+  const api = vm.createContext({lerJSONDoDrive: () => json,
+    PropertiesService: {getScriptProperties: () => ({getProperty: () => JSON.stringify(fila)})}
+  });
   vm.runInContext(fs.readFileSync(path.join(root, 'TempSasAdapt.js'), 'utf8'), api);
   api.pgAgendarTempSasAdapt_ = () => agendamentos++;
   assert.equal(api.getTempSasAdapt().preparando, true);
   assert.equal(api.getTempSasAdapt(true).preparando, true);
+  fila = {id:'1', erro:'Não foi possível ler as janelas'};
+  assert.equal(api.getTempSasAdapt(true).erroGeracao, fila.erro);
+  fila = {id:'1', ate:Date.now()-1};
+  assert.match(api.getTempSasAdapt(true).erroGeracao, /expirou/);
   json = '{"pcpTotal":150}';
   assert.equal(api.getTempSasAdapt().pcpTotal, 150);
   assert.equal(agendamentos, 1);
+});
+
+test('primeira carga encerra a espera e libera o botão quando o gerador falha', () => {
+  const h = frontHarness(dadosVisaoAthos(), [{preparando:true}, {erroGeracao:'Falha na fonte de Jundiaí'}]);
+  h.context.window.pgCarregarTempSasAdapt(true);
+  assert.equal(h.timers.length, 1);
+  h.timers.shift()();
+  assert.equal(h.timers.length, 0);
+  assert.equal(h.elements.get('pgTempAtualizar').disabled, false);
+  assert.match(h.elements.get('statusTempSasAdapt').textContent, /Falha na fonte de Jundiaí/);
 });

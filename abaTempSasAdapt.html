@@ -393,12 +393,13 @@
     function executar() {
       tentativa++;
       google.script.run.withSuccessHandler(function(d) {
+        if (d && d.erroGeracao) { falha(d.erroGeracao); return; }
         if (d && d.preparando) {
           if (++consultas > 36) {
             falha('A primeira geração do JSON ainda não foi confirmada'); return;
           }
           tentativa = 0;
-          el('statusTempSasAdapt').textContent = 'Preparando o primeiro JSON da SAS ADAPT…';
+          el('statusTempSasAdapt').textContent = d.executando ? 'Gerando o JSON da SAS ADAPT…' : 'Aguardando o início da geração do JSON…';
           setTimeout(executar, 10000);
           return;
         }
