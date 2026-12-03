@@ -445,7 +445,7 @@
   function detalheExcecaoWalprint(item,etapa) {
     var info=item.ajusteWalprint,total=numero(item.total);
     var responsavel=typeof window.pgResponsavelGraficaGiro==='function'?
-      window.pgResponsavelGraficaGiro('WALPRINT')||{}:{};
+      window.pgResponsavelGraficaGiro('WALPRINT','V1')||{}:{};
     return {analista:texto(responsavel.analista)||'Sem responsável',
       time:texto(responsavel.time)||'Não informado',grafica:'WALPRINT',
       marca:'SAS',serie:'',sku:info.sku,kit:info.kit,
@@ -576,7 +576,7 @@
     var vencido=Math.max(0,vencidaVerificada-noPrazo-foraPrazo);
     var aguardando=Math.max(0,total-a.internal);
     var responsavel=typeof window.pgResponsavelGraficaGiro==='function'?
-      window.pgResponsavelGraficaGiro('POSIGRAF')||{}:{};
+      window.pgResponsavelGraficaGiro('POSIGRAF','V1')||{}:{};
     return {analista:texto(responsavel.analista)||'Sem responsável',
       time:texto(responsavel.time)||'Não informado',
       grafica:'POSIGRAF',marca:item.marca,serie:a.serie,
@@ -609,7 +609,7 @@
     var definicao=definicaoEtapa(etapa);
     if(!correspondeEtapa(item,definicao))return null;
     var l = item.linha || {}, grafica = texto(item.grafica || l.GRAFICA_FINAL || campo(l,'GRÁFICA') || l.GRAFICA) || 'Não informada';
-    var responsavel = typeof window.pgResponsavelGraficaGiro === 'function' ? window.pgResponsavelGraficaGiro(grafica) : {};
+    var responsavel = typeof window.pgResponsavelGraficaGiro === 'function' ? window.pgResponsavelGraficaGiro(grafica,item.ajusteWalprint||item.ajustePosigrafSIP?'V1':(l.ENVIO||l.Envio||item.envio)) : {};
     responsavel = responsavel || {};
     var prazo = prazoItem(item,referencia,etapa), total = numero(item.total),
       entregue = 0, noPrazo = 0, foraPrazo = 0, parcelasColeta=[];
@@ -705,7 +705,7 @@
     var l=item.linha||{};
     var grafica=texto(item.grafica||l.GRAFICA_FINAL||campo(l,'GRÁFICA')||l.GRAFICA);
     var dono=typeof window.pgResponsavelGraficaGiro==='function'
-      ? window.pgResponsavelGraficaGiro(grafica):null;
+      ? window.pgResponsavelGraficaGiro(grafica,item.ajusteWalprint||item.ajustePosigrafSIP?'V1':(l.ENVIO||l.Envio||item.envio)):null;
     return !!dono&&normal(dono.analista)===normal(escopo.analista)&&
       normal(dono.time)===normal(escopo.time);
   }
