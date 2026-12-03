@@ -80,7 +80,7 @@ function pgChMetricaChamado_(t,idx,costHistory) {
     g.commercial.push(it.commercial);g.targetItems.push({qty:it.qty,target:it.target});g.stageItems.push(it);g.eta=pgChUltima_([g.eta,it.eta]);g.partial=g.partial||it.etaPartial;
   }
   const delivered=pgChMarcoItens_(routes,'delivery');
-  t.ocValues=pgChOCsResumo_(t);
+  t.ocValues=pgChOCsResumo_(t,costHistory);
   return {ocValues:t.ocValues,allocated:pgChData_(t.steps['Alocação']?.r),stages:pgChDatasEtapas_(t.items),groups:Array.from(groups.values(),g=>{g.target=pgChPrazoResumo_(g.targetItems);g.stages=pgChDatasEtapas_(g.stageItems);delete g.targetItems;delete g.stageItems;return g;}),closed:t.steps['Conclusão']?.r||'',canceled:t.steps.Cancelamento?.r||'',
     delivered,deliverySource:delivered?pgChUnicos_(routes.map(r=>r.source)).join(' + '):'',
     pickDone:pgChMarcoItens_(routes,'pick'),pickDue:pgChMarcoItens_(routes,'formal'),
