@@ -1,4 +1,4 @@
-const PG_CH_CALCULATION_VERSION = 20;
+const PG_CH_CALCULATION_VERSION = 21;
 const PG_CH_TRATATIVAS = ['Em análise','Em tratativa','Aguardando retorno','Resolvido'];
 const PG_CH_ABA_EDICAO = 'Chamados_Tratativas';
 
@@ -388,7 +388,7 @@ function pgChAplicarColetasDetalhe_(t,manual){
 function exportarOKRChamadosSheets(payload){
  const email=String(Session.getActiveUser().getEmail()||'').trim().toLowerCase();
  if(!email||!/^([^@\s]+)@arcoeducacao\.com\.br$/.test(email))throw new Error('Entre com sua conta corporativa para exportar a base.');
- const headers=['Chamado','Categoria','Marca','Série','Envio','Gráfica','CD','Tiragem','OC','Valor OC','Abertura','Prazo','Realizado','Dias de atraso','Aging','Status','Situação do prazo'];
+ const headers=['Chamado','Categoria','Marca','Série','Envio','Gráfica','CD','Tiragem','OC','Custo','Abertura','Prazo','Realizado','Dias de atraso','Aging','Status','Situação do prazo'];
  const clean=row=>{
    if(!Array.isArray(row)||row.length!==headers.length)throw new Error('Colunas da exportação inválidas.');
    return row.map(v=>{if(v===null||v===undefined)return '';if(typeof v==='number'&&Number.isFinite(v))return v;if(typeof v==='string'&&v.length<=4000)return v;throw new Error('Valor inválido na exportação.');});
@@ -397,7 +397,7 @@ function exportarOKRChamadosSheets(payload){
  const values=[headers,clean(payload.total),...payload.rows.map(clean)];
  const txt=v=>typeof v==='string'?v.slice(0,300):'';
  const numeric=v=>typeof v==='number'&&Number.isFinite(v)?v:'';
- const metadata=[['Critério',txt(payload.criteria)],['Apuração',txt(payload.unit)],['Período por',txt(payload.basis)],['Início',txt(payload.start)],['Fim',txt(payload.end)],['Observado até',txt(payload.asof)],['Numerador',numeric(payload.num)],['Denominador',numeric(payload.den)],['Valor OC',payload.partial?'Total considera apenas OCs com valor identificado e consistente.':'OCs únicas, sem duplicação.']];
+ const metadata=[['Critério',txt(payload.criteria)],['Apuração',txt(payload.unit)],['Período por',txt(payload.basis)],['Início',txt(payload.start)],['Fim',txt(payload.end)],['Observado até',txt(payload.asof)],['Numerador',numeric(payload.num)],['Denominador',numeric(payload.den)],['Custo',payload.partial?'Total inclui custos identificados e estimativas; referências insuficientes são sinalizadas.':'Custos sem duplicação; inclui estimativas identificadas.']];
  let ss=null;
  try{
    const stamp=Utilities.formatDate(new Date(),'America/Sao_Paulo','dd-MM-yyyy HH-mm-ss');
@@ -415,7 +415,7 @@ function exportarOKRChamadosSheets(payload){
    sheet.getRange(2,10,values.length-1,1).setNumberFormat('"R$" #,##0.00');
    sheet.getRange(2,11,values.length-1,3).setNumberFormat('dd/mm/yyyy');
    sheet.getRange(2,14,values.length-1,2).setNumberFormat('0');
-   if(payload.partial)sheet.getRange(2,10).setNote('Total de OCs únicas com valor identificado e consistente.');
+   if(payload.partial)sheet.getRange(2,10).setNote('Custo identificado e estimado; referências insuficientes sinalizadas.');
    [95,105,90,145,70,145,105,100,150,135,105,105,105,95,80,120,145].forEach((w,i)=>sheet.setColumnWidth(i+1,w));
    sheet.getRange(2,9,values.length-1,1).setWrap(true);sheet.getRange(2,6,values.length-1,2).setWrap(true);
    info.setColumnWidth(1,160);info.setColumnWidth(2,440);info.getRange(1,1,metadata.length,1).setFontWeight('bold');
