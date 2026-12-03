@@ -1,8 +1,8 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-03T18:39:41.216Z",
+  "lido_em": "2026-12-03T18:53:24.377Z",
   "files": {
-    "HTML:abaCentralChamados": "61f7587f442d3b50be9284931889b1f473b7faa67d383c41a54b5d971a198962",
+    "HTML:abaCentralChamados": "fae01b51aa84dbd8b4feddc60017de9b22b81bdfa87277b71e66b1eda92e62f9",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
     "HTML:abaEficiencia": "a5df9b99b8e577f4a2d6e1cef61c2cdeec41dc4e4a6e24e88337103a3795ad95",
     "HTML:abaEntregasCD": "206136bbbca698c81af3a6fff65687fa3cbc2513f8ccbc80770535819601e623",
@@ -68,10 +68,10 @@
     "HTML:Scripts_EntregasCD_Modelo": "a133d943ce96cb967a04614cb1b05cd31a2269da3e0a3f8e86f1de640e53804a",
     "HTML:Scripts_Eventos_TP": "3d627036ab3eacbe4d233055393e2973a4bcc7913cf11cc3306fc24cf29efacb",
     "HTML:Scripts_Giro_Registro": "495aa98b40c761371ab340e5d194770bb3d17aa7ee5c6db9220cef47b15da719",
-    "HTML:Scripts_Globais_2": "9144fb9ec7b401d1e4c377b0412c935dfb1c4a9d3c51045a90b0e21986ff4ba2",
+    "HTML:Scripts_Globais_2": "b06c36c3709e334542d79b49df2b4dcdca8114f5061952fbb985b97bba08820d",
     "HTML:Scripts_Historico_PCP2026": "33472b97e2544666ed72606c9da7059b392df6742f2030d974d7746544d629e2",
     "HTML:Scripts_Meta_Armazem_Realizado": "ae22d29077e27b204359486acc6557a4769d2ab99ee5556d65876220f17e51f5",
-    "HTML:Scripts_Resultados_Analistas": "0f946077fad4d426c123e0bfaac5d17c12f714e86a6ced41e9c81f6c93d7080c",
+    "HTML:Scripts_Resultados_Analistas": "cf08ca12ac58e34fba4d94a3ae30d29cfbb94840cebf7c3e8f6839f3a3466f0c",
     "SERVER_JS:Sem título": "0d554ca9e8b80dd09850906f18cdd0f84d35dd7bbe6abab69ab4ccbada526ef8",
     "SERVER_JS:TempSasAdapt": "00b35aefe0e749f09e519d5e8523c39128e0fe701401e6d4f9d44061b8cae7f8"
   }
