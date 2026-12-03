@@ -838,32 +838,31 @@ window.pgAnexarDadosDashboard = function(fatia) {
     window.dadosGlobais = juntos;
     window.DADOS_PCP_CACHE = juntos;
 
-    // Guarda o que estava desmarcado para reconstruir os menus sem perder a selecao.
-    const metasAnteriores = window.listasMultiProducao?.['Meta Aplicada'] || new Set();
-    const metasSelecionadas = new Set(Array.from(document.querySelectorAll('.chk-geral-MetaAplicada:checked')).map(cb => cb.value));
-    const metasRestritas = !!window.filtrosGeraisIniciados && metasSelecionadas.size !== metasAnteriores.size;
-    const desmarcados = {};
+    // Preserva seleções do usuário durante a anexação da V1. Envio continua
+    // restrito ao que estava marcado; novas opções não se ativam sozinhas.
+    const selecoes = {}, extras = {};
+    ['pgFiltroOrigem','pgFiltroDestino','pgFiltroTime','pgFiltroAnalista','pgFiltroGraficaAnalista'].forEach(id=>{
+        const el=document.getElementById(id);if(el)extras[id]=el.value;
+    });
     if (window.filtrosGeraisIniciados) {
         Object.keys(window.listasMultiProducao || {}).forEach(k => {
-            const idCat = k.replace(/\s+/g, '').replace('.', '');
-            desmarcados[idCat] = new Set(
-                Array.from(document.querySelectorAll(`.chk-geral-${idCat}:not(:checked)`)).map(cb => cb.value)
-            );
+            const idCat=k.replace(/\s+/g,'').replace('.','');
+            const caixas=Array.from(document.querySelectorAll('.chk-geral-'+idCat));
+            const marcados=new Set(caixas.filter(cb=>cb.checked).map(cb=>cb.value));
+            selecoes[idCat]={marcados,restrito:k==='Envio'||caixas.some(cb=>!cb.checked)};
         });
-        window.filtrosGeraisIniciados = false;
+        window.filtrosGeraisIniciados=false;
     }
     preencherOpcoesFiltros();
-    Object.keys(desmarcados).forEach(idCat => {
-        if (!desmarcados[idCat].size) return;
-        document.querySelectorAll(`.chk-geral-${idCat}`).forEach(cb => {
-            if (desmarcados[idCat].has(cb.value)) cb.checked = false;
-        });
+    Object.keys(selecoes).forEach(idCat=>{
+        if(!selecoes[idCat].restrito)return;
+        document.querySelectorAll('.chk-geral-'+idCat).forEach(cb=>{cb.checked=selecoes[idCat].marcados.has(cb.value);});
     });
-    if (metasRestritas) {
-        document.querySelectorAll('.chk-geral-MetaAplicada').forEach(cb => {
-            cb.checked = metasSelecionadas.has(cb.value);
-        });
-    }
+    Object.keys(extras).forEach(id=>{
+        const el=document.getElementById(id);
+        if(el&&Array.from(el.options||[]).some(op=>op.value===extras[id]))el.value=extras[id];
+    });
+    if(typeof window.pgSincronizarOrigemDestino==='function')window.pgSincronizarOrigemDestino();
     if (typeof injetarDatasMapa === 'function') injetarDatasMapa();
     aplicarFiltros();
     return juntos.length;
