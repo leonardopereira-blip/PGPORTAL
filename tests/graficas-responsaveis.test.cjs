@@ -22,19 +22,19 @@ const api = new Function('window', [
 
 test('Star7 e suas variantes pertencem a Matheus do time Jaqueline', () => {
   for (const nome of ['STAR7', 'STAR 7', ' star7 ', 'Star   7', 'STAR-7', 'STAR_7', 'STAR.7']) {
-    assert.deepEqual(w.pgResponsavelGraficaGiro(nome), {analista: 'Matheus', time: 'JAQUELINE'}, nome);
+    assert.deepEqual(w.pgResponsavelGraficaGiro(nome), {analista: 'Matheus Jesus', time: 'JAQUELINE'}, nome);
   }
 });
 
 test('IPSIS pertence a Klayton do time Camila, inclusive com caixa e espaços diferentes', () => {
   for (const nome of ['IPSIS', 'Ipsis', '  ipsis  ']) {
-    assert.deepEqual(w.pgResponsavelGraficaGiro(nome), {analista: 'Klayton', time: 'CAMILA'}, nome);
+    assert.deepEqual(w.pgResponsavelGraficaGiro(nome), {analista: 'Klayton Matos', time: 'CAMILA'}, nome);
   }
 });
 
 test('MARGRAF pertence a Klayton do time Camila, inclusive com caixa e espaços diferentes', () => {
   for (const nome of ['MARGRAF', 'Margraf', '  margraf  ']) {
-    assert.deepEqual(w.pgResponsavelGraficaGiro(nome), {analista: 'Klayton', time: 'CAMILA'}, nome);
+    assert.deepEqual(w.pgResponsavelGraficaGiro(nome), {analista: 'Klayton Matos', time: 'CAMILA'}, nome);
   }
 });
 
@@ -55,21 +55,21 @@ test('cadastro compartilhado pelos filtros de analista e time cobre Star7, IPSIS
 
 test('as 28 gráficas auditadas nas bases PCP e PCP_ACABADORAS têm os responsáveis corretos', () => {
   const esperados = [
-    ['ANTILHAS', 'Elis', 'JAQUELINE'], ['ATHOS', 'Matheus', 'JAQUELINE'],
-    ['BERCROM', 'Amanda Costa', 'CAMILA'], ['COAN', 'Klayton', 'CAMILA'],
-    ['EMBALARTE', 'Elis', 'JAQUELINE'], ['FELK', 'Elis', 'JAQUELINE'],
-    ['FORMA CERTA', 'Elis', 'JAQUELINE'], ['HR', 'Elis', 'JAQUELINE'],
-    ['IMOS', 'Klayton', 'CAMILA'], ['IPSIS', 'Klayton', 'CAMILA'],
-    ['KN', 'Elis', 'JAQUELINE'], ['LEOGRAF', 'João Alberti', 'CAMILA'],
-    ['LOGPRINT', 'Amanda Costa', 'CAMILA'], ['MARGRAF', 'Klayton', 'CAMILA'],
-    ['MAXI', 'Klayton', 'CAMILA'], ['META', 'Amanda Costa', 'CAMILA'],
-    ['MIDIOGRAF', 'Klayton', 'CAMILA'], ['OCEANO', 'Matheus', 'JAQUELINE'],
-    ['PIFFER', 'Elis', 'JAQUELINE'],
-    ['POSIGRAF', 'João Alberti', 'CAMILA'], ['RAÍZES', 'Elis', 'JAQUELINE'],
-    ['REPROSET', 'Klayton', 'CAMILA'], ['RICARGRAF', 'Matheus', 'JAQUELINE'],
-    ['RONA', 'Matheus', 'JAQUELINE'], ['SÃO FRANCISCO', 'Elis', 'JAQUELINE'],
-    ['STAR7', 'Matheus', 'JAQUELINE'], ['WALPRINT', 'João Alberti', 'CAMILA'],
-    ['ZIT', 'Klayton', 'CAMILA']
+    ['ANTILHAS', 'Elisandra Ramos', 'JAQUELINE'], ['ATHOS', 'Matheus Jesus', 'JAQUELINE'],
+    ['BERCROM', 'Amanda Costa', 'CAMILA'], ['COAN', 'Klayton Matos', 'CAMILA'],
+    ['EMBALARTE', 'Elisandra Ramos', 'JAQUELINE'], ['FELK', 'Elisandra Ramos', 'JAQUELINE'],
+    ['FORMA CERTA', 'Elisandra Ramos', 'JAQUELINE'], ['HR', 'Elisandra Ramos', 'JAQUELINE'],
+    ['IMOS', 'Klayton Matos', 'CAMILA'], ['IPSIS', 'Klayton Matos', 'CAMILA'],
+    ['KN', 'Elisandra Ramos', 'JAQUELINE'], ['LEOGRAF', 'João Alberti', 'CAMILA'],
+    ['LOGPRINT', 'Amanda Costa', 'CAMILA'], ['MARGRAF', 'Klayton Matos', 'CAMILA'],
+    ['MAXI', 'Klayton Matos', 'CAMILA'], ['META', 'Amanda Costa', 'CAMILA'],
+    ['MIDIOGRAF', 'Klayton Matos', 'CAMILA'], ['OCEANO', 'Matheus Jesus', 'JAQUELINE'],
+    ['PIFFER', 'Elisandra Ramos', 'JAQUELINE'],
+    ['POSIGRAF', 'João Alberti', 'CAMILA'], ['RAÍZES', 'Elisandra Ramos', 'JAQUELINE'],
+    ['REPROSET', 'Klayton Matos', 'CAMILA'], ['RICARGRAF', 'Matheus Jesus', 'JAQUELINE'],
+    ['RONA', 'Matheus Jesus', 'JAQUELINE'], ['SÃO FRANCISCO', 'Elisandra Ramos', 'JAQUELINE'],
+    ['STAR7', 'Matheus Jesus', 'JAQUELINE'], ['WALPRINT', 'João Alberti', 'CAMILA'],
+    ['ZIT', 'Klayton Matos', 'CAMILA']
   ];
   assert.equal(esperados.length, 28);
   for (const [grafica, analista, time] of esperados) {
@@ -103,3 +103,14 @@ test('nome desconhecido não recebe responsável inventado', () => {
   assert.equal(api.casar('FORNECEDOR SEM CADASTRO', api.graficasDoTime('CAMILA')), false);
   assert.equal(api.casar('FORNECEDOR SEM CADASTRO', api.graficasDoTime('JAQUELINE')), false);
 });
+
+ test('V2 tem carteira própria, sem reatribuir nenhuma gráfica V1',()=>{
+ const v2=[['João Alberti',['POSIGRAF']],['Klayton Matos',['WALPRINT','IMOS','MAXI']],['Amanda Costa',['REPROSET','LOGPRINT','META']],['Elisandra Ramos',['PIFFER','SÃO FRANCISCO','HR','ATHOS','FELK','TRATTO']],['Matheus Jesus',['LEOGRAF','RICARGRAF','RONA','STAR7']],['Amanda Esquivel',['BERCROM','FORMA CERTA','OCEANO','FTD','MARGRAF']]];
+ for(const [nome,gs] of v2)for(const g of gs)assert.equal(w.pgResponsavelGraficaGiro(g,'V2').analista,nome,g);
+ assert.equal(w.pgResponsavelGraficaGiro('WALPRINT','V1').analista,'João Alberti');
+ assert.equal(w.pgResponsavelGraficaGiro('REPROSET','V1').analista,'Klayton Matos');
+ assert.equal(w.pgResponsavelGraficaGiro('BERCROM','V1').analista,'Amanda Costa');
+ assert.equal(w.pgResponsavelGraficaGiro('ATHOS','V1').analista,'Matheus Jesus');
+ assert.equal(w.pgResponsavelGraficaGiro('IPSIS','V2').analista,'');
+ assert.deepEqual(api.pessoas['amanda.correa@arcoeducacao.com.br'].graficas,[]);
+ });
