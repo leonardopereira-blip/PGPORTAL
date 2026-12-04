@@ -117,6 +117,173 @@ function pgChFinanceiro_(dados,tickets,numeros) {
       opened:pgChData_(r.opened),sent:pgChData_(r.sent),approval:r.approval,status:r.status,
       source:'oc',valueSource:'oc',method:byLot.length?'ID completo do lote + rota':n?'Chamado no ID + rota':'OC do SPG + rota'});
   }
+  pgChCalcCarregar_(dados,tickets);
+}
+
+// Reentradas: valores gravados no XLSX, não preços de tabela ou fórmulas sem resultado.
+// O índice de cada arquivo é persistido no cache do portal; o XLSX não é convertido nem alterado.
+function pgChCalcLista_(parents){
+ if(!parents.length)return [];
+ const out=[];
+ for(let i=0;i<parents.length;i+=20){
+  let token;
+  do{
+   const q='trashed = false and ('+parents.slice(i,i+20).map(id=>"'"+id+"' in parents").join(' or ')+')';
+   const res=Drive.Files.list({q,pageSize:1000,pageToken:token,fields:'nextPageToken,files(id,name,mimeType,modifiedTime,size,parents)',supportsAllDrives:true,includeItemsFromAllDrives:true});
+   out.push(...(res.files||[]));token=res.nextPageToken;
+  }while(token);
+ }
+ return out;
+}
+function pgChCalcMetadados_(){
+ const raiz='1DKie1AHE7EFHa6roJY2XxE2ZlFhC_lCy', fornecedores='0AGGJfL8y9j2aUk9PVA';
+ const pasta=f=>f.mimeType==='application/vnd.google-apps.folder';
+ const p1=pgChCalcLista_([raiz]),p2=pgChCalcLista_([fornecedores]).filter(pasta);
+ const sub=pgChCalcLista_(p2.map(f=>f.id)).filter(pasta);
+ const validadas=p1.filter(f=>pasta(f)&&/^VALIDADO E CONFIRMADO$/.test(pgChNormal_(f.name).replace(/_/g,' ')))
+  .concat(sub.filter(f=>/\bREENTRADAS?\b/.test(pgChNormal_(f.name))&&/VALIDAD/.test(pgChNormal_(f.name))));
+ const validIds=new Set(validadas.map(f=>f.id));
+ const files=p1.concat(pgChCalcLista_([...validIds]));
+ const out=[];
+ for(const f of files){
+  const nome=pgChNormal_(f.name),validado=(f.parents||[]).some(id=>validIds.has(id));
+  // Mesmo em pasta de reentradas, exigir chamado explícito e descrição de reentrada.
+  // Posigraf (Principal) é nome do fornecedor/molde: não aceitar LIVROS PRINCIPAIS.
+  if(!/^CALCULADORA\b/.test(nome)||!/\bREENTRADAS?\b/.test(nome)||/\bLIVROS PRINCIPAIS\b/.test(nome)||!/\.XLS[XM]$/.test(nome))continue;
+  const m=/\bCHAMADO\s*[-_:]?\s*(\d+)\b/.exec(nome);
+  const p=/^CALCULADORA(?: FORNECEDOR)?\s+(.+?)\s*-\s*LIVROS\b/.exec(nome);
+  if(!m||!p||!f.modifiedTime)continue;
+  out.push({...f,n:pgChNumero_(m[1]),printer:pgChGraf_(p[1].replace(/\s*\(PRINCIPAL\)\s*$/,'')),validado});
+ }
+ return out.sort((a,b)=>Number(b.validado)-Number(a.validado)||b.modifiedTime.localeCompare(a.modifiedTime)||a.id.localeCompare(b.id));
+}
+function pgChCalcXmlText_(s){
+ return String(s||'').replace(/&#x([0-9a-f]+);|&#(\d+);|&(amp|lt|gt|quot|apos);/gi,(_,h,d,e)=>h?String.fromCodePoint(parseInt(h,16)):d?String.fromCodePoint(Number(d)):({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"}[e.toLowerCase()]||''));
+}
+function pgChCalcExtrair_(parts){
+ const wb=parts['xl/workbook.xml']||'',rels=parts['xl/_rels/workbook.xml.rels']||'';
+ const attr=(s,k)=>{const m=new RegExp('(?:^|\\s)'+k+'="([^"]*)"').exec(s);return m?pgChCalcXmlText_(m[1]):'';};
+ const sheet=[...wb.matchAll(/<sheet\b([^>]+)\/?>/g)].map(x=>x[1]).find(s=>pgChNormal_(attr(s,'name'))==='CALC GERAL');
+ if(!sheet)return [];
+ const rel=[...rels.matchAll(/<Relationship\b([^>]+)\/?>/g)].map(x=>x[1]).find(s=>attr(s,'Id')===attr(sheet,'r:id'));
+ if(!rel)return [];
+ const target=attr(rel,'Target'),path=target.replace(/^\//,'');
+ const xml=parts[path.startsWith('xl/')?path:'xl/'+path];
+ if(!xml)return [];
+ const strings=[...(parts['xl/sharedStrings.xml']||'').matchAll(/<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g)].map(m=>[...m[1].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(t=>pgChCalcXmlText_(t[1])).join(''));
+ const read=(body,cols)=>{
+  const result={};
+  for(const c of body.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){
+   const col=attr(c[1],'r').replace(/\d+$/,'');if(!col||cols&&!cols.has(col))continue;
+   const b=c[2]||'',type=attr(c[1],'t'),v=/<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(b);
+   if(type==='e')continue;
+   let value=v?pgChCalcXmlText_(v[1]):'';
+   if(type==='s')value=value!==''?strings[Number(value)]||'':'';
+   if(type==='inlineStr')value=[...b.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(t=>pgChCalcXmlText_(t[1])).join('');
+   if(value!=='')result[col]=value;
+  }
+  return result;
+ };
+ const nextCol=col=>{let n=0;for(const c of col)n=n*26+c.charCodeAt(0)-64;n++;let s='';while(n){n--;s=String.fromCharCode(65+n%26)+s;n=Math.floor(n/26);}return s;};
+ let header=null,layout=null,rows=[];
+ for(const r of xml.matchAll(/<row\b([^>]*?)>([\s\S]*?)<\/row>/g)){
+  const row=Number(attr(r[1],'r'));if(!row)continue;
+  if(row<=15&&!layout){
+   const values=read(r[2]),entries=Object.entries(values);
+   const find=re=>entries.find(([,v])=>re.test(pgChNormal_(v)))?.[0];
+   const sku=find(/^(CODIGO )?SKU$/),brand=find(/^MARCA$/),qty=find(/^TOTAL$/),price=find(/^SERVICO\s*\+\s*PAPEL GRAFICA$/);
+   if(sku&&brand&&qty&&price){header={sku,brand,qty,price:nextCol(price),row};continue;}
+   if(header&&row===header.row+1&&/BRL\s*\/\s*TOTAL/.test(pgChNormal_(values[header.price]))){layout=header;continue;}
+  }
+  if(!layout||row<=layout.row+2)continue;
+  const v=read(r[2],new Set([layout.sku,layout.brand,layout.qty,layout.price]));
+  const sku=pgChSku_(v[layout.sku]),brand=pgChMarca_(v[layout.brand]),qty=Number(v[layout.qty]),value=Number(v[layout.price]);
+  if(!sku||sku==='0'||!brand||brand==='0'||!Number.isSafeInteger(qty)||qty<=0||!Number.isFinite(value)||value<=0)continue;
+  const cents=Math.round(value*100);if(cents>0&&Number.isSafeInteger(cents))rows.push({row,sku,brand,qty,cents});
+ }
+ return rows;
+}
+function pgChCalcLerArquivo_(file,folder){
+ const nome='PG_CH_CALC_V1_'+file.id+'.json',it=folder.getFilesByName(nome),cached=it.hasNext()?it.next():null;
+ if(cached){try{const p=JSON.parse(cached.getBlob().getDataAsString());if(p.modifiedTime===file.modifiedTime&&Array.isArray(p.rows))return p.rows;}catch(e){}}
+ if(Number(file.size)>35*1024*1024)return [];
+ const blobs=Utilities.unzip(DriveApp.getFileById(file.id).getBlob()),parts={};
+ for(const b of blobs){const n=b.getName();if(n==='xl/workbook.xml'||n==='xl/_rels/workbook.xml.rels'||n==='xl/sharedStrings.xml'||/^xl\/worksheets\/sheet\d+\.xml$/.test(n)){
+   // Carregar somente a aba CALC Geral após identificar a relação.
+   if(!/^xl\/worksheets\/sheet\d+\.xml$/.test(n))parts[n]=b.getDataAsString('UTF-8');
+ }}
+ const wb=parts['xl/workbook.xml']||'',rels=parts['xl/_rels/workbook.xml.rels']||'';
+ const sm=[...wb.matchAll(/<sheet\b[^>]*>/g)].find(m=>/name="CALC Geral"/i.test(m[0]));
+ const rid=sm&&/\br:id="([^"]+)"/.exec(sm[0]);
+ const rm=rid&&[...rels.matchAll(/<Relationship\b[^>]*>/g)].find(m=>m[0].includes('Id="'+rid[1]+'"'));
+ const tgt=rm&&/\bTarget="([^"]+)"/.exec(rm[0]);
+ if(tgt){let n=tgt[1].replace(/^\//,'');if(!n.startsWith('xl/'))n='xl/'+n;const b=blobs.find(x=>x.getName()===n);if(b)parts[n]=b.getDataAsString('UTF-8');}
+ const rows=pgChCalcExtrair_(parts);
+ const content=JSON.stringify({modifiedTime:file.modifiedTime,rows});
+ if(cached)cached.setContent(content);else folder.createFile(nome,content,MimeType.PLAIN_TEXT);
+ return rows;
+}
+function pgChCalcVincular_(tickets,files){
+ for(const t of tickets.values()){
+  if(pgChTipoFinanceiro_(t.cat)!=='REENTRADA')continue;
+  t.calculatorCosts=[];
+  const groups=new Map();
+  for(const it of t.items||[]){
+   if(!it.sku||!it.printer||!it.cd||!(it.qty>0))continue;
+   const k=[pgChSku_(it.sku),pgChMarca_(it.brand),pgChGraf_(it.printer)].join('|');
+   if(!groups.has(k))groups.set(k,[]);groups.get(k).push(it);
+  }
+  for(const [k,items] of groups){
+   const [sku,brand,printer]=k.split('|'),qty=items.reduce((a,i)=>a+i.qty,0);
+   const matches=[];
+   for(const f of files){
+    if(pgChNumero_(t.n)!==f.n||f.printer!==printer)continue;
+    const rr=(f.rows||[]).filter(r=>r.sku===sku&&r.brand===brand);
+    if(rr.length!==1||rr[0].qty!==qty)continue;
+    matches.push({...f,r:rr[0]});
+   }
+   matches.sort((a,b)=>Number(b.validado)-Number(a.validado)||b.modifiedTime.localeCompare(a.modifiedTime));
+   if(!matches.length)continue;
+   const best=matches[0];
+   // Se versões igualmente prioritárias e de mesmo horário divergem, não presumir custo.
+   if(matches.some(m=>m.validado===best.validado&&m.modifiedTime===best.modifiedTime&&m.r.cents!==best.r.cents))continue;
+   let prior=0,used=0;
+   for(const it of items){
+    prior+=it.qty;const cumulative=Math.round(best.r.cents*prior/qty),cents=cumulative-used;used=cumulative;
+    t.calculatorCosts.push({sku,brand,printer,cd:pgChCD_(it.cd),qty:it.qty,cents,validado:best.validado,fileId:best.id,fileName:best.name,row:best.r.row,modifiedTime:best.modifiedTime,allocated:items.length>1});
+   }
+  }
+ }
+}
+function pgChCalcCarregar_(dados,tickets){
+ if(Array.isArray(dados.calculadoras)){pgChCalcVincular_(tickets,dados.calculadoras);return;}
+ if(typeof Drive==='undefined'||typeof DriveApp==='undefined'||typeof PASTA_CACHE_ID==='undefined')return;
+ const needs=new Map();
+ for(const t of tickets.values()){
+  if(pgChTipoFinanceiro_(t.cat)!=='REENTRADA'||/CANCEL/.test(pgChNormal_(t.status))||t.steps?.Cancelamento?.r)continue;
+  const residual=pgChOCsResumo_(t,null).filter(o=>!o.oc&&o.sku);
+  for(const o of residual){if(!o.printer)continue;needs.set(pgChNumero_(t.n)+'|'+pgChGraf_(o.printer),true);}
+ }
+ if(!needs.size)return;
+ try{
+  const files=pgChCalcMetadados_().filter(f=>needs.has(f.n+'|'+f.printer));
+  const folder=DriveApp.getFolderById(PASTA_CACHE_ID),parsed=[],start=Date.now();
+  const old=pgChCalcLista_([PASTA_CACHE_ID]),cache=new Map(old.filter(f=>/^PG_CH_CALC_V1_/.test(f.name)).map(f=>[f.name,f]));
+  let reads=0,pending=0;
+  for(const f of files){
+   const saved=cache.get('PG_CH_CALC_V1_'+f.id+'.json');
+   if(saved&&Date.parse(saved.modifiedTime)>=Date.parse(f.modifiedTime)){
+    try{const p=JSON.parse(DriveApp.getFileById(saved.id).getBlob().getDataAsString());if(p.modifiedTime===f.modifiedTime&&Array.isArray(p.rows)){parsed.push({...f,rows:p.rows});continue;}}catch(e){}
+   }
+   if(reads>=4||Date.now()-start>35000){pending++;continue;}
+   reads++;
+   try{parsed.push({...f,rows:pgChCalcLerArquivo_(f,folder)});}catch(e){console.warn('[CH CALC] arquivo '+f.id+' não lido: '+String(e.message||e));pending++;}
+  }
+  // Não aproveitar uma versão antiga enquanto uma candidata prioritária permanece pendente.
+  const complete=parsed.filter(f=>!files.some(x=>x.n===f.n&&x.printer===f.printer&&(Number(x.validado)>Number(f.validado)||x.validado===f.validado&&x.modifiedTime>f.modifiedTime)&&!parsed.some(p=>p.id===x.id)));
+  pgChCalcVincular_(tickets,complete);
+  console.log('[CH CALC] arquivos elegíveis='+files.length+' lidos/cache='+parsed.length+' pendentes='+pending);
+ }catch(e){console.warn('[CH CALC] fontes indisponíveis: '+String(e.message||e));}
 }
 
 // Valores monetários em centavos: não interpretar campo vazio como zero.
@@ -181,6 +348,13 @@ function pgChOCsResumo_(t,history){
        push(it,id,pgChOCCentavos_(sp[0].ocValue),'SPG',false);continue;
      }
      let remaining=Math.max(0,(Number(it.qty)||0)-covered);
+     // Aplicar a calculadora somente ao saldo cuja quantidade está comprovada.
+     // Uma OC sem cobertura de tiragem identificável não permite somar outra fonte.
+     const calc=(t.calculatorCosts||[]).find(c=>c.sku===pgChSku_(it.sku)&&c.brand===pgChMarca_(it.brand)&&c.printer===pgChGraf_(it.printer)&&c.cd===pgChCD_(it.cd));
+     if(kind==='REENTRADA'&&calc&&remaining===Number(it.qty)&&!known.size&&calc.qty===remaining){
+       push(it,id+'|CALC',calc.cents,calc.validado?'Calculadora validada':'Calculadora do chamado',false,{qty:remaining,reference:{fileId:calc.fileId,fileName:calc.fileName,row:calc.row,modifiedTime:calc.modifiedTime,allocated:calc.allocated}});
+       remaining=0;
+     }
      const candidates=(t.costs||[]).filter(c=>pgChSku_(c.sku)===pgChSku_(it.sku)&&route(c.printer,c.cd)===k&&!/CANCEL|REPROV/.test(pgChNormal_(c.status)));
      const unique=new Map();
      for(const c of candidates){
