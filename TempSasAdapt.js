@@ -219,6 +219,62 @@ function pgTempSasAdaptLerSaidasMapa_() {
       dataColeta: pgTempSasAdaptDiaISO_(v[8]), dataEntrega: pgTempSasAdaptDiaISO_(v[9]),
       nfVenda: v[10], nfRemessa: v[11], linhaMapa: i + 2});
   }
+  return pgTempSasAdaptComplementarAppTP_(saidas);
+}
+
+// Complemento exclusivo SAS ADAPT V1: o APP fornece o vínculo físico
+// mapa/kit/SKU/CD e a base TP confirma a coleta/entrega efetiva.
+// O Mapa de Saída continua prioritário; nunca somar novamente a mesma parcela.
+function pgTempSasAdaptComplementarAppTP_(saidas) {
+  var tpId = '1E8KSdyNgzykX4-YGW85lI2Gr3FAmZsCj-OlzDCKhPcs';
+  var appId = '1HxKyD0K6lqyR3m3VGWuttl8Vpb3ESGOkYKOKW5A9T2c';
+  function ler(id, aba, letras) {
+    var ranges = Sheets.Spreadsheets.Values.batchGet(id, {
+      ranges: letras.map(function(c){return "'" + aba + "'!" + c + "2:" + c;}),
+      valueRenderOption:'UNFORMATTED_VALUE', dateTimeRenderOption:'SERIAL_NUMBER'
+    }).valueRanges || [];
+    if (ranges.length !== letras.length) throw Error('SAS ADAPT: leitura incompleta de '+aba);
+    var n = ranges.reduce(function(m,r){return Math.max(m,(r.values||[]).length);},0);
+    var linhas=[];
+    for(var i=0;i<n;i++) linhas.push(ranges.map(function(r){return (r.values||[])[i] && r.values[i][0] != null ? r.values[i][0] : '';}));
+    return linhas;
+  }
+  function norm(v){return pgTempSasAdaptNormalizar_(v);}
+  function dia(v){return pgTempSasAdaptDiaISO_(v);}
+  function chave(m,k,s,d){return JSON.stringify([m,k,s,d]);}
+  var tp=Object.create(null);
+  ler(tpId,'TRANSPORTES',['C','G','P','Z']).forEach(function(r){
+    var m=norm(r[0]), d=pgTempSasAdaptDestino_(r[2]);
+    if(!m || !d) return;
+    var k=JSON.stringify([m,d]), t=tp[k]||(tp[k]={coleta:'',entrega:''});
+    var dc=dia(r[1]),de=dia(r[3]);
+    if(dc && dc>t.coleta)t.coleta=dc;
+    if(de && de>t.entrega)t.entrega=de;
+  });
+  var existentes=Object.create(null);
+  saidas.forEach(function(m){
+    var k=chave(norm(m.codigoMapa),norm(m.kit),norm(m.sku),m.destino);
+    existentes[k]=true;
+    var t=tp[JSON.stringify([norm(m.codigoMapa),m.destino])];
+    if(t && t.coleta){m.dataColeta=t.coleta;if(t.entrega && t.entrega>=t.coleta)m.dataEntrega=t.entrega;else if(m.dataEntrega && m.dataEntrega<t.coleta)m.dataEntrega='';}
+  });
+  var grupos=Object.create(null);
+  // A=mapa B=kit D=SKU F=marca G=quantidade U=destino W=scan,
+  // BL=envio BM=gráfica BU=status CG=cancelado (índices 63,64,72,84).
+  ler(appId,'consolidado_app',['A','B','D','F','G','U','W','BL','BM','BU','CG','P']).forEach(function(r,i){
+    var m=norm(r[0]),kit=norm(r[1]),sku=norm(r[2]),d=pgTempSasAdaptDestino_(r[5]);
+    var v=Math.max(0,pgTempSasAdaptNumero_(r[4])), scan=norm(r[6]);
+    if(!m||!kit||!sku||!d||!v||!scan||norm(r[3])!=='SAD'||norm(r[7])!=='V1'||norm(r[8])!=='ATHOS'||norm(r[9])!=='COMPLETED'||r[10]===true||/^(TRUE|SIM|1)$/.test(norm(r[10])))return;
+    var t=tp[JSON.stringify([m,d])];if(!t||!t.coleta)return;
+    var k=chave(m,kit,sku,d);if(existentes[k])return;
+    var g=grupos[k]||(grupos[k]={sku:sku,kit:kit,destino:d,codigoMapa:m,scans:Object.create(null),nfs:Object.create(null),dataColeta:t.coleta,dataEntrega:t.entrega>=t.coleta?t.entrega:'',linhaMapa:i+2});
+    g.scans[scan]=Math.max(g.scans[scan]||0,v);
+    if(r[11])g.nfs[String(r[11])]=true;
+  });
+  Object.keys(grupos).forEach(function(k){
+    var g=grupos[k],v=Object.keys(g.scans).reduce(function(s,id){return s+g.scans[id];},0);
+    saidas.push({sku:g.sku,kit:g.kit,destino:g.destino,codigoMapa:g.codigoMapa,tiragem:v,coletado:v,dataColeta:g.dataColeta,dataEntrega:g.dataEntrega,nfVenda:Object.keys(g.nfs).join(' | '),nfRemessa:'',linhaMapa:g.linhaMapa,fonteMapa:'APP + TRANSPORTES'});
+  });
   return saidas;
 }
 
@@ -908,16 +964,24 @@ function atualizarCacheTempSasAdapt(evento) {
   }
 }
 
-function getTempSasAdapt(apenasConsultar) {
+function getTempSasAdapt(apenasConsultar, forcar) {
   var json = lerJSONDoDrive(PG_TEMP_SAS_JSON_, true);
-  if (json && json !== '[]') return JSON.parse(json);
-  if (!apenasConsultar) pgAgendarTempSasAdapt_();
-  var fila = JSON.parse(PropertiesService.getScriptProperties().getProperty(PG_TEMP_SAS_FILA_) || 'null');
-  if (!fila || fila.erro || fila.ate <= Date.now()) {
-    // O worker pode ter publicado entre a leitura do Drive e a leitura da fila.
-    json = lerJSONDoDrive(PG_TEMP_SAS_JSON_, true);
-    if (json && json !== '[]') return JSON.parse(json);
-    return {erroGeracao: fila && fila.erro || 'A geração terminou ou expirou sem gravar o JSON.'};
+  var dados = json && json !== '[]' ? JSON.parse(json) : null;
+  var props = PropertiesService.getScriptProperties();
+  var fila = JSON.parse(props.getProperty(PG_TEMP_SAS_FILA_) || 'null');
+  var vencido = !dados || !dados.atualizadoEm || Date.now() - Date.parse(dados.atualizadoEm) > 30 * 60000;
+  if (!apenasConsultar && (forcar || vencido)) {
+    pgAgendarTempSasAdapt_();
+    fila = JSON.parse(props.getProperty(PG_TEMP_SAS_FILA_) || 'null');
   }
-  return {preparando:true, executando:!!fila.executando};
+  if (fila && !fila.erro && fila.ate > Date.now()) return {preparando:true,executando:!!fila.executando};
+  if (apenasConsultar && fila && fila.erro) return {erroGeracao:fila.erro};
+  if (apenasConsultar || (!apenasConsultar && (forcar || vencido))) {
+    json = lerJSONDoDrive(PG_TEMP_SAS_JSON_, true);
+    if (json && json !== '[]' && (!dados || JSON.parse(json).atualizadoEm !== dados.atualizadoEm)) return JSON.parse(json);
+    if (apenasConsultar && !fila && json && json !== '[]') return JSON.parse(json);
+    if (fila && fila.erro) return {erroGeracao:fila.erro};
+    return {erroGeracao:'A geração terminou ou expirou sem publicar um JSON atualizado.'};
+  }
+  return dados || {erroGeracao:'JSON indisponível.'};
 }

@@ -424,7 +424,7 @@
           return;
         }
         falha(mensagem);
-      }).getTempSasAdapt(consultas > 0);
+      }).getTempSasAdapt(consultas > 0, Boolean(forcar && consultas === 0));
     }
     executar();
   };
