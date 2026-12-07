@@ -254,7 +254,8 @@ function pgTempSasAdaptComplementarAppTP_(saidas) {
   var existentes=Object.create(null);
   saidas.forEach(function(m){
     var k=chave(norm(m.codigoMapa),norm(m.kit),norm(m.sku),m.destino);
-    existentes[k]=true;
+    if(!existentes[k])existentes[k]=[];
+    existentes[k].push(m);
     var t=tp[JSON.stringify([norm(m.codigoMapa),m.destino])];
     if(t && t.coleta){m.dataColeta=t.coleta;if(t.entrega && t.entrega>=t.coleta)m.dataEntrega=t.entrega;else if(m.dataEntrega && m.dataEntrega<t.coleta)m.dataEntrega='';}
   });
@@ -265,15 +266,25 @@ function pgTempSasAdaptComplementarAppTP_(saidas) {
     var m=norm(r[0]),kit=norm(r[1]),sku=norm(r[2]),d=pgTempSasAdaptDestino_(r[5]);
     var v=Math.max(0,pgTempSasAdaptNumero_(r[4])), scan=norm(r[6]);
     if(!m||!kit||!sku||!d||!v||!scan||norm(r[3])!=='SAD'||norm(r[7])!=='V1'||norm(r[8])!=='ATHOS'||norm(r[9])!=='COMPLETED'||r[10]===true||/^(TRUE|SIM|1)$/.test(norm(r[10])))return;
-    var t=tp[JSON.stringify([m,d])];if(!t||!t.coleta)return;
-    var k=chave(m,kit,sku,d);if(existentes[k])return;
-    var g=grupos[k]||(grupos[k]={sku:sku,kit:kit,destino:d,codigoMapa:m,scans:Object.create(null),nfs:Object.create(null),dataColeta:t.coleta,dataEntrega:t.entrega>=t.coleta?t.entrega:'',linhaMapa:i+2});
+    // A existência do mapa independe de coleta ou entrega TP.
+    var t=tp[JSON.stringify([m,d])]||{coleta:'',entrega:''};
+    var k=chave(m,kit,sku,d);
+    var g=grupos[k]||(grupos[k]={sku:sku,kit:kit,destino:d,codigoMapa:m,scans:Object.create(null),nfs:Object.create(null),dataColeta:t.coleta,dataEntrega:t.coleta&&t.entrega>=t.coleta?t.entrega:'',linhaMapa:i+2});
     g.scans[scan]=Math.max(g.scans[scan]||0,v);
     if(r[11])g.nfs[String(r[11])]=true;
   });
   Object.keys(grupos).forEach(function(k){
     var g=grupos[k],v=Object.keys(g.scans).reduce(function(s,id){return s+g.scans[id];},0);
-    saidas.push({sku:g.sku,kit:g.kit,destino:g.destino,codigoMapa:g.codigoMapa,tiragem:v,coletado:v,dataColeta:g.dataColeta,dataEntrega:g.dataEntrega,nfVenda:Object.keys(g.nfs).join(' | '),nfRemessa:'',linhaMapa:g.linhaMapa,fonteMapa:'APP + TRANSPORTES'});
+    if(existentes[k]){
+      // A parcela já existe no Mapa de Saída. Complementa sem somá-la duas vezes.
+      existentes[k].forEach(function(m){
+        if(!m.tiragem)m.tiragem=v;
+        if(m.dataColeta||m.dataEntrega)m.coletado=Math.max(m.coletado||0,v);
+        if(!m.nfVenda)m.nfVenda=Object.keys(g.nfs).join(' | ');
+      });
+      return;
+    }
+    saidas.push({sku:g.sku,kit:g.kit,destino:g.destino,codigoMapa:g.codigoMapa,tiragem:v,coletado:g.dataColeta?v:0,dataColeta:g.dataColeta,dataEntrega:g.dataEntrega,nfVenda:Object.keys(g.nfs).join(' | '),nfRemessa:'',linhaMapa:g.linhaMapa,fonteMapa:'APP + TRANSPORTES'});
   });
   return saidas;
 }
@@ -933,7 +944,10 @@ function atualizarCacheTempSasAdapt(evento) {
   try {
     var fila = JSON.parse(props.getProperty(PG_TEMP_SAS_FILA_) || 'null');
     if (evento && evento.triggerUid && (!fila || fila.id !== id)) return;
-    if (fila && fila.executando && fila.ate > Date.now()) return;
+    if (fila && fila.executando && fila.ate > Date.now()) {
+      if (evento && evento.triggerUid) return;
+      throw new Error('SAS ADAPT: já existe uma geração em execução. O JSON não foi atualizado por esta execução.');
+    }
     props.setProperty(PG_TEMP_SAS_FILA_, JSON.stringify({id:id, executando:true, ate:Date.now()+6*60000}));
   } finally {
     lock.releaseLock();
@@ -946,7 +960,10 @@ function atualizarCacheTempSasAdapt(evento) {
       throw new Error('Internalização indisponível em ' + dados.internalizacaoIndisponivel.join(', '));
     }
     if (!salvarJSONNoDrive(PG_TEMP_SAS_JSON_, dados)) throw new Error('Falha ao gravar ' + PG_TEMP_SAS_JSON_);
-    return {atualizadoEm: dados.atualizadoEm};
+    var publicado=JSON.parse(lerJSONDoDrive(PG_TEMP_SAS_JSON_, true));
+    if(publicado.atualizadoEm!==dados.atualizadoEm)throw new Error('SAS ADAPT: publicação do novo JSON não confirmada.');
+    console.log('[TEMP SAS ADAPT] JSON completo publicado: '+dados.atualizadoEm+' | mapas='+dados.mapaSolicitado+' | coleta='+dados.coletadoAthos+' | entrega='+dados.entregueAthos);
+    return {atualizado:true, atualizadoEm:dados.atualizadoEm};
   } catch (e) {
     erro = String(e.message || e);
     throw e;
@@ -964,24 +981,9 @@ function atualizarCacheTempSasAdapt(evento) {
   }
 }
 
-function getTempSasAdapt(apenasConsultar, forcar) {
+// Consulta exclusivamente o último JSON publicado. Não agenda nem recalcula.
+function getTempSasAdapt() {
   var json = lerJSONDoDrive(PG_TEMP_SAS_JSON_, true);
-  var dados = json && json !== '[]' ? JSON.parse(json) : null;
-  var props = PropertiesService.getScriptProperties();
-  var fila = JSON.parse(props.getProperty(PG_TEMP_SAS_FILA_) || 'null');
-  var vencido = !dados || !dados.atualizadoEm || Date.now() - Date.parse(dados.atualizadoEm) > 30 * 60000;
-  if (!apenasConsultar && (forcar || vencido)) {
-    pgAgendarTempSasAdapt_();
-    fila = JSON.parse(props.getProperty(PG_TEMP_SAS_FILA_) || 'null');
-  }
-  if (fila && !fila.erro && fila.ate > Date.now()) return {preparando:true,executando:!!fila.executando};
-  if (apenasConsultar && fila && fila.erro) return {erroGeracao:fila.erro};
-  if (apenasConsultar || (!apenasConsultar && (forcar || vencido))) {
-    json = lerJSONDoDrive(PG_TEMP_SAS_JSON_, true);
-    if (json && json !== '[]' && (!dados || JSON.parse(json).atualizadoEm !== dados.atualizadoEm)) return JSON.parse(json);
-    if (apenasConsultar && !fila && json && json !== '[]') return JSON.parse(json);
-    if (fila && fila.erro) return {erroGeracao:fila.erro};
-    return {erroGeracao:'A geração terminou ou expirou sem publicar um JSON atualizado.'};
-  }
-  return dados || {erroGeracao:'JSON indisponível.'};
+  if (!json || json === '[]') return {erroGeracao:'JSON indisponível. Execute atualizarCacheTempSasAdapt no Apps Script.'};
+  return JSON.parse(json);
 }

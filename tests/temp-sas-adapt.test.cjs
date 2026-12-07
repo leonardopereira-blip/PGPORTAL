@@ -358,6 +358,8 @@ test('endpoint usa PCP para gráficas e Mapa original mais fontes do CD para ent
     } } }
   });
   vm.runInContext(fs.readFileSync(path.join(root, 'TempSasAdapt.js'), 'utf8'), api);
+  // O complemento APP/TP tem teste próprio; esta fixture é exclusiva do mapa legado.
+  api.pgTempSasAdaptComplementarAppTP_ = rows => rows;
   api.pgTempSasAdaptLerJanelas_ = () => [{ id: '1', titulo: 'Janela 1', valores: [
     ['Pedido', 'Cod Kit', 'Componente', 'CD', '', '', '', '', '', '', 'Qtde'],
     ['P-JDI', 'K-1', 'SKU-2', 'Jundiaí - SP', '', '', '', '', '', '', 45],
@@ -759,32 +761,47 @@ test('HTTP 0 tenta novamente sem chamadas paralelas e preserva dados na falha pe
 });
 test('erro definitivo de fonte não repete chamada',()=>{const h=frontHarness(dadosVisaoAthos(),[new Error('Coluna ausente')]);h.context.window.pgCarregarTempSasAdapt(true);assert.equal(h.calls(),1);assert.equal(h.timers.length,0);assert.match(h.elements.get('statusTempSasAdapt').textContent,/Coluna ausente/);});
 
-test('abertura e atualização da aba leem o JSON e só agendam a primeira geração', () => {
-  let agendamentos = 0;
+test('abertura e atualização apenas leem o JSON, mesmo com fila ativa ou cache antigo', () => {
   let json = '[]';
-  let fila = {id:'1', ate:Date.now()+60000};
-  const api = vm.createContext({lerJSONDoDrive: () => json,
-    PropertiesService: {getScriptProperties: () => ({getProperty: () => JSON.stringify(fila)})}
-  });
+  let reads=0;
+  const api = vm.createContext({lerJSONDoDrive: () => { reads++; return json; }});
   vm.runInContext(fs.readFileSync(path.join(root, 'TempSasAdapt.js'), 'utf8'), api);
-  api.pgAgendarTempSasAdapt_ = () => agendamentos++;
-  assert.equal(api.getTempSasAdapt().preparando, true);
-  assert.equal(api.getTempSasAdapt(true).preparando, true);
-  fila = {id:'1', erro:'Não foi possível ler as janelas'};
-  assert.equal(api.getTempSasAdapt(true).erroGeracao, fila.erro);
-  fila = {id:'1', ate:Date.now()-1};
-  assert.match(api.getTempSasAdapt(true).erroGeracao, /expirou/);
-  json = '{"pcpTotal":150}';
-  assert.equal(api.getTempSasAdapt().pcpTotal, 150);
-  assert.equal(agendamentos, 1);
+  api.pgAgendarTempSasAdapt_ = () => {throw Error('Não deve agendar pela visão');};
+  assert.match(api.getTempSasAdapt().erroGeracao,/atualizarCacheTempSasAdapt/);
+  json = '{"pcpTotal":150,"atualizadoEm":"2026-10-01T00:00:00Z"}';
+  assert.equal(api.getTempSasAdapt().pcpTotal,150);
+  json = '{"pcpTotal":200}';
+  assert.equal(api.getTempSasAdapt().pcpTotal,200);
+  assert.equal(reads,3);
 });
-
-test('primeira carga encerra a espera e libera o botão quando o gerador falha', () => {
-  const h = frontHarness(dadosVisaoAthos(), [{preparando:true}, {erroGeracao:'Falha na fonte de Jundiaí'}]);
+test('APP inclui mapa sem TP e confirma coleta somente quando há data TP',()=>{
+  const tp=[['MP-COL','04/12/2026','Jundiaí','04/12/2026']];
+  const app=[
+    ['MP-SEM','K','S','SAD',10,'Jundiaí','scan1','V1','ATHOS','completed',false,''],
+    ['MP-COL','K','S','SAD',20,'Jundiaí','scan2','V1','ATHOS','completed',false,''],
+    ['MP-COL','K','S','SAD',20,'Jundiaí','scan2','V1','ATHOS','completed',false,''],
+    ['MP-V2','K','S','SAD',90,'Jundiaí','scan3','V2','ATHOS','completed',false,''],
+    ['MP-CANC','K','S','SAD',90,'Jundiaí','scan4','V1','ATHOS','completed',true,'']
+  ];
+  const api=vm.createContext({Sheets:{Spreadsheets:{Values:{batchGet(id,opts){
+    const rows=opts.ranges[0].includes('TRANSPORTES')?tp:app;
+    return {valueRanges:Array.from(opts.ranges,(_,i)=>({values:rows.map(r=>[r[i]])}))};
+  }}}}});
+  vm.runInContext(fs.readFileSync(path.join(root,'TempSasAdapt.js'),'utf8'),api);
+  const out=api.pgTempSasAdaptComplementarAppTP_([]);
+  assert.deepEqual(Array.from(out,r=>[r.codigoMapa,r.tiragem,r.coletado,r.dataColeta,r.dataEntrega]),[
+    ['MP-SEM',10,0,'',''],['MP-COL',20,20,'2026-12-04','2026-12-04']
+  ]);
+  const legacy=[{codigoMapa:'MP-COL',kit:'K',sku:'S',destino:'CD JDI',tiragem:20,coletado:0,dataColeta:'',dataEntrega:''}];
+  const mixed=api.pgTempSasAdaptComplementarAppTP_(legacy);
+  assert.equal(mixed.length,2);
+  assert.equal(mixed[0].coletado,20);
+  assert.equal(mixed[0].tiragem,20);
+});
+test('a visão não aguarda uma geração quando o JSON ainda não existe', () => {
+  const h = frontHarness(dadosVisaoAthos(), [{erroGeracao:'JSON indisponível'}]);
   h.context.window.pgCarregarTempSasAdapt(true);
-  assert.equal(h.timers.length, 1);
-  h.timers.shift()();
   assert.equal(h.timers.length, 0);
   assert.equal(h.elements.get('pgTempAtualizar').disabled, false);
-  assert.match(h.elements.get('statusTempSasAdapt').textContent, /Falha na fonte de Jundiaí/);
+  assert.match(h.elements.get('statusTempSasAdapt').textContent, /JSON indisponível/);
 });
