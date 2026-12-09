@@ -1,6 +1,6 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-09T14:00:02.677Z",
+  "lido_em": "2026-12-09T17:08:37.683Z",
   "files": {
     "HTML:abaCentralChamados": "fae01b51aa84dbd8b4feddc60017de9b22b81bdfa87277b71e66b1eda92e62f9",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
@@ -68,7 +68,7 @@
     "HTML:Scripts_EntregasCD_Modelo": "a133d943ce96cb967a04614cb1b05cd31a2269da3e0a3f8e86f1de640e53804a",
     "HTML:Scripts_Eventos_TP": "6d2a6990a57379239d2afc2fab03eb7a7fbbf70776bdebe3011684ca3653455a",
     "HTML:Scripts_Giro_Registro": "495aa98b40c761371ab340e5d194770bb3d17aa7ee5c6db9220cef47b15da719",
-    "HTML:Scripts_Globais_2": "b2f184da42aae40dc6bd37e2f486b900611f8ba4d4eb1317cfc273d10ab94e0d",
+    "HTML:Scripts_Globais_2": "40218a7c95aa0e065b2c823be13d8b6a57aa13a04aa06f2ad0e102de8733aac0",
     "HTML:Scripts_Historico_PCP2026": "33472b97e2544666ed72606c9da7059b392df6742f2030d974d7746544d629e2",
     "HTML:Scripts_Meta_Armazem_Realizado": "ae22d29077e27b204359486acc6557a4769d2ab99ee5556d65876220f17e51f5",
     "HTML:Scripts_Resultados_Analistas": "cf08ca12ac58e34fba4d94a3ae30d29cfbb94840cebf7c3e8f6839f3a3466f0c",
