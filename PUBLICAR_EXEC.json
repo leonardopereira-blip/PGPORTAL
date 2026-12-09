@@ -1,18 +1,16 @@
 {
-  "solicitado_em": "2026-12-09T14:23:23.918Z",
+  "solicitado_em": "2026-12-09T17:08:57.301Z",
   "autorizado": true,
-  "commit_validado": "b016a27874376a8a88624cafcef72608e0910a14",
-  "versao_ativa_esperada": 199,
-  "descricao_ativa_esperada": "Versão 199 - Donos de Gráfica V2 (Nardo)",
+  "commit_validado": "d3aaf02188c02c54c104343459bfb8c5d67a9b6f",
+  "versao_ativa_esperada": 200,
+  "descricao_ativa_esperada": "Versão 200 - Funil e Transportes V2 (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Pedido explícito do Leonardo: publicar Funil e Transportes V2 no /exec existente, sem mudanças não relacionadas, com nomenclatura (Nardo).",
+  "motivo": "Finalizar a correção do funil solicitada para produção: 0% cinza também em Séries finalizadas, sem promover outras mudanças.",
   "somente_inspecao": false,
-  "titulo_versao": "Funil e Transportes V2 (Nardo)",
-  "base_do_patch": "75b29f43f0f799c275c275e8b81687b758a4ad8e",
+  "titulo_versao": "Farol do Funil e Séries finalizadas (Nardo)",
+  "base_do_patch": "fb71a9e510e6e98d53f9281a3b4b6ee4c6447ab7",
   "arquivos_do_patch": [
-    "SERVER_JS:Code",
-    "SERVER_JS:ChamadosPortal",
-    "HTML:Scripts_Eventos_TP",
     "HTML:Scripts_Globais_2"
-  ]
+  ],
+  "testes_direcionados": 5
 }

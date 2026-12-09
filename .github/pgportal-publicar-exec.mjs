@@ -120,8 +120,8 @@ try {
     'tests/funil-series-finalizadas.test.cjs','tests/v2-transportes-funil.test.cjs'
   ],{encoding:'utf8',maxBuffer:4*1024*1024,stdio:['ignore','pipe','pipe']});
   const n=Number(teste.match(/# pass (\d+)/)?.[1]||0);
-  if(n!==4)throw Error('Regressões esperadas não foram executadas.');
-  resumo('Quatro testes passaram sobre a versão ativa. Escopo: '+diff.join(', '));
+  if(n!==(pedido.testes_direcionados || 4))throw Error('Regressões esperadas não foram executadas.');
+  resumo(n+' testes passaram sobre a versão ativa. Escopo: '+diff.join(', '));
   conferirMain();
   if(!mesmoMapa(await remoto(),antesDev))throw Error('DEV mudou durante a preparação; nada publicado.');
   iniciou=true;
