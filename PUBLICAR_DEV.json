@@ -1,4 +1,4 @@
 {
-  "solicitado_em": "2026-11-24T12:25:00Z",
-  "motivo": "Recuperar mapas de chamados com gráfica ausente no SPG mediante vínculo explícito e rota única; preservar entrega por mapa/TP e OKR histórico."
+  "solicitado_em": "2026-12-09T18:18:03.878Z",
+  "motivo": "Preparar apenas a regra de vínculo com OP da V2 principal e instalar a validação no gerador recorrente. Preservar todo o resto e não alterar a implantação pela etapa DEV."
 }
