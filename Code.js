@@ -1037,19 +1037,51 @@ function pgV2IndexarTransportes_(linhas, hoje) {
   return indice;
 }
 
+// A etiqueta V2 e uma chave de produto não provam a OP da tiragem principal.
+function pgV2OPMapa_(v) {
+  var s = pgV2Norm_(v);
+  return /^(?:[1-9][0-9]{3,}|OP-[0-9]+(?:-[0-9]+)+)$/.test(s) ? s : '';
+}
+function pgV2VetoTipoMapa_(o) {
+  var nao = /^(NAO|FALSE|0)$/;
+  var sim = /^(SIM|TRUE|1)$/;
+  var ciclo = pgV2Texto_(o.OUT_CICLO || o.CICLO);
+  if (ciclo && ciclo !== '2027') return 'OUTRO_CICLO';
+  if (!nao.test(pgV2Norm_(o.IS_REENTRADA)) || !nao.test(pgV2Norm_(o.IS_REENTRADA_ITEM)) ||
+      (pgV2Texto_(o.COL_IS_REENTRADA) && !nao.test(pgV2Norm_(o.COL_IS_REENTRADA))) ||
+      ['CHAMADO_TICKET','COL_CHAMADO_TICKET','NF_REENTRADA_ITEM'].some(function(k){ return !!pgV2Texto_(o[k]); }))
+    return 'REENTRADA_OU_TIPO_NAO_COMPROVADO';
+  if (sim.test(pgV2Norm_(o.OUT_IS_INCLUSIVO_AMPLIADO)) || sim.test(pgV2Norm_(o.IS_INCLUSIVO_AMPLIADO_ITEM)) ||
+      pgV2Texto_(o.OUT_CHAMADO_INCLUSIVO_AMPLIADO)) return 'INCLUSIVO_AMPLIADO';
+  return '';
+}
 function pgV2EventosApp_(matriz, linhas, transportes) {
   var h = (matriz[0] || []).map(pgV2Texto_);
   ['INFO_MAPA_CODE', '1. ID_Código SKU', '2. INF_Marca', 'QTD_SCAN', 'OUT_ENVIO',
-    'OUT_CODIGO_GRAFICA', 'DESTINO_OUT', 'OUT_IS_CANCELADO', 'OUT_STATUS'].forEach(function(k) {
+    'OUT_CODIGO_GRAFICA', 'DESTINO_OUT', 'OUT_IS_CANCELADO', 'OUT_STATUS',
+    'IS_REENTRADA', 'IS_REENTRADA_ITEM', 'OUT_NUMERO_OP'].forEach(function(k) {
     if (h.indexOf(k) < 0) throw Error('V2 APP: cabeçalho ausente ' + k);
   });
   var identidades = Object.create(null), vistos = new Set(), eventos = [], porIdentidade = Object.create(null);
   var audit = { linhasV2: 0, cancelados: 0, semCorrespondencia: 0, duplicados: 0, semIdentidade: 0,
     semScan: 0, semTransportes: 0, comColeta: 0, comEntrega: 0, solicitados: 0, volumeSolicitado: 0,
-    volumeVinculado: 0, volumeSemCorrespondencia: 0, volumeAmbiguo: 0, volumeAcimaPCP: 0 };
+    volumeVinculado: 0, volumeSemCorrespondencia: 0, volumeAmbiguo: 0, volumeAcimaPCP: 0,
+    volumeNaoValidado: 0, naoValidados: 0, naoValidadosDetalhe: [] };
   linhas.forEach(function(l) {
     var k = pgV2Identidade_(l.MARCA_FINAL, l.GRAFICA_FINAL, l.SKU, l.CD_MAPA, 'V2');
+    l._PG_V2_MAPA_VINCULO_VALIDADO = false;
+    var op = pgV2OPMapa_(l.OP);
+    if (pgV2Norm_(l.ENVIO) !== 'V2' || pgV2Texto_(l.CICLO) !== '2027' || !op ||
+        !/^(SEM QUEBRA|MATERIAL ACABADORA|PRODUCAO COM ACABADORA|QUEBRAS - 50%)$/.test(pgV2Norm_(l['CARACTERÍSTICA DA SOLICITAÇÃO']))) return;
+    k = JSON.stringify([k,op]);
     (identidades[k] || (identidades[k] = [])).push(l);
+  });
+  var vetosMapa = Object.create(null);
+  matriz.slice(1).forEach(function(row) {
+    if (pgV2Norm_(row[h.indexOf('OUT_ENVIO')]) !== 'V2') return;
+    var o = pgV2Objeto_(h,row), codigo = pgV2CodigoMapaTP_(o.INFO_MAPA_CODE || o.OUT_MAPA_CODE);
+    var veto = pgV2VetoTipoMapa_(o);
+    if (codigo && veto) vetosMapa[codigo] = veto;
   });
   matriz.slice(1).forEach(function(row, i) {
     if (pgV2Norm_(row[h.indexOf('OUT_ENVIO')]) !== 'V2') return;
@@ -1067,7 +1099,8 @@ function pgV2EventosApp_(matriz, linhas, transportes) {
     if (q === 0) { audit.semTiragem = (audit.semTiragem || 0) + 1; return; }
     if (!scan) audit.semScan++;
     var k = pgV2Identidade_(marca, grafica, sku, destino, 'V2');
-    var movimento = JSON.stringify([codigo, scan || ('LINHA:' + (i + 2)), k, kit, nf, q]);
+    var op = pgV2OPMapa_(o.OUT_NUMERO_OP);
+    var movimento = JSON.stringify([codigo, scan || ('LINHA:' + (i + 2)), k, kit, nf, q, op]);
     if (vistos.has(movimento)) { audit.duplicados++; return; }
     vistos.add(movimento);
     var tp = transportes[codigo], col = tp && tp.coleta || null, ent = tp && tp.entrega || null;
@@ -1084,12 +1117,22 @@ function pgV2EventosApp_(matriz, linhas, transportes) {
       statusTP:ent?'Entregue':col?'Coletado':'Sem data na Transportes',
       marcaOriginal:o['2. INF_Marca'], graficaOriginal:o.OUT_CODIGO_GRAFICA, destinoOriginal:o.DESTINO_OUT };
     eventos.push(evento);
-    if (!evento.chaveMapa || !identidades[k]) {
-      audit.semCorrespondencia++;
-      audit.volumeSemCorrespondencia += q;
-      (audit.semCorrespondenciaDetalhe || (audit.semCorrespondenciaDetalhe = [])).push(
-        {linha:i+2,mapa:codigo,marca:marca,grafica:grafica,sku:sku,destino:destino,volume:q});
-    } else (porIdentidade[k] || (porIdentidade[k] = [])).push(evento);
+    var chaveOP = JSON.stringify([k,op]), alvo = identidades[chaveOP] || [];
+    var motivo = vetosMapa[codigo] || '';
+    if (!motivo && !op) motivo = 'OP_AUSENTE_OU_INVALIDA';
+    if (!motivo && (!evento.chaveMapa || !alvo.length)) motivo = 'SEM_OP_CORRESPONDENTE_NO_PCP_V2_2027';
+    if (!motivo && alvo.length !== 1) motivo = 'OP_AMBIGUA_NO_PCP_V2_2027';
+    evento._PG_V2_MAPA_VINCULO_VALIDADO = !motivo;
+    if (motivo) {
+      evento.motivoSemVinculo = motivo;
+      audit.naoValidados++;
+      audit.volumeNaoValidado += q;
+      audit.naoValidadosDetalhe.push({linha:i+2,mapa:codigo,marca:marca,grafica:grafica,sku:sku,destino:destino,volume:q,motivo:motivo});
+      if (motivo === 'OP_AMBIGUA_NO_PCP_V2_2027') audit.volumeAmbiguo += q;
+      if (motivo === 'SEM_OP_CORRESPONDENTE_NO_PCP_V2_2027') { audit.semCorrespondencia++; audit.volumeSemCorrespondencia += q; }
+      return;
+    }
+    (porIdentidade[chaveOP] || (porIdentidade[chaveOP] = [])).push(evento);
   });
   var alocar = function(eventosGrupo, tipo, grupo) {
     var campo = tipo === 'coleta' ? 'coletaTP' : 'entregaTP';
@@ -1129,7 +1172,7 @@ function pgV2EventosApp_(matriz, linhas, transportes) {
       restante -= sol;
       var c = l._PG_V2_EVENTOS_TP.coleta, e = l._PG_V2_EVENTOS_TP.entrega;
       var real = c.reduce(function(s,p) { return s+p.volume; },0);
-      if (ev.length) l._PG_V2_COLETA_FONTE = 'TRANSPORTES';
+      if (ev.length) { l._PG_V2_COLETA_FONTE = 'TRANSPORTES'; l._PG_V2_MAPA_VINCULO_VALIDADO = true; }
       l['TIRAGEM COLETADA'] = real; l.GIRO_COLETADA_AZ = real; l.VOLUME_AZ = real;
       l['STATUS COLETA'] = real >= total && total > 0 ? 'Coleta OK' : real > 0 ? 'Coletado a menos' : 'Pendente';
       l.GIRO_STATUS_AY = l['STATUS COLETA'];

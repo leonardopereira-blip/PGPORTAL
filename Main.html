@@ -427,6 +427,17 @@ window.exportarSkusFiltradosSheets = function() {
         // Carrega V2 integralmente; os outros envios só são anexados após a
         // validação da base inteira. Nunca exibe uma V1 parcial.
         const pgDashboardEhV2 = l => String(l?.ENVIO || l?.Envio || '').trim().toUpperCase()==='V2';
+        // Uma geração antiga não tem prova de OP. Não reutilize seus volumes de pós na V2.
+        function pgV2BlindarCacheDashboard(linhas) {
+            if (!Array.isArray(linhas)) return linhas;
+            return linhas.map(l => {
+                if (!pgDashboardEhV2(l) || l._PG_V2_MAPA_VINCULO_VALIDADO === true) return l;
+                return {...l,'TIRAGEM COLETADA':0,'TIRAGEM AGENDADA':0,GIRO_COLETADA_AZ:0,VOLUME_AZ:0,
+                    'STATUS COLETA':'Pendente',GIRO_STATUS_AY:'Pendente',Coleta_TP:'',Entrega_TP:'',
+                    DATA_DZ:'',DATA_EA:'',Mapa_Agendado:'',EB:'',DZ:'',EA:'',
+                    _PG_V2_EVENTOS_TP:{coleta:[],entrega:[]}};
+            });
+        }
         async function pgCarregarGrupoDashboard(indice,grupo,rpc,comRetry,aviso) {
             let proximo=0, concluidos=0;
             const fatias=new Array(indice.meses.length), falhas=[];
@@ -786,6 +797,7 @@ window.exportarSkusFiltradosSheets = function() {
                     if (typeof valor === 'string' && chave !== 'PG_USER_EMAIL') valor = JSON.parse(valor);
                     if (valor && valor._ERRO_CRITICO) throw new Error(valor._ERRO_CRITICO);
                     if (valor == null) throw new Error('Resposta vazia');
+                    if (chave === 'DADOS_PCP_CACHE') valor = pgV2BlindarCacheDashboard(valor);
                     resultados[chave] = valor;
                     window[chave] = valor;
                     if (chave === 'MAPA_SAIDA_CACHE' && typeof window.pgAtualizarDatasTPDoMapa === 'function') {

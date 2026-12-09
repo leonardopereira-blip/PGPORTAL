@@ -470,6 +470,12 @@
     window.pgDatasAgendaRegistroTP = function(registro) {
         return [...new Set(window.pgEventosAgendaRegistroTP(registro).map(e => e.data))].join(' / ');
     };
+    // Cache antigo pode trazer V2 sem vínculo, mesmo após trocar a versão do portal.
+    window.pgFiltrarMapaV2Validado = function(mapa) {
+        return Object.fromEntries(Object.entries(mapa).map(([k,v]) => [k, !Array.isArray(v) ? v : v.filter(e =>
+            !(e?._PG_V2_APP || String(e?.envio || e?.envioRaw || '').trim().toUpperCase() === 'V2') ||
+            e?._PG_V2_MAPA_VINCULO_VALIDADO === true)]));
+    };
     // Compartilha a requisicao entre o carregamento principal e as abas.
     let mapaPromise;
     window.pgCarregarMapaTPCache = function() {
@@ -486,6 +492,7 @@
                         if (typeof valor === 'string') valor = JSON.parse(valor);
                         const erro = erroPayloadMapaTP(valor);
                         if (erro) throw new Error(erro);
+                        valor = window.pgFiltrarMapaV2Validado(valor);
                         window.MAPA_SAIDA_CACHE = valor;
                         window.PG_MAPA_TP_CARGA_CONCLUIDA = true;
                         window.PG_MAPA_TP_ERRO = '';

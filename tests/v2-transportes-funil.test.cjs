@@ -9,12 +9,13 @@ vm.runInContext(fs.readFileSync(path.join(base,'Code.js'),'utf8'),c);
 for (const [, script] of fs.readFileSync(path.join(base,'Scripts_Eventos_TP.html'),'utf8').matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))
   vm.runInContext(script,c);
 const h=['INFO_MAPA_CODE','1. ID_Código SKU','2. INF_Marca','QTD_SCAN','OUT_ENVIO',
-  'OUT_CODIGO_GRAFICA','DESTINO_OUT','OUT_IS_CANCELADO','OUT_STATUS','INFO_SCAN_ID','DATA_COLETA','OUT_DATA_CHEGADA_CD'];
-function r(map,sku,q,scan,cd='CJUN',status='') {
-  return [map,sku,'SAS',q,'V2','GRAF',cd,false,status,scan,'2026-12-01','2026-12-02'];
+  'OUT_CODIGO_GRAFICA','DESTINO_OUT','OUT_IS_CANCELADO','OUT_STATUS','INFO_SCAN_ID','DATA_COLETA','OUT_DATA_CHEGADA_CD',
+  'IS_REENTRADA','IS_REENTRADA_ITEM','OUT_NUMERO_OP','CHAMADO_TICKET','OUT_CICLO'];
+function r(map,sku,q,scan,cd='CJUN',status='',op='12345') {
+  return [map,sku,'SAS',q,'V2','GRAF',cd,false,status,scan,'2026-12-01','2026-12-02','Não','Não',op,'',''];
 }
-function pcp(sku,carga,cd='CD JDI') {
-  return {_PG_V2_FONTE_DIRETA:true, _SOURCE:'PCP', MARCA_FINAL:'SAS', GRAFICA_FINAL:'GRAF', SKU:sku, CD_MAPA:cd,TIRAGEM:carga};
+function pcp(sku,carga,cd='CD JDI',op='12345') {
+  return {_PG_V2_FONTE_DIRETA:true, _SOURCE:'PCP', MARCA_FINAL:'SAS', GRAFICA_FINAL:'GRAF', SKU:sku, CD_MAPA:cd,TIRAGEM:carga, ENVIO:'V2',CICLO:'2027',OP:op,'CARACTERÍSTICA DA SOLICITAÇÃO':'SEM QUEBRA'};
 }
 const today='2026-12-09';
 
@@ -36,13 +37,13 @@ test('Transportes C/G/Z: última data válida, coleta/entrega no mesmo dia, sem 
 });
 
 test('Pedido de mapa independe de TP, APP não prova data, e parcelas não duplicam lotes nem destinos', ()=>{
- const a=pcp('S',60),b=pcp('S',40),semColeta=pcp('ENT',40),semTransportes=pcp('NT',10);
+ const a=pcp('S',60),b=pcp('S',40,'CD JDI','12346'),semColeta=pcp('ENT',40),semTransportes=pcp('NT',10);
  const tp=c.pgV2IndexarTransportes_([
   {map:'MP-A',pick:'07/12/2026',delivery:'08/12/2026'},
   {map:'MP-B',pick:'09/12/2026'}, {map:'MP-E',delivery:'09/12/2026'}
  ],today);
  const m=c.pgV2EventosApp_([h,
-  r('MP-A','S',80,'scan'),r('MP-A','S',80,'scan'),r('MP-B','S',20,'scan2'),
+  r('MP-A','S',60,'scan'),r('MP-A','S',60,'scan'),r('MP-A','S',20,'scan-b','CJUN','','12346'),r('MP-B','S',20,'scan2','CJUN','','12346'),
   r('MP-A','S',500,'outro CD','CITA'),r('MP-E','ENT',35,'s3'),
   r('MP-N','NT',10,''),r('MP-N','NT',600,'cancelado','CJUN','CANCELADO')
  ],[a,b,semColeta,semTransportes],tp);
@@ -73,4 +74,47 @@ test('De-para de gráfica e acabadora preserva todo o solicitado, inclusive acim
  assert.equal(result.auditoria.volumeAcimaPCP,25);
  assert.equal(p['TIRAGEM AGENDADA'],35);
  assert.equal(p['TIRAGEM COLETADA'],0);
+});
+
+test('V2 não herda volume de reentrada, ciclo diverso, OP ausente, divergente ou ambígua', ()=>{
+ const linhas=[pcp('X',500),pcp('Y',100),pcp('Y',100)];
+ const a=r('MP-RE','X',100,'s1');a[h.indexOf('IS_REENTRADA_ITEM')]='SIM';
+ const b=r('MP-RE','X',100,'s2');
+ const d=r('MP-CICLO','X',100,'s3');d[h.indexOf('OUT_CICLO')]='2026';
+ const e=r('MP-TICKET','X',100,'s4');e[h.indexOf('CHAMADO_TICKET')]='123';
+ const f=r('MP-TIPO','X',100,'s9');f[h.indexOf('IS_REENTRADA')]='';
+ const m=c.pgV2EventosApp_([h,a,b,d,e,f,r('MP-VAZIO','X',100,'s5','CJUN','',''),
+   r('MP-OP-ERRADA','X',100,'s6','CJUN','','54321'),r('MP-AMBIGUA','Y',100,'s7'),r('MP-BOA','X',10,'s8')], linhas,
+   {'MP-RE': {coleta:'2026-12-08',entrega:'2026-12-09'}});
+ assert.equal(m.auditoria.naoValidados,8);
+ assert.equal(m.auditoria.volumeNaoValidado,800);
+ assert.equal(m.auditoria.volumeVinculado,10);
+ assert.equal(m.eventos.filter(e=>e._PG_V2_MAPA_VINCULO_VALIDADO).map(e=>e.codigoMapa).join(),'MP-BOA');
+ assert.equal(linhas[0]['TIRAGEM AGENDADA'],10);
+ assert.equal(linhas[0]['TIRAGEM COLETADA'],0);
+ assert.equal(linhas[0].Entrega_TP,'');
+});
+test('Cache de mapas antigo: V1 preservada, V2 sem OP bloqueada inclusive em linhas físicas', ()=>{
+ const v1={envio:'V1'}, v2={envio:'V2'}, valido={_PG_V2_APP:true,_PG_V2_MAPA_VINCULO_VALIDADO:true};
+ const x=c.window.pgFiltrarMapaV2Validado({abc:[v1,v2,valido],__linhasFisicas:[v2,v1],__agendaTPCompleta:true});
+ assert.equal(x.abc.length,2);
+ assert.equal(x.abc[0],v1);
+ assert.equal(x.abc[1],valido);
+ assert.equal(x.__linhasFisicas.length,1);
+ assert.equal(x.__agendaTPCompleta,true);
+});
+test('Dashboard antigo: zera V2 não auditada, preserva V1 e V2 com vínculo', ()=>{
+ const html=fs.readFileSync(path.join(base,'Main.html'),'utf8');
+ const a=html.indexOf('const pgDashboardEhV2');
+ const b=html.indexOf('async function pgCarregarGrupoDashboard',a);
+ vm.runInContext(html.slice(a,b),c);
+ const v1={ENVIO:'V1','TIRAGEM COLETADA':12};
+ const antiga={ENVIO:'V2','TIRAGEM COLETADA':12,'TIRAGEM AGENDADA':8,Coleta_TP:'2026-12-08'};
+ const validada={...antiga,_PG_V2_MAPA_VINCULO_VALIDADO:true};
+ const linhas=c.pgV2BlindarCacheDashboard([v1,antiga,validada]);
+ assert.equal(linhas[0],v1);
+ assert.equal(linhas[1]['TIRAGEM COLETADA'],0);
+ assert.equal(linhas[1]['TIRAGEM AGENDADA'],0);
+ assert.equal(linhas[1].Coleta_TP,'');
+ assert.equal(linhas[2],validada);
 });
