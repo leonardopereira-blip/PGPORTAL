@@ -1,16 +1,19 @@
 {
-  "solicitado_em": "2026-12-09T17:08:57.301Z",
+  "solicitado_em": "2026-12-09T18:18:39.984Z",
   "autorizado": true,
-  "commit_validado": "d3aaf02188c02c54c104343459bfb8c5d67a9b6f",
-  "versao_ativa_esperada": 200,
-  "descricao_ativa_esperada": "Versão 200 - Funil e Transportes V2 (Nardo)",
+  "commit_validado": "d58ee59e575950de97f52412e7f3853473700ba2",
+  "versao_ativa_esperada": 201,
+  "descricao_ativa_esperada": "Versão 201 - Farol do Funil e Séries finalizadas (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Finalizar a correção do funil solicitada para produção: 0% cinza também em Séries finalizadas, sem promover outras mudanças.",
+  "motivo": "Autorização expressa no ChatGPT: Publicar no /exec o bloqueio de mapas sem OP vinculada à V2 principal 2027. Não alterar V1, demais escopos ou URL.",
   "somente_inspecao": false,
-  "titulo_versao": "Farol do Funil e Séries finalizadas (Nardo)",
-  "base_do_patch": "fb71a9e510e6e98d53f9281a3b4b6ee4c6447ab7",
+  "titulo_versao": "Vínculo de mapas da V2 principal (Nardo)",
+  "base_do_patch": "d4d356f3b21843a49e05c2883bf043c9b6c42a27",
   "arquivos_do_patch": [
-    "HTML:Scripts_Globais_2"
+    "SERVER_JS:Code",
+    "HTML:Main",
+    "HTML:Scripts_Eventos_TP"
   ],
-  "testes_direcionados": 5
+  "suite_vinculo_op": true,
+  "testes_direcionados": 36
 }

@@ -115,10 +115,14 @@ let iniciou=false, novaVersao;
 try {
   escrever(arquivos);
   if(!mesmoMapa(mapa((await clasp.files.collectLocalFiles()).files),esperado))throw Error('Snapshot local não conferiu.');
-  const teste=execFileSync(process.execPath,[
+  const regressao = pedido.suite_vinculo_op === true ? [
+    '--test','tests/dashboard-loading.test.cjs','tests/funil-series-finalizadas.test.cjs',
+    'tests/v2-transportes-funil.test.cjs'
+  ] : [
     '--test','--test-name-pattern=Farol:|Transportes C/G/Z|Pedido de mapa|De-para',
     'tests/funil-series-finalizadas.test.cjs','tests/v2-transportes-funil.test.cjs'
-  ],{encoding:'utf8',maxBuffer:4*1024*1024,stdio:['ignore','pipe','pipe']});
+  ];
+  const teste=execFileSync(process.execPath,regressao,{encoding:'utf8',maxBuffer:4*1024*1024,stdio:['ignore','pipe','pipe']});
   const n=Number(teste.match(/# pass (\d+)/)?.[1]||0);
   if(n!==(pedido.testes_direcionados || 4))throw Error('Regressões esperadas não foram executadas.');
   resumo(n+' testes passaram sobre a versão ativa. Escopo: '+diff.join(', '));
