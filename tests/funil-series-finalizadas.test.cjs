@@ -385,3 +385,14 @@ test('Farol: 0 cinza; abaixo do plan vermelho; acima com saldo vencido amarelo',
     }
   }
 });
+
+
+test('Farol: Séries finalizadas a 0% usa cinza em todos os recortes', () => {
+  const p = portal([row('serie-ainda-nao-coletada', { 'TIRAGEM AGENDADA': 0 })]);
+  for (const tabela of ['MarcaPct', 'GraficaPct']) {
+    const html = linhaSeries(p, tabela);
+    assert.match(html, /bg-slate-50[^>]*text-slate-400[^>]*>/);
+    assert.doesNotMatch(html, /bg-(rose|amber)-50/);
+    assert.match(html, />0%<\/span>/);
+  }
+});

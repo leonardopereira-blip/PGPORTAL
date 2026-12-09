@@ -4140,7 +4140,7 @@ let tRef = document.getElementById('filtroReferencia').value;
     });
     
     let pctSeriesGlobais = seriesGeral.total > 0 ? (seriesGeral.finalizadas / seriesGeral.total) * 100 : 0;
-    hFunil += `<div class="funnel-layer text-center text-white py-1 rounded-b-md bg-indigo-900 mt-0.5" style="width: ${Math.max(pctSeriesGlobais, 15)}%;">🌟 Séries finalizadas (${seriesGeral.finalizadas}/${seriesGeral.total} | ${pctSeriesGlobais.toFixed(1)}%)</div>`;
+    hFunil += `<div class="funnel-layer text-center text-white py-1 rounded-b-md ${Number(pctSeriesGlobais.toFixed(1)) === 0 ? "bg-slate-500" : "bg-indigo-900"} mt-0.5" style="width: ${Math.max(pctSeriesGlobais, 15)}%;">🌟 Séries finalizadas (${seriesGeral.finalizadas}/${seriesGeral.total} | ${pctSeriesGlobais.toFixed(1)}%)</div>`;
     
     document.getElementById('containerFunilVisual').innerHTML = hFunil;
     
@@ -4157,6 +4157,8 @@ let tRef = document.getElementById('filtroReferencia').value;
         if (real >= 1) return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
         return 'bg-blue-50 text-blue-700 border border-blue-200';
     };
+
+    const getCorSeriesFunil = (resumo, pct) => getCorComparativo(resumo.finalizadas / resumo.total, 0, pct, false);
 
     // Função para montar o bloco split (Gráfica vs Acabadora) blindada contra NaN
     const buildCellBox = (vR, vB, vP, title, totalDivisor, hasMeta, pendente) => {
@@ -4270,9 +4272,7 @@ let tRef = document.getElementById('filtroReferencia').value;
             } else {
                 if (isPct) {
                     let pct = Math.round((sData.finalizadas / sData.total) * 100);
-                    let cor = 'text-blue-700 bg-blue-50 border border-blue-200'; 
-                    if (pct === 100) cor = 'text-emerald-700 bg-emerald-50 border border-emerald-200'; 
-                    else if (sData.atrasadas > 0) cor = 'text-rose-700 bg-rose-50 border border-rose-200'; 
+                    const cor = getCorSeriesFunil(sData, pct);
                     h += `<td class="p-2 border-r border-indigo-200 text-center align-middle"><div class="inline-block px-2 py-1 rounded shadow-sm font-black text-[11px] ${cor}">${pct}%</div></td>`;
                 } else {
                     h += `<td class="p-2 border-r border-indigo-200 text-center text-indigo-900 font-bold">${sData.finalizadas} <span class="text-indigo-400 text-[10px] font-normal">/ ${sData.total}</span></td>`;
@@ -4285,10 +4285,7 @@ let tRef = document.getElementById('filtroReferencia').value;
         } else {
             if (isPct) {
                 let pctG = Math.round((seriesGeral.finalizadas / seriesGeral.total) * 100);
-                let corG = 'text-blue-700 bg-blue-50 border border-blue-200'; 
-                if (pctG === 100) corG = 'text-emerald-700 bg-emerald-50 border border-emerald-200'; 
-                else if (seriesGeral.atrasadas > 0) corG = 'text-rose-700 bg-rose-50 border border-rose-200'; 
-                
+                const corG = getCorSeriesFunil(seriesGeral, pctG);
                 h += `<td class="p-2 text-center font-black bg-indigo-100/50"><div class="inline-block px-2 py-1 rounded shadow-sm font-black text-[11px] ${corG}">${pctG}%</div></td></tr>`;
             } else {
                 h += `<td class="p-2 text-center font-black bg-indigo-100/50 text-indigo-900">${seriesGeral.finalizadas} <span class="text-indigo-500 text-[10px] font-normal">/ ${seriesGeral.total}</span></td></tr>`;
@@ -4366,11 +4363,7 @@ let tRef = document.getElementById('filtroReferencia').value;
             return `<td class="p-1 border-r border-slate-200 text-center bg-slate-50 text-slate-300">-</td>`;
         }
         const pct = Math.min(100, resumo.pct);
-        const cor = pct >= 100
-            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-            : pct > 0
-                ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                : 'bg-rose-50 text-rose-700 border border-rose-200';
+        const cor = getCorSeriesFunil(resumo, pct);
 
         return `<td class="p-1 border-r border-slate-200 text-center align-middle">
             <div ${window.pgAtributosCaixaFunil(contexto, cor)} class="min-w-[88px] rounded shadow-sm px-1 py-1.5 flex flex-col items-center justify-center ${cor}">
