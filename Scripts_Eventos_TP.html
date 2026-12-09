@@ -329,6 +329,12 @@
             dtLegada && dtLegada <= dtHoje ? vetorLegado(volumeLegado, dataLegada) : [],
             { ...detalhe, motivo });
         if (!['coleta', 'entrega'].includes(tipo)) return vazio('tipo-desconhecido');
+        // Na V2 direta, as parcelas já chegam atribuídas ao lote e datadas pela Transportes.
+        if (linha?._PG_V2_FONTE_DIRETA && linha._PG_V2_EVENTOS_TP) {
+            const eventos = linha._PG_V2_EVENTOS_TP[tipo] || [];
+            return comDiagnostico(eventos.filter(e => dtHoje && data(e.data) && e.data <= dtHoje && numero(e.volume) > 0),
+                { ...detalhe, modo: 'eventos', motivo: 'consolidado-app-x-transportes' });
+        }
         // CONT.SES e BA=0 continuam soberanos: a linha zerada nao recebe AN novamente.
         if (n === null || n <= 0 || !dtHoje) return vazio('sem-volume-formula');
         const identidade = identidadeLinha(linha);

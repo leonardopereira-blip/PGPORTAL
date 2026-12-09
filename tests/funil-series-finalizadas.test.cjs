@@ -365,3 +365,23 @@ test('prazo de coleta hoje ou amanhã não fica atrasado pelo prazo anterior do 
     assert.equal(abertas[0].tiragem, 70);
   }
 });
+
+test('Farol: 0 cinza; abaixo do plan vermelho; acima com saldo vencido amarelo', () => {
+  const atraso = (sku, volume) => row(sku, { 'TIRAGEM AGENDADA': volume, [plan]: '2026-10-13' });
+  const futuro = (sku, volume) => row(sku, { 'TIRAGEM AGENDADA': volume, [plan]: '2026-10-15' });
+  for (const [linhas, cor] of [
+    [[futuro('nao-chegou', 0)], 'slate'],
+    [[atraso('zero-atrasado', 0)], 'slate'],
+    [[atraso('abaixo', 40)], 'rose'],
+    [[atraso('atrasado', 80), futuro('adiantado', 50)], 'amber'],
+    [[atraso('mapa-ok', 100), futuro('outro', 50)], 'blue'],
+    [[atraso('tudo', 100)], 'emerald'],
+  ]) {
+    const p = portal(linhas, ['col_mapa']);
+    for (const tabela of ['MarcaPct', 'GraficaPct']) {
+      const celulas = linhaIndicador(p, tabela, '01 - Mapa Solicitado');
+      assert.equal(celulas.length, 2);
+      for (const html of celulas) assert.match(html, new RegExp('text-' + cor + '-(?:400|700)'));
+    }
+  }
+});

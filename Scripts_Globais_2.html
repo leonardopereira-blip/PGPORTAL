@@ -3622,7 +3622,7 @@ let tRef = document.getElementById('filtroReferencia').value;
     if (somenteV2) fasesAtivas = fasesAtivas.filter(f => f.id !== 'ent_cd');
     document.querySelectorAll('.chk-fase-funil[value="ent_cd"], .chk-fase-curva[value="ent_cd"]').forEach(cb => { const label=cb.closest?.('label'); if(label) label.hidden=somenteV2; });
 
-    const initVolumeFase = () => ({ pendenciasMapaAY: 0, base: 0, real: 0, planAtHoje: 0, pendenteVencido: 0 });
+    const initVolumeFase = () => ({ base: 0, real: 0, planAtHoje: 0, pendenteVencido: 0 });
     const initFase = () => ({ ...initVolumeFase(), pcp: initVolumeFase(), acab: initVolumeFase() });
     fasesAtivas.forEach(f => fTotais[f.id] = initFase());
 
@@ -3798,9 +3798,6 @@ let tRef = document.getElementById('filtroReferencia').value;
                 mGrid[m][f.id][src].base += tBase;
                 gGrid[g][f.id][src].base += tBase;
 
-                if (f.id === 'col_mapa' && window.pgEstadoColetaMapa(l).pendenteAY) {
-                    [fTotais[f.id], mGrid[m][f.id], gGrid[g][f.id]].forEach(c => { c.pendenciasMapaAY++; c[src].pendenciasMapaAY++; });
-                }
                 let isReal = avanco ? tFaseReal > 0 : dataFoiPreenchida(l, f) ||
                     (tFaseReal > 0 && (f.id === 'col_mapa' || f.id === 'ent_cd'));
                 // Coleta parcial prova somente o volume que falta na fase,
@@ -3956,17 +3953,14 @@ let tRef = document.getElementById('filtroReferencia').value;
         cell.real = v;
         cell.planAtHoje = v;
         cell.pendenteVencido = 0;
-        cell.pendenciasMapaAY = 0;
         cell.pcp.base = 0;
         cell.pcp.real = 0;
         cell.pcp.planAtHoje = 0;
         cell.pcp.pendenteVencido = 0;
-        cell.pcp.pendenciasMapaAY = 0;
         cell.acab.base = v;
         cell.acab.real = v;
         cell.acab.planAtHoje = v;
         cell.acab.pendenteVencido = 0;
-        cell.acab.pendenciasMapaAY = 0;
     };
     if (origemAcabadoraAtiva) {
         fases100Acabadora.forEach(id => {
@@ -3988,16 +3982,17 @@ let tRef = document.getElementById('filtroReferencia').value;
     const totaisUnificados = {};
     const marcasUnificadas = {};
     const graficasUnificadas = {};
-    const zeroUnificado = () => ({mapa:0, coleta:0, entrega:0, plan:0,
-                                  pcp:{mapa:0,coleta:0,entrega:0,plan:0},
-                                  acab:{mapa:0,coleta:0,entrega:0,plan:0}});
-    const acumularUnificado = (destino, chave, fonte, volumes, plan) => {
+    const volumesUnificados = () => ({mapa:0, coleta:0, entrega:0, plan:0, saldoMapa:0});
+    const zeroUnificado = () => ({...volumesUnificados(), pcp:volumesUnificados(), acab:volumesUnificados()});
+    const acumularUnificado = (destino, chave, fonte, volumes, plan, saldoMapa) => {
         const k = chave || 'N/A';
         if (!destino[k]) destino[k] = zeroUnificado();
         ['mapa','coleta','entrega'].forEach(id => {
             destino[k][id] += volumes[id];
             destino[k][fonte][id] += volumes[id];
         });
+        destino[k].saldoMapa += saldoMapa;
+        destino[k][fonte].saldoMapa += saldoMapa;
         destino[k].plan += plan;
         destino[k][fonte].plan += plan;
     };
@@ -4007,11 +4002,12 @@ let tRef = document.getElementById('filtroReferencia').value;
         const fonte = String(l._SOURCE || '').toUpperCase().includes('ACAB') ? 'acab' : 'pcp';
         const v = window.pgVolumesColetaUnificadosV37(l, dtHojeISO);
         const plan = r.dtPlan && r.dtPlan <= dtHojeISO ? Number(r.tiragem || 0) : 0;
-        acumularUnificado(totaisUnificados, 'GERAL', fonte, v, plan);
+        const saldoMapa = r.dtPlan && r.dtPlan < dtHojeISO ? Math.max(0, plan - v.mapa) : 0;
+        acumularUnificado(totaisUnificados, 'GERAL', fonte, v, plan, saldoMapa);
         acumularUnificado(marcasUnificadas,
-            String(l.MARCA_FINAL || l.UNIDADE || 'N/A').trim().toUpperCase(), fonte, v, plan);
+            String(l.MARCA_FINAL || l.UNIDADE || 'N/A').trim().toUpperCase(), fonte, v, plan, saldoMapa);
         acumularUnificado(graficasUnificadas,
-            String(l.GRAFICA_FINAL || l['GRÁFICA'] || 'N/A').trim().toUpperCase(), fonte, v, plan);
+            String(l.GRAFICA_FINAL || l['GRÁFICA'] || 'N/A').trim().toUpperCase(), fonte, v, plan, saldoMapa);
     });
     const aplicarUnificado = (cell, valores, id) => {
         if (!cell) return;
@@ -4020,9 +4016,17 @@ let tRef = document.getElementById('filtroReferencia').value;
         cell.real = v[campo];
         cell.pcp.real = v.pcp[campo];
         cell.acab.real = v.acab[campo];
-        cell.planAtHoje = v.plan;
-        cell.pcp.planAtHoje = v.pcp.plan;
-        cell.acab.planAtHoje = v.acab.plan;
+        // Entrega mantém o plano da própria etapa (META_PCP_POS), não o de coleta.
+        if (id !== 'ent_tp') {
+            cell.planAtHoje = v.plan;
+            cell.pcp.planAtHoje = v.pcp.plan;
+            cell.acab.planAtHoje = v.acab.plan;
+        }
+        if (id === 'col_mapa') {
+            cell.pendenteVencido = v.saldoMapa;
+            cell.pcp.pendenteVencido = v.pcp.saldoMapa;
+            cell.acab.pendenteVencido = v.acab.saldoMapa;
+        }
     };
     idsUnificados.forEach(id => {
         aplicarUnificado(fTotais[id], totaisUnificados.GERAL, id);
@@ -4132,7 +4136,7 @@ let tRef = document.getElementById('filtroReferencia').value;
         let tPct = pct.toFixed(1); if (tPct === "100.0" && tReal < divisorFase) tPct = "99.9";
         
         let widthCss = Math.min(Math.max(pct, 15), 100);
-        hFunil += `<div class="funnel-layer text-center text-white py-1" style="width: ${widthCss}%; background-color: ${f.corLinha};">0${index+1} - ${f.nome} (${tPct}%)</div>`;
+        hFunil += `<div class="funnel-layer text-center text-white py-1" style="width: ${widthCss}%; background-color: ${Number(tPct) <= 0 ? '#64748b' : f.corLinha};">0${index+1} - ${f.nome} (${tPct}%)</div>`;
     });
     
     let pctSeriesGlobais = seriesGeral.total > 0 ? (seriesGeral.finalizadas / seriesGeral.total) * 100 : 0;
@@ -4146,20 +4150,16 @@ let tRef = document.getElementById('filtroReferencia').value;
         return h + `<th class="p-2 text-center font-black bg-slate-200">Total Geral</th>`; 
     };
 
-    const getCorComparativo = (realPct, planPct, hasMeta = true) => {
-        if (!hasMeta) {
-            if (realPct === 0) return 'bg-slate-50 text-slate-400 border border-slate-200';
-            if (realPct >= 100) return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
-            return 'bg-blue-50 text-blue-700 border border-blue-200';
-        }
-        if (planPct === 0 && realPct === 0) return 'bg-slate-50 text-slate-400 border border-slate-200'; 
-        if (realPct >= 100) return 'bg-emerald-50 text-emerald-700 border border-emerald-200'; 
-        if (realPct >= planPct) return 'bg-blue-50 text-blue-700 border border-blue-200'; 
-        return 'bg-rose-50 text-rose-700 border border-rose-200'; 
+    const getCorComparativo = (real, plano, pctVisivel, hasMeta, pendente = 0) => {
+        if (pctVisivel <= 0) return 'bg-slate-50 text-slate-400 border border-slate-200';
+        if (hasMeta && real < plano) return 'bg-rose-50 text-rose-700 border border-rose-200';
+        if (hasMeta && real > plano && pendente > 0) return 'bg-amber-50 text-amber-700 border border-amber-300';
+        if (real >= 1) return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+        return 'bg-blue-50 text-blue-700 border border-blue-200';
     };
-    
+
     // Função para montar o bloco split (Gráfica vs Acabadora) blindada contra NaN
-    const buildCellBox = (vR, vB, vP, title, totalDivisor, hasMeta) => {
+    const buildCellBox = (vR, vB, vP, title, totalDivisor, hasMeta, pendente) => {
         if (!vB || vB === 0) return "";
         if (!totalDivisor || totalDivisor === 0) totalDivisor = vB; 
         
@@ -4171,7 +4171,7 @@ let tRef = document.getElementById('filtroReferencia').value;
         if(pctP === 100 && vP < totalDivisor) pctP = 99;
         if(isNaN(pctP)) pctP = 0; // Se der ruim na matemática, vira 0
 
-        let corCaixa = getCorComparativo(pctR, pctP, hasMeta);
+        let corCaixa = getCorComparativo(vR / totalDivisor, vP / totalDivisor, pctR, hasMeta, pendente);
         
         let planHtml = hasMeta ? `<span class="text-[7px] opacity-75 font-bold tracking-tight uppercase">Plan: ${pctP}%</span>` : ``;
         
@@ -4209,8 +4209,8 @@ let tRef = document.getElementById('filtroReferencia').value;
                         let totalPcp = isMapType ? gridObj[id].pcp.total : cellData.pcp.base;
                         let totalAcab = isMapType ? gridObj[id].acab.total : cellData.acab.base;
                         
-                        let boxPcp = buildCellBox(cellData.pcp.real, cellData.pcp.base, cellData.pcp.planAtHoje, 'Gráf', totalPcp, hasMeta);
-                        let boxAcab = buildCellBox(cellData.acab.real, cellData.acab.base, cellData.acab.planAtHoje, 'Acab', totalAcab, hasMeta);
+                        let boxPcp = buildCellBox(cellData.pcp.real, cellData.pcp.base, cellData.pcp.planAtHoje, 'Gráf', totalPcp, hasMeta, cellData.pcp.pendenteVencido);
+                        let boxAcab = buildCellBox(cellData.acab.real, cellData.acab.base, cellData.acab.planAtHoje, 'Acab', totalAcab, hasMeta, cellData.acab.pendenteVencido);
                         
                         h += `<td class="p-1 border-r border-slate-200 align-middle">
                                 <div class="flex gap-1 w-full h-full justify-center">
@@ -4244,8 +4244,8 @@ let tRef = document.getElementById('filtroReferencia').value;
                     let totalPcp = isMapType ? sumPcpTotal : fTotais[f.id].pcp.base;
                     let totalAcab = isMapType ? sumAcabTotal : fTotais[f.id].acab.base;
 
-                    let boxPcp = buildCellBox(fTotais[f.id].pcp.real, fTotais[f.id].pcp.base, fTotais[f.id].pcp.planAtHoje, 'Gráf', totalPcp, hasMeta);
-                    let boxAcab = buildCellBox(fTotais[f.id].acab.real, fTotais[f.id].acab.base, fTotais[f.id].acab.planAtHoje, 'Acab', totalAcab, hasMeta);
+                    let boxPcp = buildCellBox(fTotais[f.id].pcp.real, fTotais[f.id].pcp.base, fTotais[f.id].pcp.planAtHoje, 'Gráf', totalPcp, hasMeta, fTotais[f.id].pcp.pendenteVencido);
+                    let boxAcab = buildCellBox(fTotais[f.id].acab.real, fTotais[f.id].acab.base, fTotais[f.id].acab.planAtHoje, 'Acab', totalAcab, hasMeta, fTotais[f.id].acab.pendenteVencido);
                     
                     h += `<td class="p-1 text-center align-middle bg-slate-50">
                             <div class="flex gap-1 w-full h-full justify-center">
@@ -4329,16 +4329,12 @@ let tRef = document.getElementById('filtroReferencia').value;
         if (!Number.isFinite(realPct)) realPct = 0;
         if (!Number.isFinite(planPct)) planPct = 0;
 
-        const pendenteVencido = plano ? plano.pendenteVencido : valores.pendenteVencido;
+        const pendenteVencido = valores.pendenteVencido;
         const realExato = valores.real / totalDivisor;
         const planExato = planBase > 0 ? planVolume / planBase : 0;
         // Usa o volume exato da própria célula, nunca o percentual arredondado.
         const coletaConcluida = contexto?.fase === 'col_mapa' && totalDivisor > 0 && valores.real >= totalDivisor;
-        const cor = coletaConcluida
-            ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-            : hasMeta && realExato >= planExato && (pendenteVencido > 0 || valores.pendenciasMapaAY > 0)
-            ? 'bg-amber-50 text-amber-700 border-amber-300'
-            : getCorComparativo(realPct, planPct, hasMeta);
+        const cor = getCorComparativo(realExato, planExato, realPct, hasMeta, pendenteVencido);
         const planHtml = hasMeta
             ? `<span class="text-[7px] opacity-75 font-black uppercase leading-none mt-0.5">PLAN: ${planPct}%</span>`
             : '';

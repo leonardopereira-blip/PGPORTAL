@@ -934,9 +934,9 @@ function pgV2Texto_(v){return String(v==null?"":v).trim();}
 
 function pgV2Norm_(v){return pgV2Texto_(v).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").toUpperCase();}
 
-function pgV2Grafica_(v){var n=pgV2Norm_(v);if(n==="ANTIHAS")return "ANTILHAS";if(n.replace(/[\s._&-]/g,"")==="LOGPRINT")return "LOGPRINT";if(n.replace(/[\s._-]/g,"")==="STAR7")return "STAR 7";if(n==="EMBALART")return "EMBALARTE";if(pgCanonFornecedorTratto_(n)==="TRATTO")return "TRATTO";return n;}
+function pgV2Grafica_(v){var n=pgV2Norm_(v);if(n==="ANTIHAS")return "ANTILHAS";if(/^(MAXI|MAXI\s*GR[ÁA]FICA)$/.test(n))return "MAXI";if(n.replace(/[\s._&-]/g,"")==="LOGPRINT")return "LOGPRINT";if(n.replace(/[\s._-]/g,"")==="STAR7")return "STAR 7";if(n==="EMBALART")return "EMBALARTE";if(pgCanonFornecedorTratto_(n)==="TRATTO")return "TRATTO";return n;}
 
-function pgV2Destino_(v){var n=pgV2Norm_(v);if(/^(CD\s*)?(JDI|JUNDIAI)(\s*-\s*SP)?$/.test(n))return "CD JDI";if(/^(CD\s*)?(FOR|FORTALEZA|ITAITINGA)(\s*-\s*CE)?$/.test(n))return "CD FOR";if(/^(CD\s*)?(RP|RIBEIRAO PRETO)(\s*-\s*SP)?$/.test(n))return "CD RP";if(/^(CJUN)$/.test(n))return "CD JDI";if(n==="CITA")return "CD FOR";if(n==="CRPR")return "CD RP";if(/^(KN ACABADORA|CLOV|LOUVEIRA(?:\s*-\s*SP)?)$/.test(n))return "KN";if(/^(RAIZES ACABADORA|CSJR|SAO JOSE DO RIO PRETO(?:\s*-\s*SP)?)$/.test(n))return "RAIZES";if(/^(CCWB|CURITIBA(?:\s*-\s*PR)?)$/.test(n))return "POSIGRAF";return pgV2Grafica_(n);}
+function pgV2Destino_(v){var n=pgV2Norm_(v);if(/^(CD\s*)?(JDI|JUNDIAI)(\s*-\s*SP)?$/.test(n))return "CD JDI";if(/^(CD\s*)?(FOR|FORTALEZA|ITAITINGA)(\s*-\s*CE)?$/.test(n))return "CD FOR";if(/^(CD\s*)?(RP|RIBEIRAO PRETO)(\s*-\s*SP)?$/.test(n))return "CD RP";if(/^(CJUN)$/.test(n))return "CD JDI";if(n==="CITA")return "CD FOR";if(/^(?:ACABADORA\s*-\s*)?ATHOS(?:\s+OSASCO)?$/.test(n))return "ATHOS";if(n==="CRPR")return "CD RP";if(/^(KN ACABADORA|CLOV|LOUVEIRA(?:\s*-\s*SP)?)$/.test(n))return "KN";if(/^(RAIZES ACABADORA|CSJR|SAO JOSE DO RIO PRETO(?:\s*-\s*SP)?)$/.test(n))return "RAIZES";if(/^(CCWB|CURITIBA(?:\s*-\s*PR)?)$/.test(n))return "POSIGRAF";return pgV2Grafica_(n);}
 
 function pgV2Data_(v){if(v===""||v==null)return "";var s=pgV2Texto_(v);if(v instanceof Date)return isNaN(v.getTime())?"":v.toISOString().slice(0,10);if(typeof v==="number"){if(v<1||v>73050)return "";return new Date(Date.UTC(1899,11,30)+Math.floor(v)*86400000).toISOString().slice(0,10);}var m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);if(m)s=m[3]+"-"+("0"+m[2]).slice(-2)+"-"+("0"+m[1]).slice(-2);var a=/^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(s);if(!a)return "";var d=new Date(a[1]+"T00:00:00Z");return !isNaN(d.getTime())&&d.toISOString().slice(0,10)===a[1]?a[1]:"";}
 
@@ -956,6 +956,7 @@ function pgV2AdaptarPCP_(matriz,acab,linhaCabecalho){
   if(pgV2Norm_(o.ENVIO)!=="V2"||pgV2Texto_(o.CICLO)!=="2027")return;
   if(/CANCELAD/.test(pgV2Norm_(o["Status da produção"]))||/CANCELAD/.test(pgV2Norm_(o["CARACTERÍSTICA DA SOLICITAÇÃO"]))){audit.cancelados++;return;}
   var sku=pgV2Texto_(o.SKU),marca=pgV2Norm_(o.UNIDADE),grafica=pgV2Grafica_(o["GRÁFICA"]),destino=pgV2Destino_(o["CD DESTINO"]),v=pgV2Numero_(o[campoVolume]);
+  if(v===null && pgV2Texto_(o[campoVolume])===""){v=0;audit.semTiragem=(audit.semTiragem||0)+1;}
   if(!sku||!marca||!grafica||v===null)throw Error("V2: identidade/volume inválido em "+audit.fonte+" linha "+(i+linhaCabecalho+1));
   var rawDestino=o["CD DESTINO"];var chave=[grafica,marca,"2027","V2",pgV2Texto_(o["CARACTERÍSTICA DA SOLICITAÇÃO"]),pgV2Texto_(o.SEGMENTO),pgV2Texto_(o["SÉRIE"]),pgV2Texto_(o.TIPO),pgV2Texto_(pgCanonFornecedorTratto_(rawDestino))].join("");
   var join=[marca,destino,grafica,sku,"V2"].join("");
@@ -1010,31 +1011,134 @@ function pgV2LerDireto_(id,nome,largura){
  if(recebidos!==alvos)throw Error("V2: fonte mudou durante leitura "+nome+" ("+alvos+"/"+recebidos+")");
  return dados;
 }
-function pgV2EventosApp_(matriz,linhas){
- var h=(matriz[0]||[]).map(pgV2Texto_);
- ["INFO_MAPA_CODE","1. ID_Código SKU","2. INF_Marca","QTD_SCAN","INFO_SCAN_ID","OUT_ENVIO","OUT_CODIGO_GRAFICA","DESTINO_OUT","OUT_IS_CANCELADO","OUT_STATUS","DATA_COLETA","OUT_DATA_CHEGADA_CD"].forEach(function(k){if(h.indexOf(k)<0)throw Error("V2 APP: cabeçalho ausente "+k);});
- var identidades=Object.create(null),seen=Object.create(null),eventos=[],audit={cancelados:0,semCorrespondencia:0,duplicados:0,semIdentidade:0};
- linhas.forEach(function(l){var key=pgV2Identidade_(l.MARCA_FINAL,l.GRAFICA_FINAL,l.SKU,l.CD_MAPA,"V2");(identidades[key]||(identidades[key]=[])).push(l);});
- matriz.slice(1).forEach(function(row,i){var o=pgV2Objeto_(h,row);if(pgV2Norm_(o.OUT_ENVIO)!=="V2")return;
- if(["TRUE","SIM","1"].indexOf(pgV2Norm_(o.OUT_IS_CANCELADO))>=0||/CANCELAD/.test(pgV2Norm_(o.OUT_STATUS))){audit.cancelados++;return;}
- var sku=pgV2Texto_(o["1. ID_Código SKU"]),marca=pgV2Norm_(o["2. INF_Marca"]),grafica=pgV2Grafica_(o.OUT_CODIGO_GRAFICA||o.ORG_ID),destino=pgV2Destino_(o.DESTINO_OUT||o.COL_DESTINO),codigo=pgV2Texto_(o.INFO_MAPA_CODE||o.OUT_MAPA_CODE),nf=pgV2Texto_(o.NF_ITEM),scan=pgV2Texto_(o.INFO_SCAN_ID||o.OUT_SCAN_ID),q=pgV2Numero_(o.QTD_SCAN);
- if(!sku||!marca||!grafica||!destino||!codigo||!scan||q===null){audit.semIdentidade++;return;}
- var key=pgV2Identidade_(marca,grafica,sku,destino,"V2");if(!identidades[key]){audit.semCorrespondencia++;audit.semCorrespondenciaDetalhe=(audit.semCorrespondenciaDetalhe||[]).concat([{linha:i+2,mapa:codigo,marca:marca,grafica:grafica,sku:sku,destino:destino,volume:q}]);return;}
- var mov=JSON.stringify([codigo,scan,sku,nf,marca,grafica,destino,q]);if(seen[mov]){audit.duplicados++;return;}seen[mov]=true;
- var col=pgV2Data_(o.DATA_COLETA||o.COL_DATA_COLETA),ent=pgV2Data_(o.OUT_DATA_CHEGADA_CD),agenda=pgV2Data_(o.DATA_AGEND||o.AGENDAMENTO_COLETA);if(!col||ent<col)ent="";if(col&&col>new Date().toISOString().slice(0,10))col="";if(!col)ent="";
- eventos.push({eventoTPVersao:2,_PG_V2_APP:true,linhaMapa:2000000+i+2,codigoMapa:codigo,nfVenda:nf,marca:marca,grafica:grafica,destino:destino,sku:sku,kit:pgV2Texto_(o["1. ID_Código Kit"]),envio:"V2",envioRaw:"V2",chaveMapa:[marca,destino,grafica,sku,"V2"].join(""),vol:q,volumeSolicitado:q,volumeColetado:col?q:0,dataColeta:col||null,dataEntrega:ent||null,coletaTP:col||null,entregaTP:ent||null,dataAgendada:agenda||null,statusTP:pgV2Texto_(o.COL_STATUS||o.OUT_STATUS),marcaOriginal:o["2. INF_Marca"],graficaOriginal:o.OUT_CODIGO_GRAFICA,destinoOriginal:o.DESTINO_OUT});
- });
- var byKey=Object.create(null);eventos.forEach(function(e){var k=pgV2Identidade_(e.marca,e.grafica,e.sku,e.destino,e.envio);(byKey[k]||(byKey[k]=[])).push(e);});
- Object.keys(identidades).forEach(function(k){var grupo=identidades[k],ev=byKey[k]||[],coletado=ev.reduce(function(s,e){return s+(e.volumeColetado||0);},0),solicitado=ev.reduce(function(s,e){return s+(e.volumeSolicitado||0);},0),datasC=ev.map(function(e){return e.coletaTP;}).filter(Boolean).sort(),datasE=ev.map(function(e){return e.entregaTP;}).filter(Boolean).sort();
- // Never distribute the same physical map volume between PCP and Acabadoras.
- if(grupo.some(function(l){return l._SOURCE==="PCP";})&&grupo.some(function(l){return l._SOURCE==="ACABADORA";})){audit.identidadesAmbiguas=(audit.identidadesAmbiguas||0)+1;return;}
- var restante=coletado,restanteSolicitado=solicitado;
- grupo.forEach(function(l){var total=l.TIRAGEM,real=Math.min(total,restante),sol=Math.min(total,restanteSolicitado);restante-=real;restanteSolicitado-=sol;if(!ev.length&&l.DT_ENTREGA_DG&&l.DT_ENTREGA_DG<=new Date().toISOString().slice(0,10)){real=total;l._PG_V2_COLETA_FONTE="PCP_REAL_SEM_MAPA";}else if(ev.length)l._PG_V2_COLETA_FONTE="APP";
- l["TIRAGEM COLETADA"]=real;l.GIRO_COLETADA_AZ=real;l.VOLUME_AZ=real;l["STATUS COLETA"]=real>=total&&total>0?"Coleta OK":real>0?"Coletado a menos":"Pendente";l.GIRO_STATUS_AY=l["STATUS COLETA"];l["TIRAGEM AGENDADA"]=Math.max(0,sol-real);
- l.DATA_DZ=datasC[datasC.length-1]||(!ev.length?l.DT_ENTREGA_DG:"")||"";l.DATA_EA=datasE[datasE.length-1]||"";l.Coleta_TP=l.DATA_DZ;l.Entrega_TP=l.DATA_EA;
- });
- });
- return {eventos:eventos,auditoria:audit};
+function pgV2CodigoMapaTP_(v) {
+  return pgV2Norm_(v).replace(/[–—−]/g, '-').replace(/\s*-\s*/g, '-');
+}
+
+function pgV2IndexarTransportes_(linhas, hoje) {
+  var indice = Object.create(null);
+  linhas.forEach(function(r) {
+    var codigo = pgV2CodigoMapaTP_(r.map);
+    if (!codigo) return;
+    var mapa = indice[codigo] || (indice[codigo] = { coleta: '', entregas: [] });
+    var coleta = pgV2Data_(r.pick), entrega = pgV2Data_(r.delivery);
+    if (coleta && coleta <= hoje && coleta > mapa.coleta) mapa.coleta = coleta;
+    if (entrega && entrega <= hoje) mapa.entregas.push(entrega);
+  });
+  Object.keys(indice).forEach(function(codigo) {
+    var mapa = indice[codigo];
+    mapa.entrega = mapa.entregas.reduce(function(ultima, d) {
+      return (!mapa.coleta || d >= mapa.coleta) && d > ultima ? d : ultima;
+    }, '');
+    delete mapa.entregas;
+  });
+  return indice;
+}
+
+function pgV2EventosApp_(matriz, linhas, transportes) {
+  var h = (matriz[0] || []).map(pgV2Texto_);
+  ['INFO_MAPA_CODE', '1. ID_Código SKU', '2. INF_Marca', 'QTD_SCAN', 'OUT_ENVIO',
+    'OUT_CODIGO_GRAFICA', 'DESTINO_OUT', 'OUT_IS_CANCELADO', 'OUT_STATUS'].forEach(function(k) {
+    if (h.indexOf(k) < 0) throw Error('V2 APP: cabeçalho ausente ' + k);
+  });
+  var identidades = Object.create(null), vistos = new Set(), eventos = [], porIdentidade = Object.create(null);
+  var audit = { linhasV2: 0, cancelados: 0, semCorrespondencia: 0, duplicados: 0, semIdentidade: 0,
+    semScan: 0, semTransportes: 0, comColeta: 0, comEntrega: 0, solicitados: 0, volumeSolicitado: 0,
+    volumeVinculado: 0, volumeSemCorrespondencia: 0, volumeAmbiguo: 0, volumeAcimaPCP: 0 };
+  linhas.forEach(function(l) {
+    var k = pgV2Identidade_(l.MARCA_FINAL, l.GRAFICA_FINAL, l.SKU, l.CD_MAPA, 'V2');
+    (identidades[k] || (identidades[k] = [])).push(l);
+  });
+  matriz.slice(1).forEach(function(row, i) {
+    if (pgV2Norm_(row[h.indexOf('OUT_ENVIO')]) !== 'V2') return;
+    var o = pgV2Objeto_(h, row);
+    audit.linhasV2++;
+    if (['TRUE', 'SIM', '1'].indexOf(pgV2Norm_(o.OUT_IS_CANCELADO)) >= 0 ||
+        /CANCELAD/.test(pgV2Norm_(o.OUT_STATUS))) { audit.cancelados++; return; }
+    var codigo = pgV2CodigoMapaTP_(o.INFO_MAPA_CODE || o.OUT_MAPA_CODE);
+    var sku = pgV2Texto_(o['1. ID_Código SKU']), marca = pgV2Norm_(o['2. INF_Marca']);
+    var grafica = pgV2Grafica_(o.OUT_CODIGO_GRAFICA || o.ORG_ID);
+    var destino = pgV2Destino_(o.DESTINO_OUT || o.COL_DESTINO);
+    var nf = pgV2Texto_(o.NF_ITEM), scan = pgV2Texto_(o.INFO_SCAN_ID || o.OUT_SCAN_ID);
+    var kit = pgV2Texto_(o['1. ID_Código Kit']), q = pgV2Numero_(o.QTD_SCAN);
+    if (!codigo || q === null) { audit.semIdentidade++; return; }
+    if (q === 0) { audit.semTiragem = (audit.semTiragem || 0) + 1; return; }
+    if (!scan) audit.semScan++;
+    var k = pgV2Identidade_(marca, grafica, sku, destino, 'V2');
+    var movimento = JSON.stringify([codigo, scan || ('LINHA:' + (i + 2)), k, kit, nf, q]);
+    if (vistos.has(movimento)) { audit.duplicados++; return; }
+    vistos.add(movimento);
+    var tp = transportes[codigo], col = tp && tp.coleta || null, ent = tp && tp.entrega || null;
+    if (!tp) audit.semTransportes++;
+    if (col) audit.comColeta++;
+    if (ent) audit.comEntrega++;
+    audit.solicitados++;
+    audit.volumeSolicitado += q;
+    var evento = { eventoTPVersao:2, _PG_V2_APP:true, linhaMapa:2000000+i+2, codigoMapa:codigo,
+      nfVenda:nf, marca:marca, grafica:grafica, destino:destino, sku:sku, kit:kit, envio:'V2', envioRaw:'V2',
+      chaveMapa:sku && marca && grafica && destino ? [marca,destino,grafica,sku,'V2'].join('') : '',
+      vol:q, volumeSolicitado:q, volumeColetado:col?q:0, dataColeta:col, dataEntrega:ent, coletaTP:col,
+      entregaTP:ent, dataAgendada:pgV2Data_(o.DATA_AGEND || o.AGENDAMENTO_COLETA) || null,
+      statusTP:ent?'Entregue':col?'Coletado':'Sem data na Transportes',
+      marcaOriginal:o['2. INF_Marca'], graficaOriginal:o.OUT_CODIGO_GRAFICA, destinoOriginal:o.DESTINO_OUT };
+    eventos.push(evento);
+    if (!evento.chaveMapa || !identidades[k]) {
+      audit.semCorrespondencia++;
+      audit.volumeSemCorrespondencia += q;
+      (audit.semCorrespondenciaDetalhe || (audit.semCorrespondenciaDetalhe = [])).push(
+        {linha:i+2,mapa:codigo,marca:marca,grafica:grafica,sku:sku,destino:destino,volume:q});
+    } else (porIdentidade[k] || (porIdentidade[k] = [])).push(evento);
+  });
+  var alocar = function(eventosGrupo, tipo, grupo) {
+    var campo = tipo === 'coleta' ? 'coletaTP' : 'entregaTP';
+    var fila = eventosGrupo.filter(function(e) { return e[campo]; })
+      .sort(function(a,b) { return a[campo].localeCompare(b[campo]) || a.linhaMapa-b.linhaMapa; });
+    var cursor = 0, saldo = fila.length ? fila[0].volumeSolicitado : 0;
+    grupo.forEach(function(l, pos) {
+      var falta = pos === grupo.length-1 ? Infinity : l.TIRAGEM, parcelas = l._PG_V2_EVENTOS_TP[tipo];
+      while (falta > 0 && cursor < fila.length) {
+        var e = fila[cursor], volume = Math.min(falta, saldo);
+        parcelas.push({data:e[campo], volume:volume, codigoMapa:e.codigoMapa, linhaMapa:e.linhaMapa,
+          chaveMapa:e.chaveMapa, kit:e.kit});
+        falta -= volume; saldo -= volume;
+        if (!saldo && ++cursor < fila.length) saldo = fila[cursor].volumeSolicitado;
+      }
+    });
+  };
+  Object.keys(identidades).forEach(function(k) {
+    var grupo = identidades[k], ev = porIdentidade[k] || [];
+    var solicitado = ev.reduce(function(s,e) { return s+e.volumeSolicitado; },0);
+    var ambiguo = grupo.some(function(l) { return l._SOURCE === 'PCP'; }) &&
+      grupo.some(function(l) { return l._SOURCE === 'ACABADORA'; });
+    grupo.forEach(function(l) { l._PG_V2_EVENTOS_TP = {coleta:[], entrega:[]}; });
+    if (ambiguo) {
+      if (ev.length) {
+        audit.identidadesAmbiguas = (audit.identidadesAmbiguas || 0) + 1;
+        audit.volumeAmbiguo += solicitado;
+      }
+      return;
+    }
+    alocar(ev, 'coleta', grupo);
+    alocar(ev, 'entrega', grupo);
+    var restante = solicitado;
+    grupo.forEach(function(l, pos) {
+      var total = l.TIRAGEM;
+      var sol = pos === grupo.length-1 ? restante : Math.min(total, restante);
+      restante -= sol;
+      var c = l._PG_V2_EVENTOS_TP.coleta, e = l._PG_V2_EVENTOS_TP.entrega;
+      var real = c.reduce(function(s,p) { return s+p.volume; },0);
+      if (ev.length) l._PG_V2_COLETA_FONTE = 'TRANSPORTES';
+      l['TIRAGEM COLETADA'] = real; l.GIRO_COLETADA_AZ = real; l.VOLUME_AZ = real;
+      l['STATUS COLETA'] = real >= total && total > 0 ? 'Coleta OK' : real > 0 ? 'Coletado a menos' : 'Pendente';
+      l.GIRO_STATUS_AY = l['STATUS COLETA'];
+      l['TIRAGEM AGENDADA'] = sol-real;
+      l.DATA_DZ = l.Coleta_TP = c.length ? c[c.length-1].data : '';
+      l.DATA_EA = l.Entrega_TP = e.length ? e[e.length-1].data : '';
+    });
+    audit.volumeVinculado += solicitado;
+    audit.volumeAcimaPCP += Math.max(0, solicitado-grupo.reduce(function(s,l) { return s+l.TIRAGEM; },0));
+  });
+  return {eventos:eventos,auditoria:audit};
 }
 
 var PG_V2_FONTES_DIRETAS_ = {
@@ -1049,7 +1153,9 @@ function pgV2CargaDireta_(){
  var pcp=pgV2AdaptarPCP_(pgV2LerDireto_(p.id,p.aba,p.largura),false,p.cabecalho);
  var acab=pgV2AdaptarPCP_(pgV2LerDireto_(a.id,a.aba,a.largura),true,a.cabecalho);
  var linhas=pcp.linhas.concat(acab.linhas);
- var app=pgV2EventosApp_(pgV2LerDireto_(m.id,m.aba,m.largura),linhas);
+ var hoje=Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+ var transportes=pgV2IndexarTransportes_(pgChLerTransportes_().rows,hoje);
+ var app=pgV2EventosApp_(pgV2LerDireto_(m.id,m.aba,m.largura),linhas,transportes);
  pgV2CargaDiretaMemo_={linhas:linhas,eventos:app.eventos,auditoria:{pcp:pcp.auditoria,acab:acab.auditoria,app:app.auditoria,geradoEm:new Date().toISOString()}};
  return pgV2CargaDiretaMemo_;
 }
