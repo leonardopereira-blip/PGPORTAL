@@ -1,4 +1,4 @@
-name: Conferir arquivos do dashboard ativo
+name: Conferir funil ativo do PGPORTAL
 
 on:
   push:
@@ -49,7 +49,7 @@ jobs:
           fs.writeFileSync(path.join(os.homedir(),'.clasprc.json'), JSON.stringify(auth), {mode:0o600});
           NODE
 
-      - name: Conferir índice e fatias, sem gravar
+      - name: Ler versão ativa e validar renderização
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
@@ -65,37 +65,12 @@ jobs:
           const url=d.entryPoints.find(e=>e.entryPointType==='WEB_APP').webApp.url;
           console.log('PRODUCAO '+JSON.stringify({versao:v,titulo:d.deploymentConfig.description,url}));
           const files=await clasp.files.fetchRemote(v);
-          const head=await clasp.files.fetchRemote();
-          const cfg = fs.readFileSync('.clasp.json','utf8');
-          const scriptId = JSON.parse(cfg).scriptId;
-          const ativo = files.find(f=>f.remotePath==='SalvaJson').source;
-          const folder = ativo.match(/PASTA_CACHE_ID\s*=\s*"([\w-]+)"/)?.[1];
-          if (!folder) throw Error('Pasta ativa não identificada.');
-          console.log('FONTE '+JSON.stringify({mesmaPastaHead:(head.find(f=>f.remotePath==='SalvaJson').source.includes(folder)),atualizaIndice:ativo.includes("DADOS_DASHBOARD_INDICE")}));
-          const client = credentials;
-          async function req(url,params={}) {
-            try { return (await client.request({url,params})).data; }
-            catch(e){ console.log('GOOGLE '+JSON.stringify({status:e.response?.status,reason:e.response?.data?.error?.errors?.[0]?.reason})); return null; }
-          }
-          const base='https://www.googleapis.com/drive/v3/files';
-          const readList = async (q)=> {
-            const r = await req(base,{q,fields:'nextPageToken,files(id,name,trashed,modifiedTime,size)',pageSize:100,supportsAllDrives:true,includeItemsFromAllDrives:true});
-            return r?.files||[];
-          };
-          const rows=await readList("'"+folder+"' in parents and (name contains 'cache_dashboard_' or name contains 'cache_v1_' or name contains 'cache_v2_')");
-          console.log('ALVOS '+JSON.stringify(rows.filter(r=>['cache_dashboard_indice.json','cache_dashboard_mes_2027-01.json','cache_v2_pcp_direto.json','cache_v2_acabadoras_direto.json'].includes(r.name))));
-          const jan=rows.find(r=>r.name==='cache_dashboard_mes_2027-01.json'&&!r.trashed);
-          if(jan){
-            const rev=await req(base+'/'+jan.id+'/revisions',{fields:'revisions(id,size,modifiedTime,md5Checksum)',pageSize:50});
-            console.log('REV '+JSON.stringify(rev));
-          }
-          for (const x of rows.filter(r=>!r.trashed&&r.name==='cache_dashboard_indice.json')) {
-            let idx=await req(base+'/'+x.id,{alt:'media',supportsAllDrives:true});
-            if(typeof idx==='string')idx=JSON.parse(idx);
-            console.log('INDICE '+JSON.stringify({geradoEm:idx?.geradoEm,registros:idx?.registros,meses:idx?.meses?.map(m=>({mes:m.mes,registros:m.registros,v2:m.envios?.V2,presente:rows.some(r=>!r.trashed&&r.name===m.arquivo)}))}));
-          }
-          const manifest=files.find(f=>f.remotePath==='appsscript');
-          console.log('MANIFESTO '+JSON.stringify({execApi:!!JSON.parse(manifest.source).executionApi}));
+          const g=files.find(f=>f.remotePath==='Scripts_Globais_2').source;
+          console.log('FAROL '+JSON.stringify({zeroCinza:g.includes('if (pctVisivel <= 0)'),pendenciaPropria:g.includes('v.saldoMapa'),ayAntigo:g.includes('pendenciasMapaAY'),seriesCinza:g.includes('getCorSeriesFunil(resumo, pct)')}));
+          for(const f of files.filter(x=>['Scripts_Globais_2','Scripts_Eventos_TP','Scripts_Conclusao_SKU'].includes(x.remotePath)))fs.writeFileSync(f.remotePath+'.html',f.source);
+          const t=execFileSync(process.execPath,['--test','--test-name-pattern=Farol:', 'tests/funil-series-finalizadas.test.cjs'],{encoding:'utf8'});
+          console.log(t);
+          if(v <= 200 || !g.includes('getCorSeriesFunil(resumo, pct)'))throw Error('Versão ativa ainda não confirmou a correção de Séries finalizadas.');
           NODE
       - name: Apagar credencial temporária
         if: always()
