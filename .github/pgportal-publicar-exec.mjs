@@ -3,6 +3,8 @@
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
+import path from 'node:path';
+import os from 'node:os';
 import {initAuth} from '../node_modules/@google/clasp/build/src/auth/auth.js';
 import {initClaspInstance} from '../node_modules/@google/clasp/build/src/core/clasp.js';
 
@@ -71,27 +73,81 @@ if(candidatos.length!==1) {
 }
 const existente=candidatos[0];
 const versaoAnterior=existente.deploymentConfig?.versionNumber;
-// Confere fontes da versão ativa antes de substituí-la: nenhuma edição externa inédita.
 const fontesAtivas=await clasp.files.fetchRemote(versaoAnterior);
-for (const f of fontesAtivas) {
-  const esperado=hash(f.source);
-  if(base.files[f.type+':'+f.remotePath]===esperado) continue;
-  const arquivo=f.remotePath+({HTML:'.html',SERVER_JS:'.js',JSON:'.json'}[f.type]||'');
-  const commits=execFileSync('git',['log','--format=%H',pedido.commit_validado,'--',arquivo],{encoding:'utf8'}).trim().split(/\s+/).filter(Boolean);
-  const conhecido=commits.some(c=>{
-    try {return hash(execFileSync('git',['show',c+':'+arquivo],{encoding:'utf8',maxBuffer:20*1024*1024,stdio:['ignore','pipe','ignore']}).trimEnd())===hash(f.source.trimEnd());} catch {return false;}
-  });
-  if(!conhecido) throw Error('Versão ativa contém fonte não conciliada: '+arquivo+'. Publicação interrompida.');
+const titulo=String(pedido.titulo_versao||'').trim();
+if(!/^[\p{L}\p{N} .+º-]{3,75} \(Nardo\)$/u.test(titulo))throw Error('Nomenclatura inválida.');
+const chave=f=>f.type+':'+f.remotePath;
+const {files:dev}=await clasp.files.collectLocalFiles();
+const antesDev=mapa(dev), antesProd=mapa(fontesAtivas);
+const local=new Map(dev.map(f=>[chave(f),f]));
+if(!mesmoMapa(antesDev,base.files)||Object.keys(antesDev).length!==Object.keys(antesProd).length||
+   Object.keys(antesDev).some(k=>!(k in antesProd)))throw Error('Estrutura de fontes divergente; nada alterado.');
+const rev=pedido.base_do_patch;
+if(!/^[0-9a-f]{40}$/.test(rev)||!Array.isArray(pedido.arquivos_do_patch)||!pedido.arquivos_do_patch.length)
+  throw Error('Escopo de publicação ausente.');
+execFileSync('git',['merge-base','--is-ancestor',rev,pedido.commit_validado]);
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'pgportal-escopo-'));
+const permitidos=new Set(pedido.arquivos_do_patch);
+const ler=(ref,nome)=>execFileSync('git',['show',ref+':'+nome],{encoding:'utf8',maxBuffer:8*1024*1024,stdio:['ignore','pipe','pipe']}).replace(/\r\n/g,'\n');
+const arquivos=fontesAtivas.map(f=>{
+  if(!permitidos.has(chave(f)))return f;
+  const nome=path.relative(process.cwd(),path.resolve(local.get(chave(f)).localPath));
+  if(nome.includes('/')||!/\.(js|html|gs)$/.test(nome))throw Error('Arquivo fora das fontes do portal.');
+  const base=ler(rev,nome), novo=ler(pedido.commit_validado,nome);
+  if(hash(base)===hash(novo))throw Error('Escopo sem alteração em '+nome);
+  if(hash(f.source)===hash(novo))return f;
+  const args=['prod','base','dev'].map(p=>path.join(tmp,p));
+  [String(f.source).replace(/\r\n/g,'\n'),base,novo].forEach((src,i)=>fs.writeFileSync(args[i],src));
+  try{return {...f,source:execFileSync('git',['merge-file','-p','--diff3',...args],
+       {encoding:'utf8',maxBuffer:8*1024*1024,stdio:['ignore','pipe','pipe']})};}
+  catch{throw Error('Conflito em '+nome+' ao aplicar a correção sobre produção. Nada publicado.');}
+});
+const esperado=mapa(arquivos);
+const diff=Object.keys(esperado).filter(k=>esperado[k]!==antesProd[k]);
+if(!diff.length||diff.some(k=>!permitidos.has(k)))throw Error('Nenhuma mudança aprovada ou mudança fora do escopo.');
+const escrever=lista=>lista.forEach(f=>fs.writeFileSync(local.get(chave(f)).localPath,f.source,'utf8'));
+const remoto=async()=>mapa(await clasp.files.fetchRemote());
+const conferirMain=()=>{
+  const sha=execFileSync('git',['ls-remote','origin','refs/heads/main'],{encoding:'utf8'}).trim().split(/\s+/)[0];
+  if(sha!==process.env.GITHUB_SHA)throw Error('Main mudou; publicação interrompida.');
+};
+let iniciou=false, novaVersao;
+try {
+  escrever(arquivos);
+  if(!mesmoMapa(mapa((await clasp.files.collectLocalFiles()).files),esperado))throw Error('Snapshot local não conferiu.');
+  const teste=execFileSync(process.execPath,[
+    '--test','--test-name-pattern=Farol:|Transportes C/G/Z|Pedido de mapa|De-para',
+    'tests/funil-series-finalizadas.test.cjs','tests/v2-transportes-funil.test.cjs'
+  ],{encoding:'utf8',maxBuffer:4*1024*1024,stdio:['ignore','pipe','pipe']});
+  const n=Number(teste.match(/# pass (\d+)/)?.[1]||0);
+  if(n!==4)throw Error('Regressões esperadas não foram executadas.');
+  resumo('Quatro testes passaram sobre a versão ativa. Escopo: '+diff.join(', '));
+  conferirMain();
+  if(!mesmoMapa(await remoto(),antesDev))throw Error('DEV mudou durante a preparação; nada publicado.');
+  iniciou=true;
+  await clasp.files.push();
+  if(!mesmoMapa(await remoto(),esperado))throw Error('Snapshot temporário não conferiu.');
+  novaVersao=await clasp.project.version(titulo);
+  if(!mesmoMapa(mapa(await clasp.files.fetchRemote(novaVersao)),esperado))
+    throw Error('A versão criada não corresponde às fontes aprovadas.');
+} finally {
+  escrever(dev);
+  if(iniciou){
+    const atual=await remoto();
+    if(mesmoMapa(atual,esperado))await clasp.files.push();
+    else if(!mesmoMapa(atual,antesDev))throw Error('HEAD mudou durante a operação; restauração automática bloqueada.');
+    if(!mesmoMapa(await remoto(),antesDev))throw Error('DEV não foi restaurado; /exec não foi alterado.');
+    resumo('DEV restaurado e relido; somente o escopo aprovado foi incluído na versão.');
+  }
+  fs.rmSync(tmp,{recursive:true,force:true});
 }
-resumo('Fontes da versão ativa conferidas no histórico validado do GitHub.');
-
-const titulo = typeof pedido.titulo_versao === 'string' ? pedido.titulo_versao.trim() : '';
-if (titulo && !/^[\p{L}\p{N} .+º-]{3,75} \(Nardo\)$/u.test(titulo))
-  throw Error('Título fora do padrão solicitado.');
-const descricaoVersao = titulo || ('PGPORTAL filtros por serie e planejado D-1 · commit '+pedido.commit_validado.slice(0,7));
-const novaVersao=await clasp.project.version(descricaoVersao);
-const descricao=titulo ? ('Versão '+novaVersao+' - '+titulo) : descricaoVersao;
-await conferir(); // Alteracao concorrente apos criar a versao bloqueia o redeploy.
+await conferir();
+conferirMain();
+const confirmaAntes=(await clasp.project.listDeployments()).results.find(d=>d.deploymentId===existente.deploymentId);
+if(confirmaAntes?.deploymentConfig?.versionNumber!==versaoAnterior||
+   confirmaAntes?.deploymentConfig?.description!==pedido.descricao_ativa_esperada)
+  throw Error('Implantação mudou durante a preparação; nada publicado.');
+const descricao='Versão '+novaVersao+' - '+titulo;
 const resultado=await clasp.project.deploy(descricao,existente.deploymentId,novaVersao);
 if(resultado.deploymentId!==existente.deploymentId ||
    resultado.deploymentConfig?.versionNumber!==novaVersao)
@@ -100,5 +156,5 @@ const depois=await clasp.project.listDeployments();
 const ativo=(depois.results||[]).find(d=>d.deploymentId===existente.deploymentId);
 if(ativo?.deploymentConfig?.versionNumber!==novaVersao)
   throw Error('Implantacao atualizada, mas releitura da versao nao confirmou.');
-resumo('Publicado em /exec: versao '+novaVersao+' (anterior '+versaoAnterior+').');
+resumo('Publicado em /exec: versao '+novaVersao+' (anterior '+versaoAnterior+'). '+descricao);
 resumo('Implantacao existente preservada. Sem alterar outras implantacoes. Commit '+pedido.commit_validado+'.');

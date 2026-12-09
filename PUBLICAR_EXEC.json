@@ -1,11 +1,18 @@
 {
-  "solicitado_em": "2026-12-09T14:20:49.137Z",
+  "solicitado_em": "2026-12-09T14:23:23.918Z",
   "autorizado": true,
   "commit_validado": "b016a27874376a8a88624cafcef72608e0910a14",
-  "versao_ativa_esperada": 156,
-  "descricao_ativa_esperada": "Versão 156 - Calendario de entregas 2 (Nardo)",
+  "versao_ativa_esperada": 199,
+  "descricao_ativa_esperada": "Versão 199 - Donos de Gráfica V2 (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Conferir a versão ativa do PGPORTAL, o destino e o escopo antes de publicar a correção de Funil e Transportes V2 solicitada pelo Leonardo.",
-  "somente_inspecao": true,
-  "titulo_versao": "Funil e Transportes V2 (Nardo)"
+  "motivo": "Pedido explícito do Leonardo: publicar Funil e Transportes V2 no /exec existente, sem mudanças não relacionadas, com nomenclatura (Nardo).",
+  "somente_inspecao": false,
+  "titulo_versao": "Funil e Transportes V2 (Nardo)",
+  "base_do_patch": "75b29f43f0f799c275c275e8b81687b758a4ad8e",
+  "arquivos_do_patch": [
+    "SERVER_JS:Code",
+    "SERVER_JS:ChamadosPortal",
+    "HTML:Scripts_Eventos_TP",
+    "HTML:Scripts_Globais_2"
+  ]
 }
