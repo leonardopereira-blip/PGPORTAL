@@ -1,4 +1,4 @@
 {
-  "solicitado_em": "2026-12-09T18:18:03.878Z",
-  "motivo": "Preparar apenas a regra de vínculo com OP da V2 principal e instalar a validação no gerador recorrente. Preservar todo o resto e não alterar a implantação pela etapa DEV."
+  "solicitado_em": "2026-12-09T21:22:22.143Z",
+  "motivo": "Somente DEV: exportação da base canônica do PGPORTAL em Sheets privado, com datas PCP, mapa, XML e TP; não altera o /exec."
 }

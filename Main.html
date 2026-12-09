@@ -552,6 +552,8 @@ window.exportarSkusFiltradosSheets = function() {
             window.PG_DASHBOARD_RESTO=estado.tentativa;
         }
 
+        window.pgIniciarLegadoDashboard=pgIniciarLegadoDashboard;
+
         // Sem V2 ativa, mantém o carregamento completo original.
         async function carregarDashboardPorMes(aviso) {
             // Sem indice atual confirmado, uma copia anterior nao prova a geracao servida.

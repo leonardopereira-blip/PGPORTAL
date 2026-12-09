@@ -200,3 +200,301 @@
     };
 })();
 </script>
+
+<script>
+(function () {
+    'use strict';
+    const texto = v => {
+        const s = String(v ?? '').trim();
+        return !s || /^(?:#(?:REF!|N\/A|VALUE!|ERROR!)|-|N\/A|NULL|UNDEFINED)$/i.test(s) ? '' : s;
+    };
+    const normal = v => texto(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g,' ');
+    const mapaId = v => normal(v).replace(/[–—]/g,'-');
+    const data = (v) => {
+        const s = texto(v);
+        const iso = /^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(s);
+        const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+        const d = iso ? iso[1] : br ? [br[3],br[2].padStart(2,'0'),br[1].padStart(2,'0')].join('-') : '';
+        if(!d)return '';
+        const t = new Date(d+'T00:00:00Z');
+        return Number.isFinite(t.getTime())&&t.toISOString().slice(0,10)===d?d:'';
+    };
+    const serial = d => d ? (Date.parse(d+'T00:00:00Z')-Date.UTC(1899,11,30))/86400000 : '';
+    const numero = v => {
+        if(v==null||v===''||(typeof v!=='number'&&typeof v!=='string'))return null;
+        let s=typeof v==='number'?v:texto(v);
+        if(typeof s==='string'){
+            if(!s||!/^[-\d.,]+$/.test(s))return null;
+            if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');
+        }
+        const n=Number(s);return Number.isFinite(n)&&n>=0?n:null;
+    };
+    const escolher=(l, nomes)=>nomes.map(k=>texto(l[k])).find(Boolean)||'';
+    const nfs = value => [...new Set(texto(value).split(/\s*(?:\/|;|,|\n|\|)\s*/).map(x=>x.replace(/^NF\s*[:#]?\s*/i,'').trim())
+        .filter(x=>/^\d{1,9}$/.test(x)&&/[1-9]/.test(x)).map(x=>x.replace(/^0+(?=\d)/,'')))];
+    const chave = (p, envio) => JSON.stringify([...p.map(normal),normal(envio)]);
+    const chaveBase = (id,l) => chave(id.partes,id.envio||l.Envio);
+    const maxData = a => a.filter(Boolean).sort().at(-1)||'';
+    const dataTP=(s,hoje)=>{const d=data(s);return d&&d<=hoje?d:'';};
+    const rpc = (metodo,...args)=>new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[metodo](...args));
+    const pause = ms=>new Promise(r=>setTimeout(r,ms));
+    async function retry(fn) {
+        for(let i=0;;i++){
+            try{return await fn();}
+            catch(e){
+                const m=String(e?.message||e);
+                if(i>=3||/conta da Arco|não pertence|base do portal mudou|estrutura .* inválida|cabeçalho|privada/i.test(m))throw e;
+                await pause(1100*(2**i));
+            }
+        }
+    }
+    function fisicosDoMapa(mapa){
+        if(Array.isArray(mapa?.__linhasFisicas))return mapa.__linhasFisicas;
+        if(Array.isArray(mapa?.__eventosTPAtuais))return mapa.__eventosTPAtuais;
+        return [];
+    }
+    function indiceParcelas(linhas,mapa,hoje) {
+        const porRota=new Map(), porLinha=new Map(), ids=new Map(), eventos=new Set();
+        const incluir=(c,l)=>{const a=porRota.get(c)||[];a.push(l);porRota.set(c,a);};
+        linhas.forEach(l=>{
+            const id=window.pgIdentidadeOperacionalTPLinha(l);
+            const key=id.partes.every(Boolean)&&id.envio?chaveBase(id,l):'';
+            const kit=normal(escolher(l,['KIT','COD KIT','CÓDIGO KIT','COD_KIT']));
+            const v2=normal(l.ENVIO||l.Envio)==='V2';
+            ids.set(l,{id,kit,key,v2});
+            porLinha.set(l,[]);
+            if(key)incluir(key,l);
+        });
+        const ref=new Map();
+        for(const l of linhas){
+            const spec=ids.get(l);
+            if(!spec.v2||l._PG_V2_MAPA_VINCULO_VALIDADO!==true)continue;
+            for(const e of ['coleta','entrega'].flatMap(t=>l._PG_V2_EVENTOS_TP?.[t]||[])){
+                if(!e.codigoMapa||!e.linhaMapa)continue;
+                const k=JSON.stringify([mapaId(e.codigoMapa),e.linhaMapa]);
+                if(!ref.has(k))ref.set(k,new Set());
+                ref.get(k).add(l);
+            }
+        }
+        for(const e of fisicosDoMapa(mapa)){
+            const codigo=mapaId(e?.codigoMapa), forma=normal(e?.envio||e?.envioRaw);
+            const p=[e?.marca,e?.grafica,e?.sku,e?.destino].map(normal);
+            if(!codigo||!Number.isSafeInteger(e.linhaMapa)||e.linhaMapa<2||!forma||!p.every(Boolean)||
+                /CANCELAD/.test(normal(e.statusTP)))continue;
+            const key=JSON.stringify([codigo,e.linhaMapa,chave(p,forma)]);
+            if(eventos.has(key))continue;
+            eventos.add(key);
+            const vinc=ref.get(JSON.stringify([codigo,e.linhaMapa]));
+            const v2=e._PG_V2_APP||forma==='V2';
+            if(v2&&e._PG_V2_MAPA_VINCULO_VALIDADO!==true)continue;
+            let candidatos=porRota.get(chave(p,forma))||[];
+            if(v2)candidatos=candidatos.filter(l=>l._PG_V2_MAPA_VINCULO_VALIDADO===true);
+            if(vinc){if(vinc.size!==1)continue;candidatos=candidatos.filter(l=>vinc.has(l));}
+            const kit=normal(e.kit);
+            if(kit)candidatos=candidatos.filter(l=>!ids.get(l).kit||ids.get(l).kit===kit||ids.get(l).id.partes[2]===kit);
+            if(candidatos.length!==1)continue; // não distribui mapa entre OPs/linhas indistinguíveis
+            const l=candidatos[0];
+            porLinha.get(l).push({
+                codigo, nf:nfs(e.nfVenda), sku:p[2], dest:e.destino, graf:e.grafica,
+                col:dataTP(e.coletaTP,hoje), ent:dataTP(e.entregaTP,hoje),
+                solicitada:numero(e.volumeSolicitado), coletada:numero(e.volumeColetado),
+                vinculoV2:v2
+            });
+        }
+        return {porLinha,ids};
+    }
+    function agrupar(linhas,mapa,hoje,datas) {
+        const {porLinha,ids}=indiceParcelas(linhas,mapa,hoje);
+        return linhas.map(l=>{
+            const spec=ids.get(l), dest=texto(window.pgValorFiltroProducao(l,'CD Destino'));
+            const sku=texto(spec.id.partes[2]);
+            const init=[texto(window.pgValorFiltroProducao(l,'Gráfica')),
+                escolher(l,['MARCA_FINAL','UNIDADE','MARCA']),dest,
+                dest?(window.pgEhDestinoAcabadora(l)?'Acabadora':'CD destino'):'',
+                ...datas.map(k=>serial(data(l[k])))];
+            const esp=numero(spec.id.acabadora?l['TIRAGEM A ENTREGAR (total por CD)']:l.TIRAGEM);
+            const previstas = new Map();
+            for(const e of porLinha.get(l)){
+                if(!previstas.has(e.codigo))previstas.set(e.codigo,[]);
+                previstas.get(e.codigo).push(e);
+            }
+            const movimentos=[];
+            for(const [codigo,es] of previstas){
+                const nf=[...new Set(es.flatMap(e=>e.nf))];
+                const col=maxData(es.map(e=>e.col)), ent=maxData(es.map(e=>e.ent));
+                // Uma NF não autoriza interpretar uma coleta parcial como se fosse o volume total da nota.
+                const fiscalColetado=!!col&&es.every(e=>e.col&&e.solicitada>0&&e.coletada!==null&&
+                    Math.abs(e.solicitada-e.coletada)<=1e-7);
+                const destFiscal=[...new Set(es.map(e=>texto(e.dest)).filter(Boolean))];
+                const grafFiscal=[...new Set(es.map(e=>texto(e.graf)).filter(Boolean))];
+                const provas=nf.map(n=>({chave:destFiscal.length===1&&grafFiscal.length===1&&sku?[codigo,n,sku,destFiscal[0],grafFiscal[0]]:null,itens:[]}));
+                if(!nf.length&&destFiscal.length===1&&grafFiscal.length===1&&sku)provas.push({chave:[codigo,'',sku,destFiscal[0],grafFiscal[0]],itens:[],descobrir:true});
+                movimentos.push({codigo,nf,col,ent:ent&&(!col||ent>=col)?ent:'',fiscalColetado,provas});
+            }
+            const campos = !movimentos.length&&(l.Coleta_TP||l.Entrega_TP||l.DATA_DZ||l.DATA_EA||l._PG_V2_EVENTOS_TP?.coleta?.length||l._PG_V2_EVENTOS_TP?.entrega?.length)
+                ? window.pgVolumesColetaUnificadosV37?.(l,hoje) : null;
+            const comData=(campo,eventos)=>maxData([
+                dataTP(campos?.[campo],hoje), ...(campos?.[eventos]||[]).map(e=>dataTP(e.data,hoje))]);
+            const col = movimentos.length?'':comData('coletaTP','eventosColetaTP');
+            const ent = movimentos.length?'':comData('entregaTP','eventosEntregaTP');
+            const nota = ['SKU: '+sku,spec.kit?'Kit: '+spec.kit:'',spec.id.envio?'Envio: '+spec.id.envio:'',
+                l.CICLO?'Ciclo: '+l.CICLO:'',spec.id.fonte, l._PG_V2_LINHA_ORIGEM||l._PG_TP_LINHA?'Linha PCP: '+(l._PG_V2_LINHA_ORIGEM||l._PG_TP_LINHA):'',
+                esp!==null?'Tiragem PCP: '+esp:''].filter(Boolean).join(' | ').slice(0,970);
+            return {init,esp,movimentos,col,ent:ent&&(!col||ent>=col)?ent:'',nota};
+        });
+    }
+    function conferirTransportes(grupos,codigos,datas){
+        if(!Array.isArray(datas)||datas.length!==codigos.length)throw Error('As datas de Transportes não conferiram.');
+        const tp=new Map(codigos.map((c,i)=>[c,datas[i]]));
+        for(const l of grupos)for(const m of l.movimentos){
+            const [col,ent]=tp.get(m.codigo)||[];
+            // Não injeta uma data posterior ao snapshot nem usa previsão para preencher coleta ou entrega.
+            if(m.col!==col){m.col='';m.fiscalColetado=false;m.tpDiverge=!!col;}
+            if(m.ent!==ent)m.ent='';
+        }
+    }
+    function lotesFiscais(grupos){
+        const mapas=new Map();
+        for(const l of grupos)for(const m of l.movimentos)for(const p of m.provas){
+            if(!p.chave)continue;
+            const k=JSON.stringify(p.chave);
+            if(!mapas.has(p.chave[0]))mapas.set(p.chave[0],new Map());
+            const a=mapas.get(p.chave[0]);
+            if(!a.has(k))a.set(k,{chave:p.chave,destinos:[]});
+            a.get(k).destinos.push(p);
+        }
+        const lotes=[];
+        let atual=[], cod=new Set();
+        for(const entradas of mapas.values())for(const e of entradas.values()){
+            if(atual.length>=120||(!cod.has(e.chave[0])&&cod.size===12)){lotes.push(atual);atual=[];cod=new Set();}
+            atual.push(e);cod.add(e.chave[0]);
+        }
+        if(atual.length)lotes.push(atual);
+        return lotes;
+    }
+    function preencherLote(lote,result){
+        if(!Array.isArray(result)||result.length!==lote.length)throw Error('Resposta fiscal não confere com os itens consultados.');
+        lote.forEach((p,i)=>{
+            if(!Array.isArray(result[i]?.notas))throw Error('Resposta fiscal de um mapa não conferiu.');
+            for(const a of p.destinos){
+                if(a.descobrir){a.notas=result[i].notas;a.incerta=result[i].incerta===true;}
+                else a.itens=result[i].notas.find(n=>n.nf===a.chave[1])?.itens||[];
+            }
+        });
+    }
+    function finalizarLinhas(grupos){
+        for(const g of grupos)for(const m of g.movimentos){
+            const busca=m.provas.find(p=>p.descobrir);
+            if(!busca)continue;
+            m.semNFCerteza=!busca.incerta;
+            m.nf=(busca.notas||[]).map(p=>p.nf);
+            m.provas=(busca.notas||[]).map(p=>({itens:p.itens}));
+        }
+        const provas=new Map();
+        for(const g of grupos)for(const m of g.movimentos)for(const p of m.provas){
+            for(const [hash,q] of p.itens){
+                if(typeof hash!=='string'||!Number.isFinite(q))continue;
+                const usos=provas.get(hash)||new Set();usos.add(p);provas.set(hash,usos);
+            }
+        }
+        for(const g of grupos)for(const m of g.movimentos){
+            m.quant=m.provas.map(p=>{
+                if(!p.itens.length||p.itens.some(([h,q])=>provas.get(h)?.size!==1||!Number.isFinite(q)||q<=0))return null;
+                return [...new Map(p.itens).values()].reduce((a,b)=>a+b,0);
+            });
+        }
+        const rows=[];
+        const etiqueta=(q,esp,col)=>{
+            const d=q-esp;
+            if(Math.abs(d)<=1e-7)return col?'Coleta ok':'Mapa ok';
+            return (col?'Coletado':'Mapa solicitado')+(d<0?' a menos':' a mais');
+        };
+        let comQuantidade=0;
+        for(const g of grupos){
+            if(!g.movimentos.length){
+                rows.push([...g.init,'','','','',serial(g.col),serial(g.ent),g.nota]);continue;
+            }
+            const todos=g.movimentos.every(m=>m.nf.length&&m.quant.every(q=>q!==null));
+            const existeColeta=g.movimentos.some(m=>m.col);
+            const parcial=g.movimentos.some(m=>m.tpDiverge||(m.col&&!m.fiscalColetado));
+            const total=g.movimentos.filter(m=>!existeColeta||m.fiscalColetado)
+              .reduce((a,m)=>a+m.quant.reduce((n,q)=>n+(q??0),0),0);
+            const status=todos&&!parcial&&g.esp!==null&&g.esp>0?etiqueta(total,g.esp,existeColeta):'';
+            for(const m of g.movimentos){
+                if(!m.nf.length){
+                    rows.push([...g.init,m.codigo,'','',m.semNFCerteza===false?'':'Mapa sem NF',serial(m.col),serial(m.ent),g.nota]);continue;
+                }
+                m.nf.forEach((nf,i)=>{
+                    const q=m.quant[i];
+                    if(q!==null)comQuantidade++;
+                    rows.push([...g.init,m.codigo,nf,q??'',status,serial(m.col),serial(m.ent),g.nota]);
+                });
+            }
+        }
+        return {rows,comQuantidade};
+    }
+    window.pgAuditoriaBaseMotor={agrupar,lotesFiscais,preencherLote,finalizarLinhas,conferirTransportes,serial,data,nfs};
+
+    let job=null;
+    window.pgGerarAuditoriaPortalSheets=async function(botao){
+        if(botao.disabled)return;
+        const label=botao.textContent;
+        const aviso=document.getElementById('pgAuditoriaSheetsStatus');
+        const dizer=s=>{if(aviso)aviso.textContent=s;};
+        botao.disabled=true;
+        try{
+            const current=window.PG_DASHBOARD_INDICE;
+            if(!current?.geradoEm||!window.dadosGlobais?.length)throw Error('Aguarde a base do portal carregar.');
+            if(!job||job.geracao!==current.geradoEm){
+                if(!window.PG_DASHBOARD_TOTAL_COMPLETO){
+                    const ciclos=window.PG_CARGA_CICLOS;
+                    if(ciclos&&!ciclos.tentativa)window.pgIniciarLegadoDashboard?.(ciclos);
+                    if(ciclos?.tentativa){dizer('Carregando a base completa…');await ciclos.tentativa;}
+                }
+                if(!window.PG_DASHBOARD_TOTAL_COMPLETO||!window.dadosGlobais.length||window.PG_DASHBOARD_INDICE?.geradoEm!==current.geradoEm)
+                    throw Error('A base completa ainda não está disponível. Nenhuma planilha parcial foi criada.');
+                dizer('Conferindo as datas e os mapas da base…');
+                const mapa=await window.pgCarregarMapaTPCache();
+                if(!mapa||!window.pgStatusMapaTP().disponivel)throw Error('A base de mapas ainda não está disponível.');
+                const datas=await retry(()=>rpc('pgAudCabecalhoPortal',current.geradoEm,current.registros));
+                const grupos=agrupar(window.dadosGlobais,mapa,dtHojeISO,datas);
+                const codigos=[...new Set(grupos.flatMap(g=>g.movimentos.map(m=>m.codigo)))];
+                if(codigos.length)conferirTransportes(grupos,codigos,await retry(()=>rpc('pgAudTransportesPortal',current.geradoEm,codigos)));
+                job={geracao:current.geradoEm,total:current.registros,nonce:(globalThis.crypto?.randomUUID?.() || 'pg-'+Date.now()+'-'+Math.random().toString(36).slice(2)),datas,grupos,lotes:lotesFiscais(grupos),fiscal:0,cursor:0};
+            }
+            while(job.fiscal<job.lotes.length){
+                const p=job.lotes[job.fiscal];
+                dizer('Conferindo XML dos mapas ('+(job.fiscal+1)+'/'+job.lotes.length+')…');
+                const fiscal=await retry(()=>rpc('pgAudFiscalPortal',job.geracao,p.map(x=>x.chave)));
+                preencherLote(p,fiscal);
+                if(++job.fiscal%12===0)await pause(1200);
+            }
+            if(!job.plan)job.plan=finalizarLinhas(job.grupos);
+            if(!job.token){
+                const ab=await retry(()=>rpc('pgAudIniciarSheets',job.geracao,job.total,job.nonce,job.datas,job.plan.rows.length,job.grupos.length));
+                job.token=ab.token;job.cursor=ab.proximo;
+            }
+            const start=job.cursor, completo=job.plan.rows.length;
+            while(job.cursor<completo){
+                const pos=job.cursor;
+                const linhas=job.plan.rows.slice(pos,pos+250);
+                dizer('Gravando no Sheets ('+pos.toLocaleString('pt-BR')+'/'+completo.toLocaleString('pt-BR')+' linhas)…');
+                const proximo=await retry(()=>rpc('pgAudEscreverSheets',job.token,pos,linhas));
+                if(proximo!==pos+linhas.length)throw Error('Não foi possível verificar a posição do último lote.');
+                job.cursor=proximo;
+                if((job.cursor-start)%2500===0)await pause(1000);
+            }
+            const out=await retry(()=>rpc('pgAudFinalizarSheets',job.token));
+            if(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+\/edit$/.test(out?.url||'')&&out.linhas===completo){
+                dizer('Planilha pronta: ');
+                const link=document.createElement('a');link.href=out.url;link.target='_blank';link.rel='noopener noreferrer';
+                link.className='underline font-bold';link.textContent='Abrir Google Sheets';
+                aviso?.appendChild(link);
+                job=null;
+            }else throw Error('A confirmação final da planilha não conferiu.');
+        }catch(e){
+            dizer(String(e?.message||e)+(job?' Clique no botão para retomar nesta aba.':''));
+        }finally{botao.disabled=false;botao.textContent=label;}
+    };
+})();
+</script>
