@@ -1476,6 +1476,41 @@ function pgAudNotaMapeada_(pedido, docs, canceladas) {
 function pgAudHash_(s){
   return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,s)).replace(/=+$/,'');
 }
+// Faz triagem por blocos. A maioria dos mapas contém só referência, não o XML original.
+function pgAudInventarioFiscal(geracao,inicio) {
+  pgAudEmail_();pgAudIndice_(geracao);
+  if(!Number.isSafeInteger(inicio)||inicio<2||inicio>60001)throw Error('Posição do inventário fiscal inválida.');
+  var bloco=120, fim=inicio+bloco-1, aba="'output_records'!";
+  var meta=Sheets.Spreadsheets.get(PG_AUD_APP_ID_,{ranges:[aba+'D1'],fields:'sheets(properties(title,gridProperties(rowCount)))'});
+  var max=meta.sheets?.find(function(s){return s.properties?.title==='output_records';})?.properties?.gridProperties?.rowCount;
+  if(!Number.isSafeInteger(max)||max<1)throw Error('Não foi possível conferir o tamanho da base fiscal.');
+  if(inicio>max)return {mapas:[],canceladas:[],proximo:null};
+  fim=Math.min(fim,max);
+  var rs=Sheets.Spreadsheets.Values.batchGet(PG_AUD_APP_ID_,{ranges:[aba+'D'+inicio+':D'+fim,aba+'S'+inicio+':S'+fim],
+    valueRenderOption:'UNFORMATTED_VALUE'}).valueRanges||[];
+  if(rs.length!==2)throw Error('O inventário fiscal não recebeu as duas colunas do APP.');
+  var d=rs[0].values||[], s=rs[1].values||[], canceladas=new Set();
+  var encontrados=d.map(function(row,i){
+    var mapa=pgAudMapa_(row[0]), bruto=String(s[i]?.[0]||'').trim();
+    if(!mapa||!bruto||bruto==='[]')return null;
+    var xml=false;
+    try {
+      var ns=JSON.parse(bruto);
+      if(Array.isArray(ns)) ns.forEach(function(n){
+        if(typeof n?.xmlNF!=='string'||!n.xmlNF.trim().startsWith('<'))return;
+        xml=true;
+        if(/110111|CANCELAD/i.test(String(n.status||''))||n.cancelado===true||n.cancelada===true||
+          /<\s*(?:\w+:)?tpEvento[^>]*>\s*110111\s*</i.test(n.xmlNF)){
+          var d=pgAudLerXml_(n.xmlNF);
+          var ch=d&&(d.cancelada||d.chave);
+          if(ch)canceladas.add(pgAudHash_(ch));
+        }
+      });
+    }catch(e){}
+    return [mapa,xml];
+  }).filter(Boolean);
+  return {mapas:encontrados,canceladas:[...canceladas],proximo:fim<max?fim+1:null};
+}
 function pgAudFiscalPortal(geracao, consultas) {
   pgAudEmail_(); pgAudIndice_(geracao);
   if (!Array.isArray(consultas) || !consultas.length || consultas.length>120) throw Error('Lote fiscal inválido.');
@@ -1527,7 +1562,7 @@ function pgAudFiscalPortal(geracao, consultas) {
     var nums=p.nf?[p.nf]:[...new Set(lista.map(function(d){return d.nf;}))];
     var notas=nums.map(function(n){
       return {nf:n,itens:pgAudNotaMapeada_({nf:n,sku:p.sku,destino:p.destino,grafica:p.grafica},lista,canceladas)
-        .map(function(i){return [pgAudHash_(i[0]+':'+i[1]),i[2]];})};
+        .map(function(i){return [pgAudHash_(i[0]+':'+i[1]),i[2],pgAudHash_(i[0])];})};
     }).filter(function(n){return p.nf||n.itens.length;});
     return {notas:notas,incerta:registroEmS.has(p.mapa)};
   });

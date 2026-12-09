@@ -1,4 +1,4 @@
 {
-  "solicitado_em": "2026-12-09T21:22:22.143Z",
-  "motivo": "Somente DEV: exportação da base canônica do PGPORTAL em Sheets privado, com datas PCP, mapa, XML e TP; não altera o /exec."
+  "solicitado_em": "2026-12-09T21:24:47.281Z",
+  "motivo": "DEV: triagem fiscal em blocos, sem consultar mapas sem XML original, com exclusão de cancelamentos cruzados. /exec não será alterado."
 }

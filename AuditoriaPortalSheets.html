@@ -353,10 +353,14 @@
             if(m.ent!==ent)m.ent='';
         }
     }
-    function lotesFiscais(grupos){
+    function lotesFiscais(grupos,inventario){
         const mapas=new Map();
         for(const l of grupos)for(const m of l.movimentos)for(const p of m.provas){
             if(!p.chave)continue;
+            if(inventario && inventario.get(p.chave[0])!==true){
+                if(p.descobrir)p.incerta=inventario.has(p.chave[0]);
+                continue;
+            }
             const k=JSON.stringify(p.chave);
             if(!mapas.has(p.chave[0]))mapas.set(p.chave[0],new Map());
             const a=mapas.get(p.chave[0]);
@@ -372,13 +376,14 @@
         if(atual.length)lotes.push(atual);
         return lotes;
     }
-    function preencherLote(lote,result){
+    function preencherLote(lote,result,canceladas=new Set()){
         if(!Array.isArray(result)||result.length!==lote.length)throw Error('Resposta fiscal não confere com os itens consultados.');
         lote.forEach((p,i)=>{
             if(!Array.isArray(result[i]?.notas))throw Error('Resposta fiscal de um mapa não conferiu.');
             for(const a of p.destinos){
-                if(a.descobrir){a.notas=result[i].notas;a.incerta=result[i].incerta===true;}
-                else a.itens=result[i].notas.find(n=>n.nf===a.chave[1])?.itens||[];
+                const notas=result[i].notas.map(n=>({...n,itens:n.itens.filter(it=>!canceladas.has(it[2]))}));
+                if(a.descobrir){a.notas=notas.filter(n=>n.itens.length);a.incerta=result[i].incerta===true;}
+                else a.itens=notas.find(n=>n.nf===a.chave[1])?.itens||[];
             }
         });
     }
@@ -460,13 +465,23 @@
                 const grupos=agrupar(window.dadosGlobais,mapa,dtHojeISO,datas);
                 const codigos=[...new Set(grupos.flatMap(g=>g.movimentos.map(m=>m.codigo)))];
                 if(codigos.length)conferirTransportes(grupos,codigos,await retry(()=>rpc('pgAudTransportesPortal',current.geradoEm,codigos)));
-                job={geracao:current.geradoEm,total:current.registros,nonce:(globalThis.crypto?.randomUUID?.() || 'pg-'+Date.now()+'-'+Math.random().toString(36).slice(2)),datas,grupos,lotes:lotesFiscais(grupos),fiscal:0,cursor:0};
+                job={geracao:current.geradoEm,total:current.registros,inventario:new Map(),canceladas:new Set(),offsetInventario:codigos.length?2:null,nonce:(globalThis.crypto?.randomUUID?.() || 'pg-'+Date.now()+'-'+Math.random().toString(36).slice(2)),datas,grupos,fiscal:0,cursor:0};
             }
+            while(job.offsetInventario!==null){
+                dizer('Localizando os XMLs disponíveis no APP…');
+                const itens=await retry(()=>rpc('pgAudInventarioFiscal',job.geracao,job.offsetInventario));
+                if(!Array.isArray(itens?.mapas)||(itens.proximo!==null&&(!Number.isSafeInteger(itens.proximo)||itens.proximo<=job.offsetInventario)))
+                    throw Error('O inventário fiscal não confirmou o próximo bloco.');
+                for(const [mapa,temXml] of itens.mapas)job.inventario.set(mapa,job.inventario.get(mapa)===true||temXml===true);
+                for(const hash of itens.canceladas||[])job.canceladas.add(hash);
+                job.offsetInventario=itens.proximo;
+            }
+            if(!job.lotes)job.lotes=lotesFiscais(job.grupos,job.inventario);
             while(job.fiscal<job.lotes.length){
                 const p=job.lotes[job.fiscal];
                 dizer('Conferindo XML dos mapas ('+(job.fiscal+1)+'/'+job.lotes.length+')…');
                 const fiscal=await retry(()=>rpc('pgAudFiscalPortal',job.geracao,p.map(x=>x.chave)));
-                preencherLote(p,fiscal);
+                preencherLote(p,fiscal,job.canceladas);
                 if(++job.fiscal%12===0)await pause(1200);
             }
             if(!job.plan)job.plan=finalizarLinhas(job.grupos);

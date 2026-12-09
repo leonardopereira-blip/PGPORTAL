@@ -172,3 +172,16 @@ test('o botão global gera Sheets, as demais funções XLSX não são substituí
  assert.match(index,/id="pgAuditoriaSheetsStatus"/);
  assert.doesNotMatch(index,/Baixar auditoria XLSX/);
 });
+
+test('não consulta XML para centenas de mapas que só têm referência',()=>{
+  const {c}=app(),m=configure(c);
+  const r=m.agrupar([pcp()],{__linhasFisicas:[evt({nfVenda:''})]},hoje,[]);
+  assert.equal(m.lotesFiscais(r,new Map([['MP-123',false]])).length,0);
+  const x=m.finalizarLinhas(r).rows[0];assert.equal(x[6],'');assert.equal(x[7],'');
+});
+
+test('cancelamento registrado em outro bloqueio fiscal não vira quantidade',()=>{
+  const {c}=app(),m=configure(c), r=m.agrupar([pcp()],{__linhasFisicas:[evt()]},hoje,[]);
+  m.preencherLote(m.lotesFiscais(r)[0],[{notas:[{nf:'414141',itens:[['item',25,'nota']] }]}],new Set(['nota']));
+  assert.equal(m.finalizarLinhas(r).rows[0][6],'');
+});
