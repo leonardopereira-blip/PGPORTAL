@@ -66,10 +66,11 @@ jobs:
           console.log('PRODUCAO '+JSON.stringify({versao:v,titulo:d.deploymentConfig.description,url}));
           const files=await clasp.files.fetchRemote(v);
           const g=files.find(f=>f.remotePath==='Scripts_Globais_2').source;
-          console.log('FAROL '+JSON.stringify({zeroCinza:g.includes('if (pctVisivel <= 0)'),pendenciaPropria:g.includes('v.saldoMapa'),ayAntigo:g.includes('pendenciasMapaAY'),seriesZeroVermelha:g.includes("const cor = pct >= 100")}));
+          console.log('FAROL '+JSON.stringify({zeroCinza:g.includes('if (pctVisivel <= 0)'),pendenciaPropria:g.includes('v.saldoMapa'),ayAntigo:g.includes('pendenciasMapaAY'),seriesCinza:g.includes('getCorSeriesFunil(resumo, pct)')}));
           for(const f of files.filter(x=>['Scripts_Globais_2','Scripts_Eventos_TP','Scripts_Conclusao_SKU'].includes(x.remotePath)))fs.writeFileSync(f.remotePath+'.html',f.source);
           const t=execFileSync(process.execPath,['--test','--test-name-pattern=Farol:', 'tests/funil-series-finalizadas.test.cjs'],{encoding:'utf8'});
           console.log(t);
+          if(v <= 200 || !g.includes('getCorSeriesFunil(resumo, pct)'))throw Error('Versão ativa ainda não confirmou a correção de Séries finalizadas.');
           NODE
       - name: Apagar credencial temporária
         if: always()
