@@ -25,11 +25,13 @@ test('Transportes C/G/Z: última data válida, coleta/entrega no mesmo dia, sem 
    {map:'MP-1',pick:'10/12/2026',delivery:'10/12/2026'},
    {map:'MP-2',delivery:'08/12/2026'},
    {map:'MP-3',pick:'08/12/2026',delivery:'07/12/2026'},
+   {map:'MP-4',pick:'09/12/2026',confirmacaoColeta:'NÃO'},
  ],today);
  assert.deepEqual(JSON.parse(JSON.stringify(tp)),{
   'MP-1':{coleta:'2026-12-08',entrega:'2026-12-08'},
   'MP-2':{coleta:'',entrega:'2026-12-08'},
-  'MP-3':{coleta:'2026-12-08',entrega:''}
+  'MP-3':{coleta:'2026-12-08',entrega:''},
+  'MP-4':{coleta:'',entrega:''}
  });
 });
 

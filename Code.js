@@ -1021,7 +1021,9 @@ function pgV2IndexarTransportes_(linhas, hoje) {
     var codigo = pgV2CodigoMapaTP_(r.map);
     if (!codigo) return;
     var mapa = indice[codigo] || (indice[codigo] = { coleta: '', entregas: [] });
-    var coleta = pgV2Data_(r.pick), entrega = pgV2Data_(r.delivery);
+    // G pode estar preenchida antes do embarque; AK=NAO veta essa coleta.
+    var coleta = pgV2Norm_(r.confirmacaoColeta) === 'NAO' ? '' : pgV2Data_(r.pick);
+    var entrega = pgV2Data_(r.delivery);
     if (coleta && coleta <= hoje && coleta > mapa.coleta) mapa.coleta = coleta;
     if (entrega && entrega <= hoje) mapa.entregas.push(entrega);
   });
@@ -1154,7 +1156,7 @@ function pgV2CargaDireta_(){
  var acab=pgV2AdaptarPCP_(pgV2LerDireto_(a.id,a.aba,a.largura),true,a.cabecalho);
  var linhas=pcp.linhas.concat(acab.linhas);
  var hoje=Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
- var transportes=pgV2IndexarTransportes_(pgChLerTransportes_().rows,hoje);
+ var transportes=pgV2IndexarTransportes_(pgChLerTransportes_(true).rows,hoje);
  var app=pgV2EventosApp_(pgV2LerDireto_(m.id,m.aba,m.largura),linhas,transportes);
  pgV2CargaDiretaMemo_={linhas:linhas,eventos:app.eventos,auditoria:{pcp:pcp.auditoria,acab:acab.auditoria,app:app.auditoria,geradoEm:new Date().toISOString()}};
  return pgV2CargaDiretaMemo_;

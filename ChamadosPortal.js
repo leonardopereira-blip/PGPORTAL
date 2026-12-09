@@ -36,19 +36,21 @@ function pgChLetra_(n) {
   for(;n>0;n=Math.floor((n-1)/26)) s=String.fromCharCode(65+(n-1)%26)+s;
   return s;
 }
-function pgChLerTransportes_() {
+function pgChLerTransportes_(incluirConfirmacao) {
   const id='1fue7_H6-vWdDuV4oI0Lu1dL9atOumjSM_8mkipNC11E', gid=1102000840;
   const columns=[['C','MAPA'],['G','DATA DA COLETA'],['Z','ENTREGUE']];
+  if(incluirConfirmacao===true)columns.push(['AK','COLETADA']);
   const ranges=columns.map(([c])=>"'Base Fechada'!"+c+'1:'+c);
   const result=Sheets.Spreadsheets.Values.batchGet(id,{ranges,majorDimension:'COLUMNS',valueRenderOption:'FORMATTED_VALUE'});
-  const [maps,picks,deliveries]=columns.map(([,header],i)=>{
+  const [maps,picks,deliveries,confirmacoes]=columns.map(([,header],i)=>{
     const values=result.valueRanges[i].values?.[0]||[];
     if(pgChTexto_(values[0])!==header)throw new Error('Coluna de Transportes inválida: '+header);
     return values;
   });
   const rows=[];
   for(let i=1;i<maps.length;i++){
-    if(pgChTexto_(maps[i]))rows.push({map:maps[i],pick:picks[i],delivery:deliveries[i],row:i+1});
+    if(pgChTexto_(maps[i]))rows.push({map:maps[i],pick:picks[i],delivery:deliveries[i],row:i+1,
+      ...(confirmacoes ? {confirmacaoColeta:confirmacoes[i]} : {})});
   }
   return {rows,url:'https://docs.google.com/spreadsheets/d/'+id+'/edit#gid='+gid};
 }
