@@ -152,9 +152,16 @@ const resultado=await clasp.project.deploy(descricao,existente.deploymentId,nova
 if(resultado.deploymentId!==existente.deploymentId ||
    resultado.deploymentConfig?.versionNumber!==novaVersao)
   throw Error('API nao confirmou a versao e o destino esperado.');
-const depois=await clasp.project.listDeployments();
-const ativo=(depois.results||[]).find(d=>d.deploymentId===existente.deploymentId);
-if(ativo?.deploymentConfig?.versionNumber!==novaVersao)
+// A listagem do Apps Script pode demorar alguns segundos para refletir o redeploy.
+let ativo;
+for (let tentativa=0; tentativa<10; tentativa++) {
+  const depois=await clasp.project.listDeployments();
+  ativo=(depois.results||[]).find(d=>d.deploymentId===existente.deploymentId);
+  if (ativo?.deploymentConfig?.versionNumber===novaVersao &&
+      ativo.deploymentConfig?.description===descricao) break;
+  if (tentativa<9) await new Promise(resolve=>setTimeout(resolve,2000));
+}
+if(ativo?.deploymentConfig?.versionNumber!==novaVersao || ativo.deploymentConfig?.description!==descricao)
   throw Error('Implantacao atualizada, mas releitura da versao nao confirmou.');
 resumo('Publicado em /exec: versao '+novaVersao+' (anterior '+versaoAnterior+'). '+descricao);
 resumo('Implantacao existente preservada. Sem alterar outras implantacoes. Commit '+pedido.commit_validado+'.');
