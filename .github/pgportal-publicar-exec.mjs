@@ -45,6 +45,19 @@ const conferir=async ()=>{
 };
 await conferir();
 const antes=await clasp.project.listDeployments();
+if (pedido.somente_inspecao === true) {
+  const web = (antes.results || []).filter(d => String(d.deploymentId || '').endsWith(pedido.deployment_sufixo) &&
+    (d.entryPoints || []).some(e => e.entryPointType === 'WEB_APP'));
+  if (web.length !== 1) throw Error('Implantação WEB_APP esperada não identificada de forma única.');
+  const atual = web[0].deploymentConfig;
+  const ativo = mapa(await clasp.files.fetchRemote(atual.versionNumber));
+  const alterados = [...new Set([...Object.keys(base.files), ...Object.keys(ativo)])]
+    .filter(k => ativo[k] !== base.files[k]);
+  resumo('Inspeção da implantação existente, sem publicação: ' + JSON.stringify({
+    versao: atual.versionNumber, descricao: atual.description, arquivosDiferentes: alterados
+  }));
+  process.exit(0);
+}
 const candidatos=(antes.results||[]).filter(d=>
   d.deploymentConfig?.versionNumber===pedido.versao_ativa_esperada &&
   d.deploymentConfig?.description===pedido.descricao_ativa_esperada &&
@@ -72,8 +85,12 @@ for (const f of fontesAtivas) {
 }
 resumo('Fontes da versão ativa conferidas no histórico validado do GitHub.');
 
-const descricao='PGPORTAL filtros por serie e planejado D-1 · commit '+pedido.commit_validado.slice(0,7);
-const novaVersao=await clasp.project.version(descricao);
+const titulo = typeof pedido.titulo_versao === 'string' ? pedido.titulo_versao.trim() : '';
+if (titulo && !/^[\p{L}\p{N} .+º-]{3,75} \(Nardo\)$/u.test(titulo))
+  throw Error('Título fora do padrão solicitado.');
+const descricaoVersao = titulo || ('PGPORTAL filtros por serie e planejado D-1 · commit '+pedido.commit_validado.slice(0,7));
+const novaVersao=await clasp.project.version(descricaoVersao);
+const descricao=titulo ? ('Versão '+novaVersao+' - '+titulo) : descricaoVersao;
 await conferir(); // Alteracao concorrente apos criar a versao bloqueia o redeploy.
 const resultado=await clasp.project.deploy(descricao,existente.deploymentId,novaVersao);
 if(resultado.deploymentId!==existente.deploymentId ||
