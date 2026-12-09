@@ -1,6 +1,6 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-07T15:07:27.506Z",
+  "lido_em": "2026-12-09T13:59:15.803Z",
   "files": {
     "HTML:abaCentralChamados": "fae01b51aa84dbd8b4feddc60017de9b22b81bdfa87277b71e66b1eda92e62f9",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
@@ -43,7 +43,7 @@
     "SERVER_JS:ChamadosModelo": "c362c750323bdfd340647c2318f4c22c454ffd99bc2535eacd0dd0979545cf56",
     "SERVER_JS:ChamadosPortal": "898a5bf636a0dd06d6a11dc7f9869d83dcbe8718413cee0047c51d9d09c202f5",
     "HTML:Cockpit": "a65c8dfabf5de840075f985dabae4b3096b8fc4e1ecec6f92c2e7ce676063f12",
-    "SERVER_JS:Code": "2e171f0f3aba3bcb09145ae214275d247a7ac4d833bf1d447ca363a37e5bfaa8",
+    "SERVER_JS:Code": "2cdf71f7c3b3fc181fddab6ad30db30d35826c35c1c5564444c3f1fc2ddc2b82",
     "SERVER_JS:Código": "74cbcdb7ae26466a909fa5fa6deba2d3c41a24bb9a5972f71d5f46afa67fb0f8",
     "HTML:Eficiencia_Aging_Extras": "809573fd0d9ba2a42c595ef556b35c039e8945af5229ca9ac117bd69c7a69ceb",
     "HTML:Eficiencia_Aging_UI": "15a7d134d00a8dc6b962aea853762763f7a0bfe9678a7da025e8b75010a358cf",
@@ -66,9 +66,9 @@
     "HTML:Scripts_Eficiencia_Aging": "c751612777fa5ca3e090fc94b0a6bc68c50ec89cfc6f793d8fdc5fea39775046",
     "HTML:Scripts_EntregasCD_Controle": "7b6e028522bfa43a874dcd2b5b5a3fbca3e8d0f4a6f9744ff5e2d7d5022cd3d1",
     "HTML:Scripts_EntregasCD_Modelo": "a133d943ce96cb967a04614cb1b05cd31a2269da3e0a3f8e86f1de640e53804a",
-    "HTML:Scripts_Eventos_TP": "3d627036ab3eacbe4d233055393e2973a4bcc7913cf11cc3306fc24cf29efacb",
+    "HTML:Scripts_Eventos_TP": "6d2a6990a57379239d2afc2fab03eb7a7fbbf70776bdebe3011684ca3653455a",
     "HTML:Scripts_Giro_Registro": "495aa98b40c761371ab340e5d194770bb3d17aa7ee5c6db9220cef47b15da719",
-    "HTML:Scripts_Globais_2": "21a68b2369b680191e88384a113fdc28527f565c67f9cc4ddc2dfe60d1ae87d4",
+    "HTML:Scripts_Globais_2": "b2f184da42aae40dc6bd37e2f486b900611f8ba4d4eb1317cfc273d10ab94e0d",
     "HTML:Scripts_Historico_PCP2026": "33472b97e2544666ed72606c9da7059b392df6742f2030d974d7746544d629e2",
     "HTML:Scripts_Meta_Armazem_Realizado": "ae22d29077e27b204359486acc6557a4769d2ab99ee5556d65876220f17e51f5",
     "HTML:Scripts_Resultados_Analistas": "cf08ca12ac58e34fba4d94a3ae30d29cfbb94840cebf7c3e8f6839f3a3466f0c",
