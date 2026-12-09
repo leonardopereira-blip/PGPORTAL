@@ -83,7 +83,12 @@ jobs:
             return r?.files||[];
           };
           const rows=await readList("'"+folder+"' in parents and (name contains 'cache_dashboard_' or name contains 'cache_v1_' or name contains 'cache_v2_')");
-          console.log('ARQUIVOS '+JSON.stringify(rows.map(({id,...r})=>r)));
+          console.log('ALVOS '+JSON.stringify(rows.filter(r=>['cache_dashboard_indice.json','cache_dashboard_mes_2027-01.json','cache_v2_pcp_direto.json','cache_v2_acabadoras_direto.json'].includes(r.name))));
+          const jan=rows.find(r=>r.name==='cache_dashboard_mes_2027-01.json'&&!r.trashed);
+          if(jan){
+            const rev=await req(base+'/'+jan.id+'/revisions',{fields:'revisions(id,size,modifiedTime,md5Checksum)',pageSize:50});
+            console.log('REV '+JSON.stringify(rev));
+          }
           for (const x of rows.filter(r=>!r.trashed&&r.name==='cache_dashboard_indice.json')) {
             let idx=await req(base+'/'+x.id,{alt:'media',supportsAllDrives:true});
             if(typeof idx==='string')idx=JSON.parse(idx);
