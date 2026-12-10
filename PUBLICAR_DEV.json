@@ -1,4 +1,4 @@
 {
-  "solicitado_em": "2026-12-10T12:49:07.623Z",
-  "motivo": "Restaura as opções originais sem adicionar status. Preserva a exclusão de volumes no Não."
+  "solicitado_em": "2026-12-10T12:51:39.232Z",
+  "motivo": "Retira ação Gerar JSON da interface SAS Adapt. O cache automático e o botão Atualizar visão não mudam."
 }

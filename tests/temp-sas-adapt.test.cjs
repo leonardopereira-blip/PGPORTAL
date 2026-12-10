@@ -859,3 +859,11 @@ test('Mapa e Internalização mantêm apenas Todos, Sim e Não',()=>{
    assert.deepEqual([...sel.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map(x=>x[1]),['Todos','Sim','Não']);
  }
 });
+test('SAS Adapt tem apenas Atualizar visão, sem botão nem acionador de geração',()=>{
+ const h=frontHarness(dadosVisaoAthos());
+ assert.match(h.html,/id="pgTempAtualizar"/);
+ assert.doesNotMatch(h.html,/pgTempGerarJson|pgGerarJsonTempSasAdapt|solicitarGeracaoTempSasAdapt|Gerar JSON/i);
+ const server=fs.readFileSync(path.join(root,'TempSasAdapt.js'),'utf8');
+ assert.doesNotMatch(server,/function solicitarGeracaoTempSasAdapt/);
+ assert.match(server,/function atualizarCacheTempSasAdapt/);
+});

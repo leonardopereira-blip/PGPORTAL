@@ -76,7 +76,6 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 6.1A8.3 8.3 0 0 1 20 12M4 12a8.3 8.3 0 0 0 13.9 5.9"/></svg>
         Atualizar visão
       </button>
-      <button id="pgTempGerarJson" type="button" onclick="window.pgGerarJsonTempSasAdapt()" class="pg-sas-refresh">Gerar JSON</button>
     </div>
   </header>
   <div class="pg-sas-body scroller">
@@ -351,21 +350,10 @@
     var status = data && !isNaN(data.getTime()) ? 'Atualizado em ' + data.toLocaleString('pt-BR', {timeZone:'America/Sao_Paulo'}) : 'Atualizado.';
     var indisponiveis=(d.internalizacaoIndisponivel||[]).join(', ');
     if(indisponiveis)status+=' · Internalização sem confirmação: '+indisponiveis+'.';
-    if(dateValidaAntiga(data))status+=' · Os dados podem estar desatualizados: gere o JSON antes de atualizar a visão.';
+    if(dateValidaAntiga(data))status+=' · Os dados podem estar desatualizados.';
     if (!carregando) el('statusTempSasAdapt').textContent = erroAtualizacao ? erroAtualizacao + ' · ' + status : status;
   }
   function dateValidaAntiga(data){return data&&!isNaN(data.getTime())&&Date.now()-data.getTime()>180*60000;}
-  window.pgGerarJsonTempSasAdapt=function(){
-    var botao=el('pgTempGerarJson'),status=el('statusTempSasAdapt');
-    if(!botao||botao.disabled)return;
-    botao.disabled=true;botao.textContent='Gerando JSON…';
-    function fim(){botao.disabled=false;botao.textContent='Gerar JSON';}
-    google.script.run.withSuccessHandler(function(r){
-      fim();status.textContent=r&&r.atualizado?'JSON atualizado. Clique em Atualizar visão para ver a nova base.':'Não foi possível confirmar o novo JSON.';
-    }).withFailureHandler(function(e){
-      fim();status.textContent='O JSON anterior foi preservado. '+String(e&&e.message||e);
-    }).solicitarGeracaoTempSasAdapt();
-  };
   window.pgFiltrarGlobalTempSasAdapt=function(){
     if(!original)return;
     function val(id){var e=el(id);return e&&e.value||'';}

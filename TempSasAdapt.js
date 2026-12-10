@@ -1088,13 +1088,6 @@ function atualizarCacheTempSasAdapt(evento) {
 }
 
 // Consulta exclusivamente o último JSON publicado. Não agenda nem recalcula.
-function solicitarGeracaoTempSasAdapt() {
-  var email=String(Session.getActiveUser().getEmail()||'').toLowerCase();
-  var dono=String(Session.getEffectiveUser().getEmail()||'').toLowerCase();
-  if(!email||email!==dono&&email!=='leonardo.pereira@arcoeducacao.com.br')
-    throw Error('A geração do JSON precisa ser solicitada pelo responsável do portal.');
-  return atualizarCacheTempSasAdapt();
-}
 function getTempSasAdapt() {
   var json = lerJSONDoDrive(PG_TEMP_SAS_JSON_, true);
   if (!json || json === '[]') return {erroGeracao:'JSON indisponível. Execute atualizarCacheTempSasAdapt no Apps Script.'};
