@@ -88,6 +88,11 @@ if(!/^[0-9a-f]{40}$/.test(rev)||!Array.isArray(pedido.arquivos_do_patch)||!pedid
 execFileSync('git',['merge-base','--is-ancestor',rev,pedido.commit_validado]);
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'pgportal-escopo-'));
 const permitidos=new Set(pedido.arquivos_do_patch);
+if(pedido.suite_auditoria_sheets===true){
+  const escopo=['HTML:AuditoriaPortalSheets','HTML:Index','HTML:Main','SERVER_JS:SalvaJson'];
+  if(pedido.suite_sas_adapt||pedido.suite_vinculo_op||permitidos.size!==escopo.length||
+     !escopo.every(k=>permitidos.has(k)))throw Error('Escopo da auditoria em Sheets não conferiu.');
+}
 const ler=(ref,nome)=>execFileSync('git',['show',ref+':'+nome],{encoding:'utf8',maxBuffer:8*1024*1024,stdio:['ignore','pipe','pipe']}).replace(/\r\n/g,'\n');
 const arquivos=fontesAtivas.map(f=>{
   if(!permitidos.has(chave(f)))return f;
@@ -95,6 +100,20 @@ const arquivos=fontesAtivas.map(f=>{
   if(nome.includes('/')||!/\.(js|html|gs)$/.test(nome))throw Error('Arquivo fora das fontes do portal.');
   const base=ler(rev,nome), novo=ler(pedido.commit_validado,nome);
   if(hash(base)===hash(novo))throw Error('Escopo sem alteração em '+nome);
+  if(pedido.suite_auditoria_sheets===true && chave(f)==='SERVER_JS:SalvaJson'){
+    // O HEAD também tem mudanças do gerador SAS Adapt que não pertencem a esta publicação.
+    // Acrescente só o bloco da auditoria ao SalvaJson ativo, sem alterar seu prefixo.
+    const marcador='// Auditoria nativa:';
+    const pos=novo.indexOf(marcador);
+    if(pos<0||novo.indexOf(marcador,pos+marcador.length)!==-1||
+       /\bpgAud(?:IniciarSheets|FinalizarSheets)\b/.test(f.source)||base.includes(marcador))
+      throw Error('O bloco de auditoria no SalvaJson divergiu; nada publicado.');
+    const bloco=novo.slice(pos);
+    if(!['pgAudPlanoInventario','pgAudIniciarSheets','pgAudFinalizarSheets'].every(
+       nome=>bloco.includes('function '+nome+'(')))
+      throw Error('Bloco da auditoria em Sheets incompleto.');
+    return {...f,source:f.source+(f.source.endsWith('\n')?'\n':'\n\n')+bloco};
+  }
   if(hash(f.source)===hash(novo))return f;
   if(pedido.suite_sas_adapt===true && ['SERVER_JS:TempSasAdapt','HTML:abaTempSasAdapt'].includes(chave(f))){
     if(pedido.sas_ativos_esperados?.[chave(f)]!==hash(f.source))throw Error('SAS Adapt ativo mudou; publicação interrompida.');
@@ -119,7 +138,9 @@ let iniciou=false, novaVersao;
 try {
   escrever(arquivos);
   if(!mesmoMapa(mapa((await clasp.files.collectLocalFiles()).files),esperado))throw Error('Snapshot local não conferiu.');
-  const regressao = pedido.suite_sas_adapt === true ? [
+  const regressao = pedido.suite_auditoria_sheets === true ? [
+    '--test','tests/auditoria-base-sheets.test.cjs'
+  ] : pedido.suite_sas_adapt === true ? [
     '--test','tests/temp-sas-adapt.test.cjs','tests/temp-sas-adapt-janelas.test.cjs'
   ] : pedido.suite_vinculo_op === true ? [
     '--test','tests/dashboard-loading.test.cjs','tests/funil-series-finalizadas.test.cjs',
