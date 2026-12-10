@@ -238,15 +238,46 @@
     const dataTP=(s,hoje)=>{const d=data(s);return d&&d<=hoje?d:'';};
     const rpc = (metodo,...args)=>new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[metodo](...args));
     const pause = ms=>new Promise(r=>setTimeout(r,ms));
-    async function retry(fn) {
+    const JANELA_RPC=4, LINHAS_INVENTARIO=768, LINHAS_SHEETS=1500, TAM_LOTE=720000;
+    function comPrazo(prazo,fn){
+        const tempo=prazo-Date.now();
+        const erro=()=>Error('A geração atingiu o limite de 2 min 30 s nesta tentativa.');
+        if(tempo<=0)return Promise.reject(erro());
+        return new Promise((ok,falha)=>{
+            const timer=setTimeout(()=>falha(erro()),tempo);
+            Promise.resolve().then(fn).then(
+                x=>{clearTimeout(timer);ok(x);},
+                e=>{clearTimeout(timer);falha(e);}
+            );
+        });
+    }
+    async function retry(fn,prazo) {
         for(let i=0;;i++){
-            try{return await fn();}
+            try{return await comPrazo(prazo,fn);}
             catch(e){
                 const m=String(e?.message||e);
-                if(i>=3||/conta da Arco|não pertence|base do portal mudou|estrutura .* inválida|cabeçalho|privada/i.test(m))throw e;
-                await pause(1100*(2**i));
+                if(i>=1||/limite de 2 min|conta da Arco|não pertence|base do portal mudou|estrutura .* inválida|cabeçalho|privada/i.test(m))throw e;
+                await comPrazo(prazo,()=>pause(700));
             }
         }
+    }
+    function particoesInventario(ultima) {
+        if(!Number.isSafeInteger(ultima)||ultima<1||ultima>100000)
+            throw Error('O tamanho do inventário fiscal não conferiu.');
+        const lotes=[];
+        for(let inicio=2;inicio<=ultima;inicio+=LINHAS_INVENTARIO)
+            lotes.push([inicio,Math.min(inicio+LINHAS_INVENTARIO-1,ultima)]);
+        return lotes;
+    }
+    function loteGravacao(rows,inicio){
+        let fim=inicio, bytes=2;const encoder=new TextEncoder();
+        while(fim<rows.length&&fim-inicio<LINHAS_SHEETS){
+            const incremento=encoder.encode(JSON.stringify(rows[fim])).length+1;
+            if(bytes+incremento>TAM_LOTE)break;
+            bytes+=incremento;fim++;
+        }
+        if(fim===inicio)throw Error('Uma linha ultrapassou o limite seguro do Sheets.');
+        return rows.slice(inicio,fim);
     }
     function fisicosDoMapa(mapa){
         if(Array.isArray(mapa?.__linhasFisicas))return mapa.__linhasFisicas;
@@ -438,7 +469,7 @@
         }
         return {rows,comQuantidade};
     }
-    window.pgAuditoriaBaseMotor={agrupar,lotesFiscais,preencherLote,finalizarLinhas,conferirTransportes,serial,data,nfs};
+    window.pgAuditoriaBaseMotor={agrupar,lotesFiscais,preencherLote,finalizarLinhas,conferirTransportes,serial,data,nfs,particoesInventario,loteGravacao};
 
     let job=null;
     window.pgGerarAuditoriaPortalSheets=async function(botao){
@@ -447,6 +478,8 @@
         const aviso=document.getElementById('pgAuditoriaSheetsStatus');
         const dizer=s=>{if(aviso)aviso.textContent=s;};
         botao.disabled=true;
+        const prazo=Date.now()+150000;
+        const chamada=(metodo,...args)=>retry(()=>rpc(metodo,...args),prazo);
         try{
             const current=window.PG_DASHBOARD_INDICE;
             if(!current?.geradoEm||!window.dadosGlobais?.length)throw Error('Aguarde a base do portal carregar.');
@@ -454,52 +487,62 @@
                 if(!window.PG_DASHBOARD_TOTAL_COMPLETO){
                     const ciclos=window.PG_CARGA_CICLOS;
                     if(ciclos&&!ciclos.tentativa)window.pgIniciarLegadoDashboard?.(ciclos);
-                    if(ciclos?.tentativa){dizer('Carregando a base completa…');await ciclos.tentativa;}
+                    if(ciclos?.tentativa){dizer('Carregando a base completa…');await comPrazo(prazo,()=>ciclos.tentativa);}
                 }
                 if(!window.PG_DASHBOARD_TOTAL_COMPLETO||!window.dadosGlobais.length||window.PG_DASHBOARD_INDICE?.geradoEm!==current.geradoEm)
                     throw Error('A base completa ainda não está disponível. Nenhuma planilha parcial foi criada.');
                 dizer('Conferindo as datas e os mapas da base…');
-                const mapa=await window.pgCarregarMapaTPCache();
+                const [mapa,datas]=await Promise.all([
+                    comPrazo(prazo,()=>window.pgCarregarMapaTPCache()),
+                    chamada('pgAudCabecalhoPortal',current.geradoEm,current.registros)
+                ]);
                 if(!mapa||!window.pgStatusMapaTP().disponivel)throw Error('A base de mapas ainda não está disponível.');
-                const datas=await retry(()=>rpc('pgAudCabecalhoPortal',current.geradoEm,current.registros));
                 const grupos=agrupar(window.dadosGlobais,mapa,dtHojeISO,datas);
                 const codigos=[...new Set(grupos.flatMap(g=>g.movimentos.map(m=>m.codigo)))];
-                if(codigos.length)conferirTransportes(grupos,codigos,await retry(()=>rpc('pgAudTransportesPortal',current.geradoEm,codigos)));
-                job={geracao:current.geradoEm,total:current.registros,inventario:new Map(),canceladas:new Set(),offsetInventario:codigos.length?2:null,nonce:(globalThis.crypto?.randomUUID?.() || 'pg-'+Date.now()+'-'+Math.random().toString(36).slice(2)),datas,grupos,fiscal:0,cursor:0};
+                const [tp,ultima]=codigos.length?await Promise.all([
+                    chamada('pgAudTransportesPortal',current.geradoEm,codigos),
+                    chamada('pgAudPlanoInventario',current.geradoEm)
+                ]):[[],1];
+                conferirTransportes(grupos,codigos,tp);
+                job={geracao:current.geradoEm,total:current.registros,inventario:new Map(),canceladas:new Set(),
+                    inventarioLotes:particoesInventario(ultima),offsetInventario:0,nonce:(globalThis.crypto?.randomUUID?.() || 'pg-'+Date.now()+'-'+Math.random().toString(36).slice(2)),datas,grupos,fiscal:0,cursor:0};
             }
-            while(job.offsetInventario!==null){
-                dizer('Localizando os XMLs disponíveis no APP…');
-                const itens=await retry(()=>rpc('pgAudInventarioFiscal',job.geracao,job.offsetInventario));
-                if(!Array.isArray(itens?.mapas)||(itens.proximo!==null&&(!Number.isSafeInteger(itens.proximo)||itens.proximo<=job.offsetInventario)))
-                    throw Error('O inventário fiscal não confirmou o próximo bloco.');
-                for(const [mapa,temXml] of itens.mapas)job.inventario.set(mapa,job.inventario.get(mapa)===true||temXml===true);
-                for(const hash of itens.canceladas||[])job.canceladas.add(hash);
-                job.offsetInventario=itens.proximo;
+            while(job.offsetInventario<job.inventarioLotes.length){
+                const blocos=job.inventarioLotes.slice(job.offsetInventario,job.offsetInventario+JANELA_RPC);
+                dizer('Localizando os XMLs ('+job.offsetInventario+'/'+job.inventarioLotes.length+' blocos conferidos)…');
+                const respostas=await Promise.all(blocos.map(([inicio,fim])=>
+                    chamada('pgAudInventarioFiscal',job.geracao,inicio,fim)));
+                respostas.forEach((itens,i)=>{
+                    if(!Array.isArray(itens?.mapas)||!Array.isArray(itens.canceladas)||itens.inicio!==blocos[i][0]||itens.fim!==blocos[i][1])
+                        throw Error('O inventário fiscal não confirmou o bloco consultado.');
+                    for(const [mapa,temXml] of itens.mapas)job.inventario.set(mapa,job.inventario.get(mapa)===true||temXml===true);
+                    for(const hash of itens.canceladas)job.canceladas.add(hash);
+                });
+                job.offsetInventario+=blocos.length;
             }
             if(!job.lotes)job.lotes=lotesFiscais(job.grupos,job.inventario);
             while(job.fiscal<job.lotes.length){
-                const p=job.lotes[job.fiscal];
-                dizer('Conferindo XML dos mapas ('+(job.fiscal+1)+'/'+job.lotes.length+')…');
-                const fiscal=await retry(()=>rpc('pgAudFiscalPortal',job.geracao,p.map(x=>x.chave)));
-                preencherLote(p,fiscal,job.canceladas);
-                if(++job.fiscal%12===0)await pause(1200);
+                const lotes=job.lotes.slice(job.fiscal,job.fiscal+JANELA_RPC);
+                dizer('Conferindo XML dos mapas ('+job.fiscal+'/'+job.lotes.length+' lotes conferidos)…');
+                const resultados=await Promise.all(lotes.map(p=>chamada('pgAudFiscalPortal',job.geracao,p.map(x=>x.chave))));
+                lotes.forEach((lote,i)=>preencherLote(lote,resultados[i],job.canceladas));
+                job.fiscal+=lotes.length;
             }
             if(!job.plan)job.plan=finalizarLinhas(job.grupos);
             if(!job.token){
-                const ab=await retry(()=>rpc('pgAudIniciarSheets',job.geracao,job.total,job.nonce,job.datas,job.plan.rows.length,job.grupos.length));
+                const ab=await chamada('pgAudIniciarSheets',job.geracao,job.total,job.nonce,job.datas,job.plan.rows.length,job.grupos.length);
                 job.token=ab.token;job.cursor=ab.proximo;
             }
-            const start=job.cursor, completo=job.plan.rows.length;
+            const completo=job.plan.rows.length;
             while(job.cursor<completo){
                 const pos=job.cursor;
-                const linhas=job.plan.rows.slice(pos,pos+250);
+                const linhas=loteGravacao(job.plan.rows,pos);
                 dizer('Gravando no Sheets ('+pos.toLocaleString('pt-BR')+'/'+completo.toLocaleString('pt-BR')+' linhas)…');
-                const proximo=await retry(()=>rpc('pgAudEscreverSheets',job.token,pos,linhas));
+                const proximo=await chamada('pgAudEscreverSheets',job.token,pos,linhas);
                 if(proximo!==pos+linhas.length)throw Error('Não foi possível verificar a posição do último lote.');
                 job.cursor=proximo;
-                if((job.cursor-start)%2500===0)await pause(1000);
             }
-            const out=await retry(()=>rpc('pgAudFinalizarSheets',job.token));
+            const out=await chamada('pgAudFinalizarSheets',job.token);
             if(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+\/edit$/.test(out?.url||'')&&out.linhas===completo){
                 dizer('Planilha pronta: ');
                 const link=document.createElement('a');link.href=out.url;link.target='_blank';link.rel='noopener noreferrer';

@@ -1481,16 +1481,25 @@ function pgAudNotaMapeada_(pedido, docs, canceladas) {
 function pgAudHash_(s){
   return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,s)).replace(/=+$/,'');
 }
-// Faz triagem por blocos. A maioria dos mapas contém só referência, não o XML original.
-function pgAudInventarioFiscal(geracao,inicio) {
+// Use a última linha efetivamente preenchida, não a capacidade da aba.
+function pgAudPlanoInventario(geracao) {
   pgAudEmail_();pgAudIndice_(geracao);
-  if(!Number.isSafeInteger(inicio)||inicio<2||inicio>60001)throw Error('Posição do inventário fiscal inválida.');
-  var bloco=120, fim=inicio+bloco-1, aba="'output_records'!";
-  var meta=Sheets.Spreadsheets.get(PG_AUD_APP_ID_,{ranges:[aba+'D1'],fields:'sheets(properties(title,gridProperties(rowCount)))'});
-  var max=meta.sheets?.find(function(s){return s.properties?.title==='output_records';})?.properties?.gridProperties?.rowCount;
-  if(!Number.isSafeInteger(max)||max<1)throw Error('Não foi possível conferir o tamanho da base fiscal.');
-  if(inicio>max)return {mapas:[],canceladas:[],proximo:null};
-  fim=Math.min(fim,max);
+  var aba="'output_records'!";
+  var rs=Sheets.Spreadsheets.Values.batchGet(PG_AUD_APP_ID_,{ranges:[aba+'D1:D',aba+'S1'],
+    valueRenderOption:'UNFORMATTED_VALUE'}).valueRanges||[];
+  var d=rs[0]?.values||[];
+  if(rs.length!==2||String(d[0]?.[0]||'').trim()!=='mapa_code'||
+    String(rs[1]?.values?.[0]?.[0]||'').trim()!=='nfs')
+    throw Error('Cabeçalhos do mapa e do XML não conferem no APP.');
+  if(d.length>100000)throw Error('O inventário fiscal excedeu o limite seguro.');
+  return d.length;
+}
+// Mantém a varredura global dos cancelamentos, inclusive em mapas não exportados.
+function pgAudInventarioFiscal(geracao,inicio,fim) {
+  pgAudEmail_();pgAudIndice_(geracao);
+  if(!Number.isSafeInteger(inicio)||!Number.isSafeInteger(fim)||inicio<2||fim<inicio||fim>100000||fim-inicio>=768)
+    throw Error('Posição do inventário fiscal inválida.');
+  var aba="'output_records'!";
   var rs=Sheets.Spreadsheets.Values.batchGet(PG_AUD_APP_ID_,{ranges:[aba+'D'+inicio+':D'+fim,aba+'S'+inicio+':S'+fim],
     valueRenderOption:'UNFORMATTED_VALUE'}).valueRanges||[];
   if(rs.length!==2)throw Error('O inventário fiscal não recebeu as duas colunas do APP.');
@@ -1514,7 +1523,7 @@ function pgAudInventarioFiscal(geracao,inicio) {
     }catch(e){}
     return [mapa,xml];
   }).filter(Boolean);
-  return {mapas:encontrados,canceladas:[...canceladas],proximo:fim<max?fim+1:null};
+  return {mapas:encontrados,canceladas:[...canceladas],inicio:inicio,fim:fim};
 }
 function pgAudFiscalPortal(geracao, consultas) {
   pgAudEmail_(); pgAudIndice_(geracao);
@@ -1643,7 +1652,7 @@ function pgAudCarregarJob_(token){
 function pgAudEscreverSheets(token,inicio,linhas) {
   return pgAudComLock_(function(){
     var ctx=pgAudCarregarJob_(token), j=ctx.j;
-    if(!Number.isSafeInteger(inicio)||inicio<0||!Array.isArray(linhas)||!linhas.length||linhas.length>250||
+    if(!Number.isSafeInteger(inicio)||inicio<0||!Array.isArray(linhas)||!linhas.length||linhas.length>1500||
       inicio+linhas.length>j.total||JSON.stringify(linhas).length>800000)throw Error('Lote de planilha fora do limite.');
     if(inicio<j.cursor&&inicio+linhas.length<=j.cursor)return j.cursor; // repetição após perda de resposta
     if(inicio!==j.cursor||j.finalizado)throw Error('Ordem dos lotes não confere.');

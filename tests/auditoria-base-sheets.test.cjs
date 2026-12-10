@@ -45,7 +45,7 @@ const app=()=>{
   const noop={tryLock:()=>true,releaseLock:()=>{}};
   const vals={batchGet(id,q){return {valueRanges:q.ranges.map(x=>({values:[['DATA ATUALIZAÇÃO','ENV ARQUIVO PLAN','Coleta_TP']]}))};}};
   const c=vm.createContext({
-    console,XmlService:{parse:parseXml,getNamespace:s=>s},
+    console,TextEncoder,setTimeout,clearTimeout,XmlService:{parse:parseXml,getNamespace:s=>s},
     Utilities:{formatDate:()=> '2026-12-09 1700',getUuid:()=> 'private-token',
       DigestAlgorithm:{SHA_256:'SHA-256'},computeDigest:(_,s)=>crypto.createHash('sha256').update(s).digest(),base64EncodeWebSafe:b=>b.toString('base64url')},
     Session:{getActiveUser:()=>({getEmail:()=>user.email})},
@@ -184,4 +184,85 @@ test('cancelamento registrado em outro bloqueio fiscal não vira quantidade',()=
   const {c}=app(),m=configure(c), r=m.agrupar([pcp()],{__linhasFisicas:[evt()]},hoje,[]);
   m.preencherLote(m.lotesFiscais(r)[0],[{notas:[{nf:'414141',itens:[['item',25,'nota']] }]}],new Set(['nota']));
   assert.equal(m.finalizarLinhas(r).rows[0][6],'');
+});
+
+test('inventário lê apenas até o último mapa, cobre todas as linhas uma vez e preserva cancelamento fora da exportação',()=>{
+ const {c,vals}=app(), m=configure(c), doc=nfe();
+ const scan=m.particoesInventario(19203);
+ assert.equal(scan.length,26);
+ assert.deepEqual(plain(scan[0]),[2,769]);
+ assert.equal(scan.at(-1)[1],19203);
+ for(let i=1;i<scan.length;i++)assert.equal(scan[i][0],scan[i-1][1]+1);
+ let acessos=0;
+ vals.batchGet=(id,q)=>{
+   acessos++;
+   if(q.ranges[0].endsWith('D1:D'))return {valueRanges:[{values:[['mapa_code'],['MP-123'],[],['MP-FORA']]},{values:[['nfs']]}]};
+   assert.deepEqual(plain(q.ranges),["'output_records'!D2:D4","'output_records'!S2:S4"]);
+   return {valueRanges:[{values:[['MP-123'],[],['MP-FORA']]},{values:[[],[],[JSON.stringify([{status:'CANCELADA',xmlNF:doc.xml}])]]}]};
+ };
+ assert.equal(c.pgAudPlanoInventario(iso),4);
+ const result=plain(c.pgAudInventarioFiscal(iso,2,4));
+ assert.deepEqual(result.mapas,[['MP-FORA',true]]);
+ assert.equal(result.canceladas[0],c.pgAudHash_(doc.k));
+ assert.equal(result.fim,4);
+ assert.equal(acessos,2);
+ assert.throws(()=>c.pgAudInventarioFiscal(iso,2,770),/Posição/);
+});
+test('gravação em lotes dimensionados reduz chamadas sem descartar linhas ou exceder bytes',()=>{
+ const {c}=app(), m=configure(c);
+ const rows=Array.from({length:14000},(_,i)=>['LOGPRINT','SAS','JDI','CD',46372,'',25,'SKU: TESTE-'+i]);
+ let i=0,calls=0;
+ while(i<rows.length){
+   const chunk=m.loteGravacao(rows,i);
+   assert.equal(chunk[0],rows[i]);assert.equal(chunk.at(-1),rows[i+chunk.length-1]);
+   assert.ok(Buffer.byteLength(JSON.stringify(chunk))<=720000);
+   i+=chunk.length;calls++;
+ }
+ assert.equal(calls,10);
+ const heavy=Array.from({length:1500},()=>['á'.repeat(900)]);
+ const block=m.loteGravacao(heavy,0);
+ assert.ok(block.length<600&&block.length>1);
+ assert.ok(Buffer.byteLength(JSON.stringify(block))<=720000);
+});
+test('servidor grava 1.500 linhas por chamada e mantém reenvio idempotente',()=>{
+ const {c,requests}=app();
+ const datas=Array.from({length:14},(_,i)=>'DATA Etapa '+i);
+ const job=c.pgAudIniciarSheets(iso,13859,'abcdefghijklmnop',datas,14000,13830);
+ const rows=Array(1500).fill([...Array(24).fill(''),'SKU: TESTE']);
+ assert.equal(c.pgAudEscreverSheets(job.token,0,rows),1500);
+ assert.equal(c.pgAudEscreverSheets(job.token,0,rows),1500);
+ assert.equal(requests.length,2);
+ assert.equal(requests[1][0].requests[0].updateCells.rows.length,1500);
+ assert.throws(()=>c.pgAudEscreverSheets(job.token,1500,[...rows,rows[0]]),/fora do limite/);
+});
+
+test('clique completo agenda leituras em paralelo, grava 14 mil linhas em dez lotes e só então abre o link',async()=>{
+ const {c}=app();configure(c);const w=c.window;
+ c.dtHojeISO=hoje;
+ w.PG_DASHBOARD_INDICE={geradoEm:iso,registros:14000}; w.PG_DASHBOARD_TOTAL_COMPLETO=true;
+ w.dadosGlobais=Array.from({length:14000},(_,i)=>pcp({_PG_TP_LINHA:i+3,SKU:i===0?'SKU-27':'SKU-'+(i+100)}));
+ w.pgCarregarMapaTPCache=async()=>({__linhasFisicas:[evt()]});
+ w.pgStatusMapaTP=()=>({disponivel:true});
+ let lendo=0,pico=0,leu=0,gravou=0,escritas=0;const aviso={appendChild(v){this.link=v;}};
+ c.document={getElementById:()=>aviso,createElement:()=>({})};
+ const f={
+   pgAudCabecalhoPortal:()=>['ENV ARQUIVO PLAN'],
+   pgAudTransportesPortal:(_,codigos)=>codigos.map(()=>['','']),
+   pgAudPlanoInventario:()=>19203,
+   pgAudInventarioFiscal:async(_,inicio,fim)=>{
+     lendo++;pico=Math.max(pico,lendo);await new Promise(r=>setTimeout(r,1));lendo--;leu++;
+     return {inicio,fim,mapas:[],canceladas:[]};
+   },
+   pgAudIniciarSheets:(_g,_t,_n,_d,n,_p)=>{assert.equal(n,14000);return {token:'job',proximo:0};},
+   pgAudEscreverSheets:(_t,pos,rows)=>{assert.equal(pos,gravou);escritas++;gravou+=rows.length;return gravou;},
+   pgAudFinalizarSheets:()=>{assert.equal(gravou,14000);return {url:'https://docs.google.com/spreadsheets/d/AUDIT_TEST/edit',linhas:gravou};}
+ };
+ c.google={script:{run:{withSuccessHandler(ok){return {withFailureHandler(bad){return new Proxy({},{
+   get:(_o,k)=>(...args)=>Promise.resolve().then(()=>f[k](...args)).then(ok,bad)
+ });}};}}}};
+ const botao={disabled:false,textContent:'Gerar base no Sheets'};
+ await w.pgGerarAuditoriaPortalSheets(botao);
+ assert.equal(leu,26);assert.equal(pico,4);assert.equal(escritas,10);
+ assert.equal(aviso.link?.href,'https://docs.google.com/spreadsheets/d/AUDIT_TEST/edit');
+ assert.equal(botao.disabled,false);
 });

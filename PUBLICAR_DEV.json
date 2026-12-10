@@ -1,4 +1,4 @@
 {
-  "solicitado_em": "2026-12-10T13:04:03.381Z",
-  "motivo": "Farol do Funil: empate no percentual planejado fica amarelo se houver volume vencido da mesma etapa. Não alterar números nem outras telas."
+  "solicitado_em": "2026-12-10T17:29:48.857Z",
+  "motivo": "Acelerar somente a geração da base em Sheets no DEV: inventário até a última linha útil, leituras em paralelo e gravação maior com limite de bytes, mantendo evidências e acesso privado."
 }
