@@ -179,15 +179,16 @@ function pgTempSasAdaptLerInternalizado_() {
 function pgTempSasAdaptDestino_(valor) {
   var s = pgTempSasAdaptNormalizar_(valor);
   if (!s || s === '-' || s === '–' || s === 'N/A' || s === 'NAO INFORMADO') return '';
-  if (/(?:^|\W)(?:JDI|JUNDIAI)(?:\W|$)/.test(s)) return 'CD JDI';
-  if (/(?:^|\W)(?:FOR|FORTALEZA|ITAITINGA)(?:\W|$)/.test(s)) return 'CD FOR';
+  if (/^(?:CJUN)$/.test(s) || /(?:^|\W)(?:JDI|JUNDIAI)(?:\W|$)/.test(s)) return 'CD JDI';
+  if (/^(?:CITA)$/.test(s) || /(?:^|\W)(?:FOR|FORTALEZA|ITAITINGA)(?:\W|$)/.test(s)) return 'CD FOR';
   if (/(?:^|\W)(?:RP|RIBEIRAO PRETO)(?:\W|$)/.test(s)) return 'CD RP';
   return s.replace(/^CD\s+/, '');
 }
 // Somente na TEMP SAS ADAPT: a expedidora vem de GRAFICA PCP (coluna C).
 // Codigo, Kit, destino, envio, SKU e volume saem das colunas ORIGINAIS do
 // Mapa de Saida. Nao usar CD PCP ou dados transformados de outra visao.
-function pgTempSasAdaptLerSaidasMapa_() {
+function pgTempSasAdaptEhAthos_(v) {return /^(?:ACABADORA\s*[-:]?\s*)?ATHOS(?:\s+.*)?$/.test(pgTempSasAdaptNormalizar_(v));}
+function pgTempSasAdaptLerSaidasMapa_(escopoJanelas) {
   var nomes = ['MAPA DE SAÍDA','MAPA DE SAIDA','MAPA DE SAIDA '];
   var meta = pgMetadadosPlanilhaCache_(pgFonteExternaCache_(nomes));
   var aba = nomes.filter(function(n) { return meta.nomes.indexOf(n) >= 0; })[0];
@@ -208,7 +209,7 @@ function pgTempSasAdaptLerSaidasMapa_() {
     var v = retorno.map(function(r) { return r.values && r.values[i] && r.values[i][0] != null ? r.values[i][0] : ''; });
     var grafica = pgTempSasAdaptNormalizar_(v[0]);
     var envio = pgTempSasAdaptNormalizar_(v[3]);
-    if ((grafica !== 'ATHOS' && grafica.indexOf('ATHOS ') !== 0) || envio !== 'V1') continue;
+    if (!pgTempSasAdaptEhAthos_(grafica) || envio !== 'V1') continue;
     var tiragem = Math.max(0, pgTempSasAdaptNumero_(v[6]));
     var coletado = Math.max(0, pgTempSasAdaptNumero_(v[7]));
     if (!tiragem && !coletado) continue;
@@ -219,14 +220,13 @@ function pgTempSasAdaptLerSaidasMapa_() {
       dataColeta: pgTempSasAdaptDiaISO_(v[8]), dataEntrega: pgTempSasAdaptDiaISO_(v[9]),
       nfVenda: v[10], nfRemessa: v[11], linhaMapa: i + 2});
   }
-  return pgTempSasAdaptComplementarAppTP_(saidas);
+  return pgTempSasAdaptComplementarAppTP_(saidas,escopoJanelas);
 }
 
 // Complemento exclusivo SAS ADAPT V1: o APP fornece o vínculo físico
 // mapa/kit/SKU/CD e a base TP confirma a coleta/entrega efetiva.
 // O Mapa de Saída continua prioritário; nunca somar novamente a mesma parcela.
-function pgTempSasAdaptComplementarAppTP_(saidas) {
-  var tpId = '1E8KSdyNgzykX4-YGW85lI2Gr3FAmZsCj-OlzDCKhPcs';
+function pgTempSasAdaptComplementarAppTP_(saidas,escopoJanelas) {
   var appId = '1HxKyD0K6lqyR3m3VGWuttl8Vpb3ESGOkYKOKW5A9T2c';
   function ler(id, aba, letras) {
     var ranges = Sheets.Spreadsheets.Values.batchGet(id, {
@@ -242,50 +242,64 @@ function pgTempSasAdaptComplementarAppTP_(saidas) {
   function norm(v){return pgTempSasAdaptNormalizar_(v);}
   function dia(v){return pgTempSasAdaptDiaISO_(v);}
   function chave(m,k,s,d){return JSON.stringify([m,k,s,d]);}
-  var tp=Object.create(null);
-  ler(tpId,'TRANSPORTES',['C','G','P','Z']).forEach(function(r){
-    var m=norm(r[0]), d=pgTempSasAdaptDestino_(r[2]);
-    if(!m || !d) return;
-    var k=JSON.stringify([m,d]), t=tp[k]||(tp[k]={coleta:'',entrega:''});
-    var dc=dia(r[1]),de=dia(r[3]);
-    if(dc && dc>t.coleta)t.coleta=dc;
-    if(de && de>t.entrega)t.entrega=de;
-  });
+  var hoje=Utilities.formatDate(new Date(),'America/Sao_Paulo','yyyy-MM-dd');
+  var linhasTP=pgChLerTransportes_(true).rows; // Base Fechada, C/G/Z e AK; não usar H/planilha-espelho.
+  var tp=pgV2IndexarTransportes_(linhasTP,hoje), mapasTP=new Set(linhasTP.map(function(row){return pgV2CodigoMapaTP_(row.map);}));
+  function statusTP(m){return tp[pgV2CodigoMapaTP_(m)]||{coleta:'',entrega:''};}
+  function adapt(m,kit,sku,cd,marca){
+    return norm(marca)==='SAD'||/(?:^|[-\s])SAD(?:[-\s]|$)/.test(m)||
+      (norm(marca)==='SAS'&&escopoJanelas&&escopoJanelas.has(JSON.stringify([kit,sku,cd])));
+  }
   var existentes=Object.create(null);
   saidas.forEach(function(m){
     var k=chave(norm(m.codigoMapa),norm(m.kit),norm(m.sku),m.destino);
     if(!existentes[k])existentes[k]=[];
     existentes[k].push(m);
-    var t=tp[JSON.stringify([norm(m.codigoMapa),m.destino])];
-    if(t && t.coleta){m.dataColeta=t.coleta;if(t.entrega && t.entrega>=t.coleta)m.dataEntrega=t.entrega;else if(m.dataEntrega && m.dataEntrega<t.coleta)m.dataEntrega='';}
+    var t=statusTP(m.codigoMapa);
+    if(mapasTP.has(pgV2CodigoMapaTP_(m.codigoMapa))){
+      m.dataColeta=t.coleta;m.dataEntrega=t.entrega;
+      // Quando só a entrega é confirmada, o volume da chegada não vira coleta.
+      m.entregue=t.entrega?Math.max(m.coletado||0,m.tiragem||0):0;
+      m.coletado=t.coleta?Math.max(m.coletado||0,m.tiragem||0):0;
+    }else{
+      if(m.dataColeta>hoje)m.dataColeta='';
+      if(m.dataEntrega>hoje||(m.dataColeta&&m.dataEntrega<m.dataColeta))m.dataEntrega='';
+    }
   });
   var grupos=Object.create(null), cancelados=Object.create(null);
   // A=mapa B=kit D=SKU F=marca G=quantidade U=destino W=scan,
   // BL=envio BM=gráfica BU=status CG=cancelado (índices 63,64,72,84).
-  ler(appId,'consolidado_app',['A','B','D','F','G','U','W','BL','BM','BU','CG','P']).forEach(function(r,i){
+  ler(appId,'consolidado_app',['A','B','D','F','G','U','W','BL','BM','BU','CG','P','BY']).forEach(function(r,i){
     var m=norm(r[0]),kit=norm(r[1]),sku=norm(r[2]),d=pgTempSasAdaptDestino_(r[5]);
     var v=Math.max(0,pgTempSasAdaptNumero_(r[4])), scan=norm(r[6]);
-    if(m&&(r[10]===true||/^(TRUE|SIM|1)$/.test(norm(r[10]))))cancelados[m]=true;
-    if(!m||!kit||!sku||!d||!v||!scan||norm(r[3])!=='SAD'||norm(r[7])!=='V1'||norm(r[8])!=='ATHOS'||norm(r[9])!=='COMPLETED'||r[10]===true||/^(TRUE|SIM|1)$/.test(norm(r[10])))return;
+    var cancelado=r[10]===true||/^(TRUE|SIM|1)$/.test(norm(r[10]))||/CANCELAD|CANCELLED|CANCELED/.test(norm(r[9]));
+    if(m&&cancelado)cancelados[m]=true;
+    var publicado=/^(COMPLETED|FINALIZADO|LIBERADO|SOLICITADO|ISSUED|IN_TRANSIT|COLETADO|ENTREGUE)$/.test(norm(r[9]))||
+      (/^(TRUE|SIM|1)$/.test(norm(r[12]))&&!/DRAFT|RASCUNHO/.test(norm(r[9])));
+    if(cancelado||!publicado||!m||!kit||!sku||!d||!v||!adapt(m,kit,sku,d,r[3])||norm(r[7])!=='V1'||!pgTempSasAdaptEhAthos_(r[8]))return;
     // A existência do mapa independe de coleta ou entrega TP.
-    var t=tp[JSON.stringify([m,d])]||{coleta:'',entrega:''};
+    var t=statusTP(m);
     var k=chave(m,kit,sku,d);
-    var g=grupos[k]||(grupos[k]={sku:sku,kit:kit,destino:d,codigoMapa:m,scans:Object.create(null),nfs:Object.create(null),dataColeta:t.coleta,dataEntrega:t.coleta&&t.entrega>=t.coleta?t.entrega:'',linhaMapa:i+2});
+    var g=grupos[k]||(grupos[k]={sku:sku,kit:kit,destino:d,codigoMapa:m,scans:Object.create(null),nfs:Object.create(null),dataColeta:t.coleta,dataEntrega:t.entrega,linhaMapa:i+2});
+    scan=scan||('SEM_SCAN:'+v); // mesma quantidade repetida sem ID não comprova outra parcela
     g.scans[scan]=Math.max(g.scans[scan]||0,v);
     if(r[11])g.nfs[String(r[11])]=true;
   });
+  saidas=saidas.filter(function(m){return !cancelados[norm(m.codigoMapa)];});
   Object.keys(grupos).forEach(function(k){
-    var g=grupos[k],v=Object.keys(g.scans).reduce(function(s,id){return s+g.scans[id];},0);
+    var g=grupos[k];if(cancelados[g.codigoMapa])return;
+    var v=Object.keys(g.scans).reduce(function(s,id){return s+g.scans[id];},0);
     if(existentes[k]){
       // A parcela já existe no Mapa de Saída. Complementa sem somá-la duas vezes.
       existentes[k].forEach(function(m){
-        if(!m.tiragem)m.tiragem=v;
-        if(m.dataColeta||m.dataEntrega)m.coletado=Math.max(m.coletado||0,v);
+        m.tiragem=Math.max(m.tiragem||0,v);
+        if(m.dataColeta)m.coletado=Math.max(m.coletado||0,v);
+        if(m.dataEntrega)m.entregue=Math.max(m.entregue||0,v);
         if(!m.nfVenda)m.nfVenda=Object.keys(g.nfs).join(' | ');
       });
       return;
     }
-    saidas.push({sku:g.sku,kit:g.kit,destino:g.destino,codigoMapa:g.codigoMapa,tiragem:v,coletado:g.dataColeta?v:0,dataColeta:g.dataColeta,dataEntrega:g.dataEntrega,nfVenda:Object.keys(g.nfs).join(' | '),nfRemessa:'',linhaMapa:g.linhaMapa,fonteMapa:'APP + TRANSPORTES'});
+    saidas.push({sku:g.sku,kit:g.kit,destino:g.destino,codigoMapa:g.codigoMapa,tiragem:v,coletado:g.dataColeta?v:0,entregue:g.dataEntrega?v:0,dataColeta:g.dataColeta,dataEntrega:g.dataEntrega,nfVenda:Object.keys(g.nfs).join(' | '),nfRemessa:'',linhaMapa:g.linhaMapa,fonteMapa:'APP + TRANSPORTES'});
   });
   // Segunda representação publicada pelo APP: consolidado_mp contém a
   // granularidade mapa/kit/SKU/CD. Só completa chaves ausentes, nunca soma
@@ -295,15 +309,26 @@ function pgTempSasAdaptComplementarAppTP_(saidas) {
   var fallback=Object.create(null);
   ler(appId,'consolidado_mp',['A','C','D','E','H','I','K','T','W']).forEach(function(r,i){
     var m=norm(r[0]),d=pgTempSasAdaptDestino_(r[2]),kit=norm(r[4]),sku=norm(r[5]),v=Math.max(0,pgTempSasAdaptNumero_(r[6]));
-    if(!m||!kit||!sku||!v||cancelados[m]||norm(r[1])!=='SAD'||norm(r[3])!=='V1'||norm(r[8])!=='ATHOS'||(d!=='CD JDI'&&d!=='CD FOR'))return;
+    if(!m||!kit||!sku||!v||cancelados[m]||!adapt(m,kit,sku,d,r[1])||norm(r[3])!=='V1'||!pgTempSasAdaptEhAthos_(r[8])||(d!=='CD JDI'&&d!=='CD FOR'))return;
     var k=chave(m,kit,sku,d);if(lidas[k])return;
-    var t=tp[JSON.stringify([m,d])]||{coleta:'',entrega:''};
-    if(!fallback[k])fallback[k]={sku:sku,kit:kit,destino:d,codigoMapa:m,tiragem:0,coletado:0,dataColeta:t.coleta,dataEntrega:t.coleta&&t.entrega>=t.coleta?t.entrega:'',nfVenda:r[7],nfRemessa:'',linhaMapa:i+2,fonteMapa:'consolidado_mp + TRANSPORTES'};
+    var t=statusTP(m);
+    if(!fallback[k])fallback[k]={sku:sku,kit:kit,destino:d,codigoMapa:m,tiragem:0,coletado:0,dataColeta:t.coleta,dataEntrega:t.entrega,nfVenda:r[7],nfRemessa:'',linhaMapa:i+2,fonteMapa:'consolidado_mp + TRANSPORTES'};
     // Evitar duplicar repetição da mesma chave nesta representação.
-    var g=fallback[k];g.tiragem=Math.max(g.tiragem,v);g.coletado=g.dataColeta?g.tiragem:0;
+    var g=fallback[k];g.tiragem=Math.max(g.tiragem,v);g.coletado=g.dataColeta?g.tiragem:0;g.entregue=g.dataEntrega?g.tiragem:0;
   });
   Object.keys(fallback).forEach(function(k){saidas.push(fallback[k]);});
-  saidas.diagnosticoFontes={versao:'SAS_ADAPT_APP_TP_MP_20261207',parcelasApp:Object.keys(grupos).length,parcelasComplementares:Object.keys(fallback).length,mapas:Array.from(new Set(saidas.map(function(m){return m.codigoMapa;}).filter(Boolean))).length,ultimaColeta:saidas.reduce(function(a,m){return m.dataColeta>a?m.dataColeta:a;},'')};
+  var destinosMapa=Object.create(null);
+  saidas.forEach(function(m){
+    var code=pgV2CodigoMapaTP_(m.codigoMapa);if(!code)return;
+    (destinosMapa[code]||(destinosMapa[code]=new Set())).add(m.destino);
+  });
+  var ambiguos=Object.keys(destinosMapa).filter(function(k){return destinosMapa[k].size>1;});
+  if(ambiguos.length){var amb=new Set(ambiguos);saidas.forEach(function(m){
+    if(amb.has(pgV2CodigoMapaTP_(m.codigoMapa))){
+      m.dataColeta='';m.dataEntrega='';m.coletado=0;m.entregue=0;
+    }
+  });}
+  saidas.diagnosticoFontes={mapasComDestinoAmbiguo:ambiguos.length,versao:'SAS_ADAPT_APP_TP_MP_20261210',parcelasApp:Object.keys(grupos).length,parcelasComplementares:Object.keys(fallback).length,mapas:Array.from(new Set(saidas.map(function(m){return m.codigoMapa;}).filter(Boolean))).length,ultimaColeta:saidas.reduce(function(a,m){return m.dataColeta>a?m.dataColeta:a;},'')};
   console.log('[TEMP SAS ADAPT] Fontes do Mapa: '+JSON.stringify(saidas.diagnosticoFontes));
   return saidas;
 }
@@ -342,7 +367,7 @@ function pgTempSasAdaptSaidaPorSkuCD_(saidasMapa, internalizado, skusOrigem) {
       parcela.coletado = Math.max(parcela.coletado, pgTempSasAdaptNumero_(mapa.coletado));
     }
     if (pgTempSasAdaptDiaISO_(mapa.dataEntrega)) {
-      parcela.entregue = Math.max(parcela.entregue, pgTempSasAdaptNumero_(mapa.coletado));
+      parcela.entregue = Math.max(parcela.entregue, pgTempSasAdaptNumero_(mapa.entregue==null?mapa.coletado:mapa.entregue));
     }
   });
   parcelas.forEach(function(parcela) {
@@ -848,7 +873,7 @@ function pgTempSasAdaptConciliarJanelas_(janelas, saidasMapa, internalizado) {
     if(dc&&(!p.dataColeta||dc<p.dataColeta))p.dataColeta=dc;
     if(de&&(!p.dataEntrega||de<p.dataEntrega))p.dataEntrega=de;
     if(m.dataColeta)p.coletado=Math.max(p.coletado,v);
-    if(m.dataEntrega){p.entregue=Math.max(p.entregue,v);p.coletado=Math.max(p.coletado,v);}
+    if(m.dataEntrega)p.entregue=Math.max(p.entregue,m.entregue==null?v:numero(m.entregue));
     [m.nfVenda,m.nfRemessa].forEach(function(nf){var s=String(nf==null?'':nf).trim();if(s&&s!=='-'&&s!=='0')p.nfs.add(s);});
     if(m.linhaMapa)p.linhas.add(m.linhaMapa);
   });
@@ -862,7 +887,7 @@ function pgTempSasAdaptConciliarJanelas_(janelas, saidasMapa, internalizado) {
     });
     function ordem(p){return p.dataColeta||p.dataEntrega||'9999-12-31';}
     var parcelas=Array.from(g.parcelas.values()).sort(function(a,b){
-      return (a.coletado>0?0:1)-(b.coletado>0?0:1)||ordem(a).localeCompare(ordem(b))||Math.min.apply(null,Array.from(a.linhas).concat([Infinity]))-Math.min.apply(null,Array.from(b.linhas).concat([Infinity]))||a.mapa.localeCompare(b.mapa);
+      return (a.coletado>0||a.entregue>0?0:1)-(b.coletado>0||b.entregue>0?0:1)||ordem(a).localeCompare(ordem(b))||Math.min.apply(null,Array.from(a.linhas).concat([Infinity]))-Math.min.apply(null,Array.from(b.linhas).concat([Infinity]))||a.mapa.localeCompare(b.mapa);
     });
     // Primeiro distribua as coletas físicas; somente depois reserve mapa ainda não coletado.
     // Assim, uma solicitação parcial não empurra outra coleta real para uma janela posterior.
@@ -872,7 +897,7 @@ function pgTempSasAdaptConciliarJanelas_(janelas, saidasMapa, internalizado) {
       }
       linhas.forEach(function(r){
         var q=Math.min(r.total-r.ocupado,cap);if(q<=0)return;
-        var s=Math.min(q,sol),c=Math.min(q,col),e=Math.min(c,ent);
+        var s=Math.min(q,sol),c=Math.min(q,col),e=Math.min(q,ent);
         sol-=s;col-=c;ent-=e;cap-=q;r.ocupado+=q;r.mapaSolicitado+=s;r.coletado+=c;r.entregue+=e;
         var ev=evidencia(r.janela,s,c,e,q,r.origens,g.demandas.size>1?'Ordem cronológica (FIFO)':'Vínculo único');
         trilha.push(ev);r.refs.push(ev);
@@ -882,8 +907,8 @@ function pgTempSasAdaptConciliarJanelas_(janelas, saidasMapa, internalizado) {
         divergencias.push(ev);trilha.push(ev);cd.coletaFora+=col;cd.entregaFora+=ent;
       }
     }
-    parcelas.forEach(function(p){var col=p.coletado;if(col>0)distribuir(p,Math.min(p.solicitado,col),col,p.entregue,col);});
-    parcelas.forEach(function(p){var saldo=Math.max(0,p.solicitado-p.coletado);if(saldo>0)distribuir(p,saldo,0,0,saldo);});
+    parcelas.forEach(function(p){var real=Math.max(p.coletado,p.entregue);if(real>0)distribuir(p,Math.min(p.solicitado,real),p.coletado,p.entregue,real);});
+    parcelas.forEach(function(p){var saldo=Math.max(0,p.solicitado-Math.max(p.coletado,p.entregue));if(saldo>0)distribuir(p,saldo,0,0,saldo);});
     linhas.forEach(function(r){
       if(recebido!==null){r.internalizado=Math.min(r.total,recebido);recebido-=r.internalizado;}
       r.saldo=r.total-r.coletado;
@@ -905,6 +930,20 @@ function pgTempSasAdaptConciliarJanelas_(janelas, saidasMapa, internalizado) {
     expedicoesAthos:cds,tiragemJanelas:somaCD('total'),mapaSolicitado:somaCD('mapaSolicitado'),coletadoAthos:somaCD('coletado'),entregueAthos:somaCD('entregue'),internalizadoAthos:cds.some(function(r){return r.internalizado===null;})?null:somaCD('internalizado')};
 }
 
+function pgTempSasAdaptEscopoJanelas_(janelas){
+  var escopo=new Set();
+  janelas.forEach(function(a){
+    var v=a.valores||[],h=(v[0]||[]).map(pgTempSasAdaptNormalizar_);
+    var kit=h.indexOf('COD KIT'), sku=h.indexOf('COMPONENTE'), cd=h.indexOf('CD');
+    if(kit<0||sku<0||cd<0)return;
+    v.slice(1).forEach(function(r){
+      var k=pgTempSasAdaptNormalizar_(r[kit]),s=pgTempSasAdaptNormalizar_(r[sku]),d=pgTempSasAdaptDestino_(r[cd]);
+      if(k&&s&&d)escopo.add(JSON.stringify([k,s,d]));
+    });
+  });
+  return escopo;
+}
+
 function pgTempSasAdaptCalcular_() {
   var inicio=Date.now(), marco=inicio;
   function medir(etapa) { var agora=Date.now(); console.log('[TEMP SAS ADAPT] '+etapa+' ms='+(agora-marco)+' totalMs='+(agora-inicio)); marco=agora; }
@@ -917,7 +956,9 @@ function pgTempSasAdaptCalcular_() {
   var planoAthos = pgTempSasAdaptTiragemAcabadoras_(acabadoras);
   medir('PCP acabadoras');
   resumo.pcpTotal = planoAthos.total;
-  var saidasMapa = pgTempSasAdaptLerSaidasMapa_();
+  var janelas=null,erroJanelas='';
+  try {janelas=pgTempSasAdaptLerJanelas_();medir('Leitura janelas');}catch(e){erroJanelas=e.message;}
+  var saidasMapa = pgTempSasAdaptLerSaidasMapa_(janelas?pgTempSasAdaptEscopoJanelas_(janelas):null);
   resumo.fontesMapaSasAdapt=saidasMapa.diagnosticoFontes||null;
   medir('Mapa');
   var internalizado = pgTempSasAdaptLerInternalizado_();
@@ -925,8 +966,7 @@ function pgTempSasAdaptCalcular_() {
   Object.assign(resumo, pgTempSasAdaptSaidaPorSkuCD_(saidasMapa, internalizado, planoAthos.skus));
   // Falha da nova referencia nao interrompe a visao nem muda seus totais.
   try {
-    var janelas=pgTempSasAdaptLerJanelas_();
-    medir('Leitura janelas');
+    if(erroJanelas)throw Error(erroJanelas);
     Object.assign(resumo, pgTempSasAdaptConciliarJanelas_(janelas, saidasMapa, internalizado));
     medir('Conciliação janelas');
   } catch (e) {
@@ -976,9 +1016,7 @@ function atualizarCacheTempSasAdapt(evento) {
   try {
     var dados = pgTempSasAdaptCalcular_();
     if (dados.erroEntregasPorJanela) throw new Error(dados.erroEntregasPorJanela);
-    if (dados.internalizacaoIndisponivel && dados.internalizacaoIndisponivel.length) {
-      throw new Error('Internalização indisponível em ' + dados.internalizacaoIndisponivel.join(', '));
-    }
+    // Mapa e TP têm fontes independentes. Um CD indisponível fica sem confirmação, não congela todo o painel.
     if (!salvarJSONNoDrive(PG_TEMP_SAS_JSON_, dados)) throw new Error('Falha ao gravar ' + PG_TEMP_SAS_JSON_);
     var publicado=JSON.parse(lerJSONDoDrive(PG_TEMP_SAS_JSON_, true));
     if(publicado.atualizadoEm!==dados.atualizadoEm)throw new Error('SAS ADAPT: publicação do novo JSON não confirmada.');
@@ -1002,6 +1040,13 @@ function atualizarCacheTempSasAdapt(evento) {
 }
 
 // Consulta exclusivamente o último JSON publicado. Não agenda nem recalcula.
+function solicitarGeracaoTempSasAdapt() {
+  var email=String(Session.getActiveUser().getEmail()||'').toLowerCase();
+  var dono=String(Session.getEffectiveUser().getEmail()||'').toLowerCase();
+  if(!email||email!==dono&&email!=='leonardo.pereira@arcoeducacao.com.br')
+    throw Error('A geração do JSON precisa ser solicitada pelo responsável do portal.');
+  return atualizarCacheTempSasAdapt();
+}
 function getTempSasAdapt() {
   var json = lerJSONDoDrive(PG_TEMP_SAS_JSON_, true);
   if (!json || json === '[]') return {erroGeracao:'JSON indisponível. Execute atualizarCacheTempSasAdapt no Apps Script.'};

@@ -1,4 +1,4 @@
 {
-  "solicitado_em": "2026-12-09T21:24:47.281Z",
-  "motivo": "DEV: triagem fiscal em blocos, sem consultar mapas sem XML original, com exclusão de cancelamentos cruzados. /exec não será alterado."
+  "solicitado_em": "2026-12-10T12:37:24.922Z",
+  "motivo": "Correção isolada no SAS Adapt: mapa, Base Fechada, ausência e parcial; não alterar /exec."
 }

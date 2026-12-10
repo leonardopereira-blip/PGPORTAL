@@ -775,18 +775,25 @@ test('abertura e atualização apenas leem o JSON, mesmo com fila ativa ou cache
   assert.equal(reads,3);
 });
 test('APP inclui mapa sem TP e confirma coleta somente quando há data TP',()=>{
-  const tp=[['MP-COL','04/12/2026','Jundiaí','04/12/2026']];
+  const tp=[{map:'MP-COL',pick:'04/12/2026',delivery:'04/12/2026',confirmacaoColeta:'SIM'},
+   {map:'MP-SEM',pick:'05/12/2026',confirmacaoColeta:'NÃO'},{map:'MP-SAS',delivery:'08/12/2026'}];
   const app=[
     ['MP-SEM','K','S','SAD',10,'Jundiaí','scan1','V1','ATHOS','completed',false,''],
     ['MP-COL','K','S','SAD',20,'Jundiaí','scan2','V1','ATHOS','completed',false,''],
     ['MP-COL','K','S','SAD',20,'Jundiaí','scan2','V1','ATHOS','completed',false,''],
     ['MP-V2','K','S','SAD',90,'Jundiaí','scan3','V2','ATHOS','completed',false,''],
+    ['MP-SAS','K','S2','SAS',13,'CJUN','scanX','V1','ACABADORA - ATHOS OSASCO','completed',false,''],
+    ['MP-OUTRO','K2','S2','SAS',76,'CJUN','scanY','V1','ATHOS','completed',false,''],
+    ['MP-DRAFT','K','S','SAD',1,'CJUN','scanZ','V1','ATHOS','draft',false,'',true],
     ['MP-CANC','K','S','SAD',90,'Jundiaí','scan4','V1','ATHOS','completed',true,'']
   ];
-  const api=vm.createContext({Sheets:{Spreadsheets:{Values:{batchGet(id,opts){
-    const rows=opts.ranges[0].includes('TRANSPORTES')?tp:app;
-    return {valueRanges:Array.from(opts.ranges,(_,i)=>({values:rows.map(r=>[r[i]])}))};
-  }}}}});
+  const api=vm.createContext({Utilities:{formatDate:()=> '2026-12-10'},console:{log(){}},
+    pgChLerTransportes_:(comAK)=>{assert.equal(comAK,true);return {rows:tp};},
+    Sheets:{Spreadsheets:{Values:{batchGet(id,opts){
+      const rows=opts.ranges[0].includes('consolidado_app')?app:[];
+      return {valueRanges:Array.from(opts.ranges,(_,i)=>({values:rows.map(r=>[r[i]])}))};
+    }}}}});
+  vm.runInContext(fs.readFileSync(path.join(root,'Code.js'),'utf8'),api);
   vm.runInContext(fs.readFileSync(path.join(root,'TempSasAdapt.js'),'utf8'),api);
   const out=api.pgTempSasAdaptComplementarAppTP_([]);
   assert.deepEqual(Array.from(out,r=>[r.codigoMapa,r.tiragem,r.coletado,r.dataColeta,r.dataEntrega]),[
@@ -797,6 +804,9 @@ test('APP inclui mapa sem TP e confirma coleta somente quando há data TP',()=>{
   assert.equal(mixed.length,2);
   assert.equal(mixed[0].coletado,20);
   assert.equal(mixed[0].tiragem,20);
+  const scoped=api.pgTempSasAdaptComplementarAppTP_([],new Set([JSON.stringify(['K','S2','CD JDI'])]));
+  const sas=scoped.find(x=>x.codigoMapa==='MP-SAS');assert.ok(sas);assert.equal(sas.coletado,0);assert.equal(sas.entregue,13);
+  assert.ok(!scoped.some(x=>['MP-OUTRO','MP-DRAFT','MP-CANC'].includes(x.codigoMapa)));
 });
 test('a visão não aguarda uma geração quando o JSON ainda não existe', () => {
   const h = frontHarness(dadosVisaoAthos(), [{erroGeracao:'JSON indisponível'}]);
@@ -804,4 +814,22 @@ test('a visão não aguarda uma geração quando o JSON ainda não existe', () =
   assert.equal(h.timers.length, 0);
   assert.equal(h.elements.get('pgTempAtualizar').disabled, false);
   assert.match(h.elements.get('statusTempSasAdapt').textContent, /JSON indisponível/);
+});
+
+test('pendente + sem mapa + sem internalização exclui volume parcial e mapa com código',()=>{
+ const d=dadosVisaoAthos();
+ const mk=(sku,x)=>({janela:'Janela 1',kit:'KIT',sku,destino:'CD JDI',total:100,mapaSolicitado:0,coletado:0,entregue:0,internalizado:null,...x});
+ d.tiragemJanelas=500;d.athosPorSku=[mk('NENHUM',{}),mk('MAPA-PARCIAL',{mapaSolicitado:12,mapas:'MP-01'}),
+  mk('INT-PARCIAL',{internalizado:9}),mk('COD-MAPA',{mapas:'MP-02'}),mk('ENTREGA-FEITA',{entregue:100})];
+ const h=frontHarness(d);
+ h.context.window.pgCarregarTempSasAdapt();
+ for(const [id,v] of [['pgTempGlobalStatus','pendente'],['pgTempGlobalMapa','nao'],['pgTempGlobalInternalizacao','nao']])
+   h.elements.get(id).value=v;
+ h.context.window.pgFiltrarGlobalTempSasAdapt();
+ const xml=h.elements.get('pgTempTabelaAthos').innerHTML;
+ assert.match(xml,/NENHUM/);
+ assert.doesNotMatch(xml,/MAPA-PARCIAL|INT-PARCIAL|COD-MAPA|ENTREGA-FEITA/);
+ h.elements.get('pgTempGlobalMapa').value='parcial';
+ h.context.window.pgFiltrarGlobalTempSasAdapt();
+ assert.match(h.elements.get('pgTempTabelaAthos').innerHTML,/MAPA-PARCIAL/);
 });

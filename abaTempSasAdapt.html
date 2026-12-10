@@ -76,12 +76,13 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 6.1A8.3 8.3 0 0 1 20 12M4 12a8.3 8.3 0 0 0 13.9 5.9"/></svg>
         Atualizar visão
       </button>
+      <button id="pgTempGerarJson" type="button" onclick="window.pgGerarJsonTempSasAdapt()" class="pg-sas-refresh">Gerar JSON</button>
     </div>
   </header>
   <div class="pg-sas-body scroller">
     <div class="pg-sas-content">
       <p id="statusTempSasAdapt" role="status" aria-live="polite" class="pg-sas-status">Aguardando atualização.</p>
-      <div class="pg-sas-filterbar" style="padding:0 0 20px;justify-content:flex-start"><label>Janela <select id="pgTempGlobalJanela" class="pg-sas-search" style="width:auto" onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Todas</option><option>Janela 1</option><option>Janela 2</option><option>Janela 3</option></select></label><label>CD <select id="pgTempGlobalCD" class="pg-sas-search" style="width:auto" onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Todos</option><option>CD JDI</option><option>CD FOR</option></select></label><label>Situação <select id="pgTempGlobalStatus" class="pg-sas-search" style="width:auto" onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Geral</option><option value="pendente">Pendente</option><option value="concluido">Concluído</option></select></label><label>Mapa solicitado <select id="pgTempGlobalMapa" class="pg-sas-search" style="width:auto" title="Sim: etapa concluída integralmente. Não: parcial, pendente ou sem confirmação." onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Todos</option><option value="sim">Sim</option><option value="nao">Não</option></select></label><label>Coletado <select id="pgTempGlobalColeta" class="pg-sas-search" style="width:auto" title="Sim: etapa concluída integralmente. Não: parcial, pendente ou sem confirmação." onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Todos</option><option value="sim">Sim</option><option value="nao">Não</option></select></label><label>Entrega <select id="pgTempGlobalEntrega" class="pg-sas-search" style="width:auto" title="Sim: etapa concluída integralmente. Não: parcial, pendente ou sem confirmação." onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Todos</option><option value="sim">Sim</option><option value="nao">Não</option></select></label><label>Internalização <select id="pgTempGlobalInternalizacao" class="pg-sas-search" style="width:auto" title="Sim: etapa concluída integralmente. Não: parcial, pendente ou sem confirmação." onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Todos</option><option value="sim">Sim</option><option value="nao">Não</option></select></label><span id="pgTempNotaFiltro" class="pg-sas-panel-caption"></span></div>
+      <div class="pg-sas-filterbar" style="padding:0 0 20px;justify-content:flex-start"><label>Janela <select id="pgTempGlobalJanela" class="pg-sas-search" style="width:auto" onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Todas</option><option>Janela 1</option><option>Janela 2</option><option>Janela 3</option></select></label><label>CD <select id="pgTempGlobalCD" class="pg-sas-search" style="width:auto" onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Todos</option><option>CD JDI</option><option>CD FOR</option></select></label><label>Situação <select id="pgTempGlobalStatus" class="pg-sas-search" style="width:auto" onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Geral</option><option value="pendente">Pendente</option><option value="concluido">Concluído</option></select></label><label>Mapa solicitado <select id="pgTempGlobalMapa" class="pg-sas-search" style="width:auto" title="Não: nenhum volume registrado. Parcial separa linhas com algum volume abaixo da tiragem." onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Todos</option><option value="sim">Com volume</option><option value="nao">Sem volume</option><option value="parcial">Parcial</option><option value="integral">Integral</option></select></label><label>Coletado <select id="pgTempGlobalColeta" class="pg-sas-search" style="width:auto" title="Sim: etapa concluída integralmente. Não: parcial, pendente ou sem confirmação." onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Todos</option><option value="sim">Sim</option><option value="nao">Não</option></select></label><label>Entrega <select id="pgTempGlobalEntrega" class="pg-sas-search" style="width:auto" title="Sim: etapa concluída integralmente. Não: parcial, pendente ou sem confirmação." onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Todos</option><option value="sim">Sim</option><option value="nao">Não</option></select></label><label>Internalização <select id="pgTempGlobalInternalizacao" class="pg-sas-search" style="width:auto" title="Não: nenhum volume registrado. Parcial separa linhas com algum volume abaixo da tiragem." onchange="window.pgFiltrarGlobalTempSasAdapt()"><option value="">Todos</option><option value="sim">Com volume</option><option value="nao">Sem volume</option><option value="parcial">Parcial</option><option value="integral">Integral</option></select></label><span id="pgTempNotaFiltro" class="pg-sas-panel-caption"></span></div>
       <div class="pg-sas-kpis" aria-label="Indicadores da operação">
         <section class="pg-sas-kpi pg-sas-kpi--base" aria-labelledby="pgTempLabelTotal">
           <h3 id="pgTempLabelTotal" class="pg-sas-kpi-label">Tiragem total</h3>
@@ -348,8 +349,23 @@
     var at=el('pgTempTabelaAuditoria');if(at)at.innerHTML=(d.trilhaMapa||[]).map(function(r){return '<tr>'+['janela','destino','kit','sku','mapa','nfs','linhasMapa','dataColeta','dataEntrega','mapaSolicitado','coletado','entregue','status'].map(function(k){return '<td>'+esc(r[k]==null?'—':r[k])+'</td>';}).join('')+'</tr>';}).join('')||'<tr><td colspan="13">Sem registros no filtro</td></tr>';
     var data = d.atualizadoEm ? new Date(d.atualizadoEm) : null;
     var status = data && !isNaN(data.getTime()) ? 'Atualizado em ' + data.toLocaleString('pt-BR', {timeZone:'America/Sao_Paulo'}) : 'Atualizado.';
+    var indisponiveis=(d.internalizacaoIndisponivel||[]).join(', ');
+    if(indisponiveis)status+=' · Internalização sem confirmação: '+indisponiveis+'.';
+    if(dateValidaAntiga(data))status+=' · Os dados podem estar desatualizados: gere o JSON antes de atualizar a visão.';
     if (!carregando) el('statusTempSasAdapt').textContent = erroAtualizacao ? erroAtualizacao + ' · ' + status : status;
   }
+  function dateValidaAntiga(data){return data&&!isNaN(data.getTime())&&Date.now()-data.getTime()>180*60000;}
+  window.pgGerarJsonTempSasAdapt=function(){
+    var botao=el('pgTempGerarJson'),status=el('statusTempSasAdapt');
+    if(!botao||botao.disabled)return;
+    botao.disabled=true;botao.textContent='Gerando JSON…';
+    function fim(){botao.disabled=false;botao.textContent='Gerar JSON';}
+    google.script.run.withSuccessHandler(function(r){
+      fim();status.textContent=r&&r.atualizado?'JSON atualizado. Clique em Atualizar visão para ver a nova base.':'Não foi possível confirmar o novo JSON.';
+    }).withFailureHandler(function(e){
+      fim();status.textContent='O JSON anterior foi preservado. '+String(e&&e.message||e);
+    }).solicitarGeracaoTempSasAdapt();
+  };
   window.pgFiltrarGlobalTempSasAdapt=function(){
     if(!original)return;
     function val(id){var e=el(id);return e&&e.value||'';}
@@ -358,7 +374,14 @@
     var etapasAtivas=etapas.some(function(e){return Boolean(e[1]);});
     function etapaConfere(r,e){
       if(!e[1])return true;
-      var concluida=Number(r.total)>0&&r[e[0]]!=null&&Number(r[e[0]])>=Number(r.total);
+      var vol=Number(r[e[0]]||0), total=Number(r.total||0);
+      var concluida=total>0&&r[e[0]]!=null&&vol>=total;
+      if(e[0]==='mapaSolicitado'||e[0]==='internalizado'){
+        var temVolume=vol>0||(e[0]==='mapaSolicitado'&&Boolean(String(r.mapas||'').trim()));
+        if(e[1]==='parcial')return temVolume&&!concluida;
+        if(e[1]==='integral')return concluida;
+        return e[1]==='sim'?temVolume:!temVolume;
+      }
       return e[1]==='sim'?concluida:!concluida;
     }
     if(original.tiragemJanelas==null){desenhar(original);return;}
