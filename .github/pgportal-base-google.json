@@ -1,6 +1,6 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-10T17:30:18.151Z",
+  "lido_em": "2026-12-10T17:34:58.837Z",
   "files": {
     "HTML:abaCentralChamados": "fae01b51aa84dbd8b4feddc60017de9b22b81bdfa87277b71e66b1eda92e62f9",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
@@ -34,7 +34,7 @@
     "SERVER_JS:Atualizar_PCPs": "40e02007215b2c73b41fb4d31cfde6bbf8e292106cd4e7115b5be70409e98dc2",
     "SERVER_JS:AtualizaV1": "5fe933ee25255f12bae7ff48e09b7b76032d9de49ce4bc3874c54e9984c6d95d",
     "SERVER_JS:AuditoriaMetaArmazem": "7d32a16b41b4509f81f2913a61d63b68ec3dd1820afe9c7bd87adc559e673a8e",
-    "HTML:AuditoriaPortalSheets": "8a8e065a6672f6bd1c94a7fe8e35d223b5f0df4abfb3e84c122dedd6d46d871d",
+    "HTML:AuditoriaPortalSheets": "d7f4f3cfd0905d315c091039537e05dd43c9eae74686a938a1e6845597ba8e1e",
     "SERVER_JS:CachePorCopia": "62703aa3bca8f9e572f3f58a4cf4dad56b63c0b2e3974c85998526d0e1f3672f",
     "SERVER_JS:ChamadosAcordos": "fb5e768990cde243dd8fcc592e8c36615bd7063de46530e16bc90267f8296adc",
     "SERVER_JS:ChamadosFinanceiro": "3fef140f7cbcde041176c5b691e06db44fdcb9516448c013b54f52d21a8bdc7e",
@@ -59,7 +59,7 @@
     "HTML:PreProducao": "0da511380e5f45a042ee1ab028cfc807dd0c8299a53dd77eeec029bcc690e7ba",
     "HTML:Qualidade": "2e7fa50812e55536391ba451dc8ceb68806464644367c84e2ada6a54250843a1",
     "SERVER_JS:RegistroGiroJSON": "def59184ff3c6d9efe2ee13853b47936c97a613de611eb4040fa9aa2d13647bf",
-    "SERVER_JS:SalvaJson": "27770993742a600c543aeaff85316af6453588d0e5a547aaac8c7dd0295cb505",
+    "SERVER_JS:SalvaJson": "9c12f6929917e30395199f815a3c0a9e998bb045f9cb6a03c149cdc4b67eaf98",
     "HTML:Scripts_Acompanhamento_Mapa": "da868d37ad728d90c935d9ab3c4dc3504672a61c9478488d0d659288d44e6e34",
     "HTML:Scripts_Conclusao_SKU": "8483ba32d573ef5ddf4a22392534d1485e8f641fd326582922dafc6ff6d60458",
     "HTML:Scripts_Eficiencia_Aging_UI": "f72b957127faa413eced959412dcd77320c52bc5202944f55e6687d8aee5c42d",
