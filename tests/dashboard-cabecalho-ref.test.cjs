@@ -54,6 +54,7 @@ function portal() {
     }
   };
   const ctx = vm.createContext({
+    pgTempSasAdaptNoCacheGeral_() { return {atualizado:true}; },
     pgAgendarTempSasAdapt_() { ctx.agendamentosSas = (ctx.agendamentosSas || 0) + 1; },
     console: { log() {}, error() {}, warn() {} }, Logger: { log() {} },
     SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'portal-id' }) },

@@ -7,6 +7,7 @@ const path = require('node:path');
 function app(values, formats = {}) {
   const calls = [];
   const ctx = vm.createContext({
+    pgTempSasAdaptNoCacheGeral_() { return {atualizado:true}; },
     pgAgendarTempSasAdapt_() { ctx.agendamentosSas = (ctx.agendamentosSas || 0) + 1; },
     console: { log() {}, error() {}, warn() {} }, Logger: { log() {} },
     SpreadsheetApp: { getActiveSpreadsheet: () => ({
@@ -220,6 +221,10 @@ function snapshotApp() {
 
 test('snapshot converte somente a copia e publica depois de preparar todos os JSONs', () => {
   const a = snapshotApp();
+  const data='2026-12-10T13:00:00.000Z';
+  a.ctx.PG_TEMP_SAS_JSON_='cache_temp_sas_adapt.json';
+  let confirmacoes=0;
+  a.ctx.pgTempSasAdaptConferirCache_=v=>{assert.equal(v,data);assert.ok(a.writes.length>=3);confirmacoes++;};
   a.ctx.atualizarTodoOCache = () => {
     const previousWrites = a.writes.length;
     const previousRamWrites = a.ramWrites();
@@ -227,13 +232,15 @@ test('snapshot converte somente a copia e publica depois de preparar todos os JS
     a.ctx.salvarJSONNoDrive('cache_dashboard.json', [{ SKU: '001' }]);
     a.ctx.salvarNoCacheRAM('DADOS_DASHBOARD', '[]');
     a.ctx.salvarJSONNoDrive('cache_qualidade.json', [{ id: 1 }]);
+    a.ctx.salvarJSONNoDrive('cache_temp_sas_adapt.json',{atualizadoEm:data});
     assert.equal(a.writes.length, previousWrites);
     assert.equal(a.ramWrites(), previousRamWrites);
   };
   const result = a.ctx.atualizarTodoOCachePorCopia();
-  assert.equal(a.ctx.agendamentosSas, 1);
-  assert.equal(result.arquivos.length, 2);
-  assert.equal(a.writes.length, 2);
+  assert.equal(a.ctx.agendamentosSas, undefined);
+  assert.equal(confirmacoes,1);
+  assert.equal(result.arquivos.length, 3);
+  assert.equal(a.writes.length, 3);
   assert.equal(a.ramWrites(), 1);
   assert.equal(a.updates[0].id, 'snapshot-id');
   assert.equal(a.updates[0].body.requests[1].copyPaste.pasteType, 'PASTE_VALUES');

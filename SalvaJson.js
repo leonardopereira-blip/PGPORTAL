@@ -473,7 +473,7 @@ function getDadosDashboard_Cache() {
   try { return JSON.parse(json); } catch (e) { return json; }
 }
 
-function atualizarCacheDashboard(dadosPreparados) {
+function atualizarCacheDashboard(dadosPreparados, semAgendarSasAdapt) {
   var inicio = Date.now();
   console.log('[cache] Dashboard: iniciando leitura das planilhas');
   var dadosPCP;
@@ -513,7 +513,7 @@ function atualizarCacheDashboard(dadosPreparados) {
     pgRemoverFatiasObsoletas_(meses);
   }
 
-  if (typeof pgPreparacaoCache_ === 'undefined' || !pgPreparacaoCache_) pgAgendarTempSasAdapt_();
+  if (!semAgendarSasAdapt && (typeof pgPreparacaoCache_ === 'undefined' || !pgPreparacaoCache_)) pgAgendarTempSasAdapt_();
   console.log('[cache] Dashboard: ' + meses.length + ' fatias atualizadas em ' + ((Date.now() - inicio) / 1000) + 's');
   return { registros: dadosPCP.length, meses: indice.meses };
 }
@@ -554,7 +554,7 @@ function atualizarCacheMapa() {
 function atualizarTodoOCache() {
   var falhas = [];
   try {
-    var dashboard = atualizarCacheDashboard();
+    var dashboard = atualizarCacheDashboard(undefined, true);
     if (dashboard && dashboard.motivo === 'REF_NO_CABECALHO') return dashboard;
   } catch (e) {
     console.error('[cache] Dashboard: ' + e.message);
@@ -574,6 +574,11 @@ function atualizarTodoOCache() {
       falhas.push(etapa[0] + ': ' + e.message);
     }
   });
+  try { pgTempSasAdaptNoCacheGeral_(); }
+  catch (e) {
+    console.error('[cache] SAS Adapt: ' + e.message);
+    falhas.push('cache_temp_sas_adapt.json: ' + e.message);
+  }
   if (falhas.length) throw new Error('Caches com falha: ' + falhas.join(' | '));
   if (typeof atualizarAcompanhamentoMapa === 'function') atualizarAcompanhamentoMapa();
   console.log('[cache] Todos os caches atualizados');

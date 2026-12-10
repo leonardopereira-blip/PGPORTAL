@@ -89,6 +89,8 @@ function atualizarTodoOCachePorCopia() {
     var resultado = atualizarTodoOCache();
     if (resultado && resultado.motivo === 'REF_NO_CABECALHO') return resultado;
     var preparados = pgPreparacaoCache_;
+    if (typeof PG_TEMP_SAS_JSON_ !== 'undefined' && !preparados[PG_TEMP_SAS_JSON_])
+      throw Error('SAS Adapt não foi preparado. Nenhum JSON da cópia foi publicado.');
     pgPreparacaoCache_ = null;
     console.log('[snapshot] Todos os JSONs preparados. Publicando no Drive');
     Object.keys(preparados).forEach(function(nome) {
@@ -107,7 +109,9 @@ function atualizarTodoOCachePorCopia() {
     pgRemoverFatiasObsoletas_(Object.keys(preparados).filter(function(nome) {
       return nome.indexOf(CACHE_DASHBOARD_PREFIXO) === 0;
     }).map(function(nome) { return nome.slice(CACHE_DASHBOARD_PREFIXO.length).replace(/\.json$/, ''); }));
-    pgAgendarTempSasAdapt_();
+    if (typeof PG_TEMP_SAS_JSON_ !== 'undefined') {
+      pgTempSasAdaptConferirCache_(JSON.parse(preparados[PG_TEMP_SAS_JSON_]).atualizadoEm);
+    }
     estado.concluido = true;
     props.setProperty(chave, JSON.stringify(estado));
     console.log('[snapshot] Todos os JSONs publicados; RAM=' + ram);

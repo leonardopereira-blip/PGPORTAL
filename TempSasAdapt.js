@@ -1044,6 +1044,33 @@ function pgAgendarTempSasAdapt_() {
   }
 }
 
+function pgTempSasAdaptDadosPublicaveis_() {
+  var dados = pgTempSasAdaptCalcular_();
+  if (dados.erroEntregasPorJanela) throw new Error(dados.erroEntregasPorJanela);
+  return dados;
+}
+
+function pgTempSasAdaptConferirCache_(dataEsperada) {
+  var publicado=JSON.parse(lerJSONDoDrive(PG_TEMP_SAS_JSON_, true));
+  if (!dataEsperada || publicado.atualizadoEm!==dataEsperada)
+    throw new Error('SAS ADAPT: publicação do novo JSON não confirmada.');
+  return publicado;
+}
+
+// Na rotina geral, o SAS Adapt é uma etapa obrigatória, não um gatilho avulso.
+function pgTempSasAdaptNoCacheGeral_() {
+  if (typeof pgPreparacaoCache_ !== 'undefined' && pgPreparacaoCache_) {
+    var dados=pgTempSasAdaptDadosPublicaveis_();
+    if (!salvarJSONNoDrive(PG_TEMP_SAS_JSON_, dados))
+      throw new Error('Falha ao preparar ' + PG_TEMP_SAS_JSON_);
+    return {preparado:true, atualizadoEm:dados.atualizadoEm};
+  }
+  var resultado=atualizarCacheTempSasAdapt();
+  if (!resultado || !resultado.atualizado)
+    throw new Error('A geração do SAS Adapt não foi confirmada.');
+  return resultado;
+}
+
 function atualizarCacheTempSasAdapt(evento) {
   var id = String(evento && evento.triggerUid || Utilities.getUuid());
   var props = PropertiesService.getScriptProperties();
@@ -1062,12 +1089,10 @@ function atualizarCacheTempSasAdapt(evento) {
   }
   var erro = '';
   try {
-    var dados = pgTempSasAdaptCalcular_();
-    if (dados.erroEntregasPorJanela) throw new Error(dados.erroEntregasPorJanela);
+    var dados = pgTempSasAdaptDadosPublicaveis_();
     // Mapa e TP têm fontes independentes. Um CD indisponível fica sem confirmação, não congela todo o painel.
     if (!salvarJSONNoDrive(PG_TEMP_SAS_JSON_, dados)) throw new Error('Falha ao gravar ' + PG_TEMP_SAS_JSON_);
-    var publicado=JSON.parse(lerJSONDoDrive(PG_TEMP_SAS_JSON_, true));
-    if(publicado.atualizadoEm!==dados.atualizadoEm)throw new Error('SAS ADAPT: publicação do novo JSON não confirmada.');
+    pgTempSasAdaptConferirCache_(dados.atualizadoEm);
     console.log('[TEMP SAS ADAPT] JSON completo publicado: '+dados.atualizadoEm+' | mapas='+dados.mapaSolicitado+' | coleta='+dados.coletadoAthos+' | entrega='+dados.entregueAthos);
     return {atualizado:true, atualizadoEm:dados.atualizadoEm};
   } catch (e) {
