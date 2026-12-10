@@ -1,4 +1,4 @@
-name: Conferir fontes ativas do SAS Adapt
+name: Conferir funil ativo do PGPORTAL
 
 on:
   push:
@@ -53,7 +53,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
-          import {createHash} from 'node:crypto';
+          import {execFileSync} from 'node:child_process';
           import {initAuth} from './node_modules/@google/clasp/build/src/auth/auth.js';
           import {initClaspInstance} from './node_modules/@google/clasp/build/src/core/clasp.js';
           const {credentials}=await initAuth({});
@@ -65,15 +65,12 @@ jobs:
           const url=d.entryPoints.find(e=>e.entryPointType==='WEB_APP').webApp.url;
           console.log('PRODUCAO '+JSON.stringify({versao:v,titulo:d.deploymentConfig.description,url}));
           const files=await clasp.files.fetchRemote(v);
-          const hash=s=>createHash('sha256').update(s.replace(/\r\n/g,'\n')).digest('hex');
-          const dev=await clasp.files.fetchRemote();
-          for(const list of [['exec',files],['dev',dev]])for(const f of list[1].filter(x=>/^(TempSasAdapt|abaTempSasAdapt)$/.test(x.remotePath)))
-            console.log('SAS '+JSON.stringify({ambiente:list[0],arquivo:f.remotePath,hash:hash(f.source),app:f.source.includes('pgTempSasAdaptComplementarAppTP_'),gerador:f.source.includes('solicitarGeracaoTempSasAdapt')}));
-          const id=JSON.parse(fs.readFileSync('.clasp.json','utf8')).scriptId;
-          try{
-            const p=await credentials.request({url:'https://script.googleapis.com/v1/projects/'+id});
-            console.log('VINCULO '+JSON.stringify({parentId:p.data.parentId||null}));
-          }catch(e){console.log('VINCULO '+JSON.stringify({status:e.response?.status||0}));}
+          const g=files.find(f=>f.remotePath==='Scripts_Globais_2').source;
+          console.log('FAROL '+JSON.stringify({zeroCinza:g.includes('if (pctVisivel <= 0)'),pendenciaPropria:g.includes('v.saldoMapa'),ayAntigo:g.includes('pendenciasMapaAY'),seriesCinza:g.includes('getCorSeriesFunil(resumo, pct)')}));
+          for(const f of files.filter(x=>['Scripts_Globais_2','Scripts_Eventos_TP','Scripts_Conclusao_SKU'].includes(x.remotePath)))fs.writeFileSync(f.remotePath+'.html',f.source);
+          const t=execFileSync(process.execPath,['--test','--test-name-pattern=Farol:', 'tests/funil-series-finalizadas.test.cjs'],{encoding:'utf8'});
+          console.log(t);
+          if(v <= 200 || !g.includes('getCorSeriesFunil(resumo, pct)'))throw Error('Versão ativa ainda não confirmou a correção de Séries finalizadas.');
           NODE
       - name: Apagar credencial temporária
         if: always()
