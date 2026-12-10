@@ -1,4 +1,4 @@
 {
-  "solicitado_em": "2026-12-10T12:37:24.922Z",
-  "motivo": "Correção isolada no SAS Adapt: mapa, Base Fechada, ausência e parcial; não alterar /exec."
+  "solicitado_em": "2026-12-10T12:45:00.523Z",
+  "motivo": "DEV SAS Adapt: reconhece recotação do mesmo mapa/CD sem aceitar cotação cancelada ou inflar parcial."
 }

@@ -795,6 +795,7 @@ test('APP inclui mapa sem TP e confirma coleta somente quando há data TP',()=>{
     }}}}});
   vm.runInContext(fs.readFileSync(path.join(root,'Code.js'),'utf8'),api);
   vm.runInContext(fs.readFileSync(path.join(root,'TempSasAdapt.js'),'utf8'),api);
+  api.pgTempSasAdaptLerTP_=()=>tp;
   const out=api.pgTempSasAdaptComplementarAppTP_([]);
   assert.deepEqual(Array.from(out,r=>[r.codigoMapa,r.tiragem,r.coletado,r.dataColeta,r.dataEntrega]),[
     ['MP-SEM',10,0,'',''],['MP-COL',20,20,'2026-12-04','2026-12-04']
@@ -832,4 +833,21 @@ test('pendente + sem mapa + sem internalização exclui volume parcial e mapa co
  h.elements.get('pgTempGlobalMapa').value='parcial';
  h.context.window.pgFiltrarGlobalTempSasAdapt();
  assert.match(h.elements.get('pgTempTabelaAthos').innerHTML,/MAPA-PARCIAL/);
+});
+
+test('recotação usa data real somente se cotação cancelada é do mesmo CD',()=>{
+  const api=vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(root,'Code.js'),'utf8'),api);
+  vm.runInContext(fs.readFileSync(path.join(root,'TempSasAdapt.js'),'utf8'),api);
+  const m='MP-961239-SAD-V1-ATHOS';
+  const r=api.pgTempSasAdaptIndexarTP_([
+    {map:m,destino:'Jundiaí',pick:'2026-10-20',status:'Cancelado',confirmacaoColeta:'Cancelado'},
+    {map:m+' 1',destino:'Jundiaí',pick:'2026-11-04',delivery:'2026-11-04',status:'Entregue Antecipado',confirmacaoColeta:'SIM'},
+    {map:m+' 2',destino:'Fortaleza',pick:'2026-11-05',delivery:'2026-11-05',status:'Entregue',confirmacaoColeta:'SIM'},
+    {map:'MP-OUTRO-SAD-V1-ATHOS 1',destino:'Jundiaí',pick:'2026-12-06',confirmacaoColeta:'NAO'}
+  ],'2026-12-10');
+  assert.equal(r.ler(m,'CD JDI').coleta,'2026-11-04');
+  assert.equal(r.ler(m,'CD JDI').entrega,'2026-11-04');
+  assert.equal(r.ler(m,'CD FOR').entrega,'');
+  assert.equal(r.ler('MP-OUTRO-SAD-V1-ATHOS','CD JDI').coleta,'');
 });

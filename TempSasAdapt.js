@@ -226,6 +226,55 @@ function pgTempSasAdaptLerSaidasMapa_(escopoJanelas) {
 // Complemento exclusivo SAS ADAPT V1: o APP fornece o vínculo físico
 // mapa/kit/SKU/CD e a base TP confirma a coleta/entrega efetiva.
 // O Mapa de Saída continua prioritário; nunca somar novamente a mesma parcela.
+
+function pgTempSasAdaptLerTP_(){
+  var id='1fue7_H6-vWdDuV4oI0Lu1dL9atOumjSM_8mkipNC11E', aba="'Base Fechada'!";
+  var cols=['C','G','P','Z','AH','AK'], headers=['MAPA','DATA DA COLETA','CIDADE DE DESTINO','ENTREGUE','LEAD TIME','COLETADA'];
+  var r=Sheets.Spreadsheets.Values.batchGet(id,{ranges:cols.map(function(c){return aba+c+'1:'+c;}),
+    valueRenderOption:'UNFORMATTED_VALUE',dateTimeRenderOption:'SERIAL_NUMBER'}).valueRanges||[];
+  if(r.length!==cols.length||r.some(function(c,i){return pgTempSasAdaptNormalizar_(c.values?.[0]?.[0])!==headers[i];}))
+    throw Error('SAS ADAPT: cabeçalhos da Base Fechada de Transportes não conferiram.');
+  var n=Math.max.apply(null,r.map(function(c){return c.values.length;}));
+  var out=[];
+  for(var i=1;i<n;i++){
+    var x=r.map(function(c){return c.values[i]?.[0]??'';});
+    if(x[0])out.push({map:x[0],pick:x[1],destino:x[2],delivery:x[3],status:x[4],confirmacaoColeta:x[5]});
+  }
+  return out;
+}
+// A recotação "... 1" só confirma o mapa base quando a cotação original
+// foi cancelada, não existe outra ativa com o código exato e o CD é o mesmo.
+function pgTempSasAdaptIndexarTP_(linhas,hoje){
+  function chave(m,d){return m+'#'+d;}
+  function cancelado(r){return /CANCELAD|CANCELED|CANCELLED/.test(pgTempSasAdaptNormalizar_(r.status)+' '+pgTempSasAdaptNormalizar_(r.confirmacaoColeta));}
+  var vistos=new Set(), cancelados=new Set(), ativos=new Set(), porCodigo=Object.create(null), dados=[];
+  linhas.forEach(function(r){
+    var m=pgV2CodigoMapaTP_(r.map),d=pgTempSasAdaptDestino_(r.destino);if(!m)return;
+    var k=chave(m,d);vistos.add(k);
+    if(!porCodigo[m])porCodigo[m]=new Set();
+    if(d)porCodigo[m].add(d);
+    if(cancelado(r))cancelados.add(k);else ativos.add(k);
+  });
+  linhas.forEach(function(r){
+    if(cancelado(r))return;
+    var m=pgV2CodigoMapaTP_(r.map),d=pgTempSasAdaptDestino_(r.destino);if(!m)return;
+    var cand=/^(MP-[A-Z0-9-]+)\s+[1-9]\d*$/.exec(m);
+    var nomes=[m];
+    if(cand&&d&&cancelados.has(chave(cand[1],d))&&!ativos.has(chave(cand[1],d)))
+      nomes.push(cand[1]);
+    var ak=pgTempSasAdaptNormalizar_(r.confirmacaoColeta), status=pgTempSasAdaptNormalizar_(r.status);
+    var coletada=/^(SIM|TRUE|1)$/.test(ak)||(!ak&&/^(EM ROTA|ENTREGUE|COLETAD)/.test(status));
+    nomes.forEach(function(x){
+      dados.push({map:chave(x,d),pick:coletada?r.pick:'',delivery:r.delivery,confirmacaoColeta:coletada?'SIM':'NAO'});
+    });
+  });
+  var idx=pgV2IndexarTransportes_(dados,hoje);
+  return {
+    tem:function(m,d){m=pgV2CodigoMapaTP_(m);return vistos.has(chave(m,d))||Boolean(porCodigo[m])||vistos.has(chave(m,''));},
+    ler:function(m,d){m=pgV2CodigoMapaTP_(m);return idx[chave(m,d)]||
+      (!porCodigo[m]?.size&&idx[chave(m,'')])||{coleta:'',entrega:''};}
+  };
+}
 function pgTempSasAdaptComplementarAppTP_(saidas,escopoJanelas) {
   var appId = '1HxKyD0K6lqyR3m3VGWuttl8Vpb3ESGOkYKOKW5A9T2c';
   function ler(id, aba, letras) {
@@ -243,9 +292,8 @@ function pgTempSasAdaptComplementarAppTP_(saidas,escopoJanelas) {
   function dia(v){return pgTempSasAdaptDiaISO_(v);}
   function chave(m,k,s,d){return JSON.stringify([m,k,s,d]);}
   var hoje=Utilities.formatDate(new Date(),'America/Sao_Paulo','yyyy-MM-dd');
-  var linhasTP=pgChLerTransportes_(true).rows; // Base Fechada, C/G/Z e AK; não usar H/planilha-espelho.
-  var tp=pgV2IndexarTransportes_(linhasTP,hoje), mapasTP=new Set(linhasTP.map(function(row){return pgV2CodigoMapaTP_(row.map);}));
-  function statusTP(m){return tp[pgV2CodigoMapaTP_(m)]||{coleta:'',entrega:''};}
+  var tp=pgTempSasAdaptIndexarTP_(pgTempSasAdaptLerTP_(),hoje);
+  function statusTP(m,d){return tp.ler(m,d);}
   function adapt(m,kit,sku,cd,marca){
     return norm(marca)==='SAD'||/(?:^|[-\s])SAD(?:[-\s]|$)/.test(m)||
       (norm(marca)==='SAS'&&escopoJanelas&&escopoJanelas.has(JSON.stringify([kit,sku,cd])));
@@ -255,12 +303,12 @@ function pgTempSasAdaptComplementarAppTP_(saidas,escopoJanelas) {
     var k=chave(norm(m.codigoMapa),norm(m.kit),norm(m.sku),m.destino);
     if(!existentes[k])existentes[k]=[];
     existentes[k].push(m);
-    var t=statusTP(m.codigoMapa);
-    if(mapasTP.has(pgV2CodigoMapaTP_(m.codigoMapa))){
+    var t=statusTP(m.codigoMapa,m.destino);
+    if(tp.tem(m.codigoMapa,m.destino)){
       m.dataColeta=t.coleta;m.dataEntrega=t.entrega;
       // Quando só a entrega é confirmada, o volume da chegada não vira coleta.
-      m.entregue=t.entrega?Math.max(m.coletado||0,m.tiragem||0):0;
-      m.coletado=t.coleta?Math.max(m.coletado||0,m.tiragem||0):0;
+      m.entregue=t.entrega?Math.max(0,m.coletado||0):0;
+      m.coletado=t.coleta?Math.max(0,m.coletado||0):0;
     }else{
       if(m.dataColeta>hoje)m.dataColeta='';
       if(m.dataEntrega>hoje||(m.dataColeta&&m.dataEntrega<m.dataColeta))m.dataEntrega='';
@@ -278,7 +326,7 @@ function pgTempSasAdaptComplementarAppTP_(saidas,escopoJanelas) {
       (/^(TRUE|SIM|1)$/.test(norm(r[12]))&&!/DRAFT|RASCUNHO/.test(norm(r[9])));
     if(cancelado||!publicado||!m||!kit||!sku||!d||!v||!adapt(m,kit,sku,d,r[3])||norm(r[7])!=='V1'||!pgTempSasAdaptEhAthos_(r[8]))return;
     // A existência do mapa independe de coleta ou entrega TP.
-    var t=statusTP(m);
+    var t=statusTP(m,d);
     var k=chave(m,kit,sku,d);
     var g=grupos[k]||(grupos[k]={sku:sku,kit:kit,destino:d,codigoMapa:m,scans:Object.create(null),nfs:Object.create(null),dataColeta:t.coleta,dataEntrega:t.entrega,linhaMapa:i+2});
     scan=scan||('SEM_SCAN:'+v); // mesma quantidade repetida sem ID não comprova outra parcela
@@ -293,8 +341,8 @@ function pgTempSasAdaptComplementarAppTP_(saidas,escopoJanelas) {
       // A parcela já existe no Mapa de Saída. Complementa sem somá-la duas vezes.
       existentes[k].forEach(function(m){
         m.tiragem=Math.max(m.tiragem||0,v);
-        if(m.dataColeta)m.coletado=Math.max(m.coletado||0,v);
-        if(m.dataEntrega)m.entregue=Math.max(m.entregue||0,v);
+        if(m.dataColeta&&!m.coletado)m.coletado=v;
+        if(m.dataEntrega&&!m.entregue)m.entregue=v;
         if(!m.nfVenda)m.nfVenda=Object.keys(g.nfs).join(' | ');
       });
       return;
@@ -311,7 +359,7 @@ function pgTempSasAdaptComplementarAppTP_(saidas,escopoJanelas) {
     var m=norm(r[0]),d=pgTempSasAdaptDestino_(r[2]),kit=norm(r[4]),sku=norm(r[5]),v=Math.max(0,pgTempSasAdaptNumero_(r[6]));
     if(!m||!kit||!sku||!v||cancelados[m]||!adapt(m,kit,sku,d,r[1])||norm(r[3])!=='V1'||!pgTempSasAdaptEhAthos_(r[8])||(d!=='CD JDI'&&d!=='CD FOR'))return;
     var k=chave(m,kit,sku,d);if(lidas[k])return;
-    var t=statusTP(m);
+    var t=statusTP(m,d);
     if(!fallback[k])fallback[k]={sku:sku,kit:kit,destino:d,codigoMapa:m,tiragem:0,coletado:0,dataColeta:t.coleta,dataEntrega:t.entrega,nfVenda:r[7],nfRemessa:'',linhaMapa:i+2,fonteMapa:'consolidado_mp + TRANSPORTES'};
     // Evitar duplicar repetição da mesma chave nesta representação.
     var g=fallback[k];g.tiragem=Math.max(g.tiragem,v);g.coletado=g.dataColeta?g.tiragem:0;g.entregue=g.dataEntrega?g.tiragem:0;
@@ -328,7 +376,7 @@ function pgTempSasAdaptComplementarAppTP_(saidas,escopoJanelas) {
       m.dataColeta='';m.dataEntrega='';m.coletado=0;m.entregue=0;
     }
   });}
-  saidas.diagnosticoFontes={mapasComDestinoAmbiguo:ambiguos.length,versao:'SAS_ADAPT_APP_TP_MP_20261210',parcelasApp:Object.keys(grupos).length,parcelasComplementares:Object.keys(fallback).length,mapas:Array.from(new Set(saidas.map(function(m){return m.codigoMapa;}).filter(Boolean))).length,ultimaColeta:saidas.reduce(function(a,m){return m.dataColeta>a?m.dataColeta:a;},'')};
+  saidas.diagnosticoFontes={mapasComDestinoAmbiguo:ambiguos.length,versao:'SAS_ADAPT_APP_TP_RECOTACAO_20261210',parcelasApp:Object.keys(grupos).length,parcelasComplementares:Object.keys(fallback).length,mapas:Array.from(new Set(saidas.map(function(m){return m.codigoMapa;}).filter(Boolean))).length,ultimaColeta:saidas.reduce(function(a,m){return m.dataColeta>a?m.dataColeta:a;},'')};
   console.log('[TEMP SAS ADAPT] Fontes do Mapa: '+JSON.stringify(saidas.diagnosticoFontes));
   return saidas;
 }
