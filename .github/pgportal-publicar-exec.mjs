@@ -96,6 +96,10 @@ const arquivos=fontesAtivas.map(f=>{
   const base=ler(rev,nome), novo=ler(pedido.commit_validado,nome);
   if(hash(base)===hash(novo))throw Error('Escopo sem alteração em '+nome);
   if(hash(f.source)===hash(novo))return f;
+  if(pedido.suite_sas_adapt===true && ['SERVER_JS:TempSasAdapt','HTML:abaTempSasAdapt'].includes(chave(f))){
+    if(pedido.sas_ativos_esperados?.[chave(f)]!==hash(f.source))throw Error('SAS Adapt ativo mudou; publicação interrompida.');
+    return {...f,source:novo}; // dois arquivos exclusivos; preservar os demais bytes de /exec
+  }
   const args=['prod','base','dev'].map(p=>path.join(tmp,p));
   [String(f.source).replace(/\r\n/g,'\n'),base,novo].forEach((src,i)=>fs.writeFileSync(args[i],src));
   try{return {...f,source:execFileSync('git',['merge-file','-p','--diff3',...args],
@@ -115,7 +119,9 @@ let iniciou=false, novaVersao;
 try {
   escrever(arquivos);
   if(!mesmoMapa(mapa((await clasp.files.collectLocalFiles()).files),esperado))throw Error('Snapshot local não conferiu.');
-  const regressao = pedido.suite_vinculo_op === true ? [
+  const regressao = pedido.suite_sas_adapt === true ? [
+    '--test','tests/temp-sas-adapt.test.cjs','tests/temp-sas-adapt-janelas.test.cjs'
+  ] : pedido.suite_vinculo_op === true ? [
     '--test','tests/dashboard-loading.test.cjs','tests/funil-series-finalizadas.test.cjs',
     'tests/v2-transportes-funil.test.cjs'
   ] : [

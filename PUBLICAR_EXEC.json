@@ -1,19 +1,22 @@
 {
-  "solicitado_em": "2026-12-09T18:18:39.984Z",
+  "solicitado_em": "2026-12-10T12:42:30.851Z",
   "autorizado": true,
-  "commit_validado": "d58ee59e575950de97f52412e7f3853473700ba2",
-  "versao_ativa_esperada": 201,
-  "descricao_ativa_esperada": "Versão 201 - Farol do Funil e Séries finalizadas (Nardo)",
+  "commit_validado": "67ba43a888bfa7a4e4edd43774cbc84f48dc69d0",
+  "versao_ativa_esperada": 202,
+  "descricao_ativa_esperada": "Versão 202 - Vínculo de mapas da V2 principal (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Autorização expressa no ChatGPT: Publicar no /exec o bloqueio de mapas sem OP vinculada à V2 principal 2027. Não alterar V1, demais escopos ou URL.",
+  "motivo": "Aprovado no ChatGPT: Publicar só SAS Adapt no /exec. Exclusivamente os arquivos dedicados da visão. Não promover exportação Sheets ou demais mudanças.",
   "somente_inspecao": false,
-  "titulo_versao": "Vínculo de mapas da V2 principal (Nardo)",
-  "base_do_patch": "d4d356f3b21843a49e05c2883bf043c9b6c42a27",
+  "titulo_versao": "SAS Adapt mapas e filtros (Nardo)",
+  "base_do_patch": "33ce395aa1552e90483ba231877665dc851bf082",
   "arquivos_do_patch": [
-    "SERVER_JS:Code",
-    "HTML:Main",
-    "HTML:Scripts_Eventos_TP"
+    "SERVER_JS:TempSasAdapt",
+    "HTML:abaTempSasAdapt"
   ],
-  "suite_vinculo_op": true,
-  "testes_direcionados": 36
+  "suite_sas_adapt": true,
+  "sas_ativos_esperados": {
+    "SERVER_JS:TempSasAdapt": "00b35aefe0e749f09e519d5e8523c39128e0fe701401e6d4f9d44061b8cae7f8",
+    "HTML:abaTempSasAdapt": "171948579a63a234518674278ddf38a4f1643c44e37dcc7fec8f70c75c28b51d"
+  },
+  "testes_direcionados": 38
 }
