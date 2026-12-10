@@ -1,4 +1,4 @@
 {
-  "solicitado_em": "2026-12-10T12:54:01.435Z",
-  "motivo": "Inclui atualização e confirmação do SAS Adapt na execução geral do script de JSON, inclusive por cópia; não cria botão ou gatilho novo."
+  "solicitado_em": "2026-12-10T13:04:03.381Z",
+  "motivo": "Farol do Funil: empate no percentual planejado fica amarelo se houver volume vencido da mesma etapa. Não alterar números nem outras telas."
 }

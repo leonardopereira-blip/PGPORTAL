@@ -42,7 +42,7 @@ function portal(rows, fases = ['col_mapa', 'col_tp'], recorte = {}) {
   });
   const c = {
     console: { info() {}, warn() {}, error() {} },
-    MAPA_SAIDA_CACHE: recorte.mapa || {}, dadosGlobais: rows,
+    MAPA_SAIDA_CACHE: recorte.mapa || {}, PG_MATRIZ_SLA: recorte.sla, dadosGlobais: rows,
     arredondar: v => Math.round(Number(v) || 0), formatarBR: String,
     setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {},
     performance: { now: () => 0 }, addEventListener() {}, dispatchEvent() {}, Event: class {},
@@ -366,7 +366,7 @@ test('prazo de coleta hoje ou amanhã não fica atrasado pelo prazo anterior do 
   }
 });
 
-test('Farol: 0 cinza; abaixo do plan vermelho; acima com saldo vencido amarelo', () => {
+test('Farol: 0 cinza; abaixo do plan vermelho; no plan ou acima com saldo vencido amarelo', () => {
   const atraso = (sku, volume) => row(sku, { 'TIRAGEM AGENDADA': volume, [plan]: '2026-10-13' });
   const futuro = (sku, volume) => row(sku, { 'TIRAGEM AGENDADA': volume, [plan]: '2026-10-15' });
   for (const [linhas, cor] of [
@@ -374,6 +374,10 @@ test('Farol: 0 cinza; abaixo do plan vermelho; acima com saldo vencido amarelo',
     [[atraso('zero-atrasado', 0)], 'slate'],
     [[atraso('abaixo', 40)], 'rose'],
     [[atraso('atrasado', 80), futuro('adiantado', 50)], 'amber'],
+    [[atraso('atrasado-empatado', 80), futuro('adiantado-empatado', 20)], 'amber'],
+    [[atraso('planejado-feito', 100), futuro('futuro-ainda-sem-mapa', 0)], 'blue'],
+    [[row('arredondado-abaixo', { TIRAGEM: 500, 'TIRAGEM AGENDADA': 499 }),
+      row('outro-arredondado', { TIRAGEM: 500, 'TIRAGEM AGENDADA': 0, [plan]: '2026-10-15' })], 'rose'],
     [[atraso('mapa-ok', 100), futuro('outro', 50)], 'blue'],
     [[atraso('tudo', 100)], 'emerald'],
   ]) {
@@ -394,5 +398,17 @@ test('Farol: Séries finalizadas a 0% usa cinza em todos os recortes', () => {
     assert.match(html, /bg-slate-50[^>]*text-slate-400[^>]*>/);
     assert.doesNotMatch(html, /bg-(rose|amber)-50/);
     assert.match(html, />0%<\/span>/);
+  }
+});
+
+test('Farol: Coleta e Entrega TP no planejado não ficam azuis se há lote vencido', () => {
+  const passado='2026-10-13', futuro='2026-10-15';
+  const p=portal([
+    row('vencido', {'TIRAGEM COLETADA':80, 'TIRAGEM AGENDADA':0, Coleta_TP:hoje, Entrega_TP:hoje, [plan]:passado}),
+    row('adiantado', {'TIRAGEM COLETADA':20, 'TIRAGEM AGENDADA':0, Coleta_TP:hoje, Entrega_TP:hoje, [plan]:futuro})
+  ],['col_tp','ent_tp'],{sla:[['FORNECEDOR','CD JDI'],['LOGPRINT',0]]});
+  for(const tab of ['MarcaPct','GraficaPct']) for(const fase of ['01 - Coleta TP','02 - Entrega TP']){
+    const cs=linhaIndicador(p,tab,fase);assert.equal(cs.length,2);
+    for(const c of cs)assert.match(c,/text-amber-700/,fase);
   }
 });

@@ -4153,7 +4153,7 @@ let tRef = document.getElementById('filtroReferencia').value;
     const getCorComparativo = (real, plano, pctVisivel, hasMeta, pendente = 0) => {
         if (pctVisivel <= 0) return 'bg-slate-50 text-slate-400 border border-slate-200';
         if (hasMeta && real < plano) return 'bg-rose-50 text-rose-700 border border-rose-200';
-        if (hasMeta && real > plano && pendente > 0) return 'bg-amber-50 text-amber-700 border border-amber-300';
+        if (hasMeta && pendente > 0) return 'bg-amber-50 text-amber-700 border border-amber-300';
         if (real >= 1) return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
         return 'bg-blue-50 text-blue-700 border border-blue-200';
     };
