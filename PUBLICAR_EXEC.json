@@ -1,22 +1,16 @@
 {
-  "solicitado_em": "2026-12-10T12:55:00.155Z",
+  "solicitado_em": "2026-12-10T13:18:49.036Z",
   "autorizado": true,
-  "commit_validado": "ab15cec263898e694814e4ee5dee918950021a12",
-  "versao_ativa_esperada": 205,
-  "descricao_ativa_esperada": "Versão 205 - SAS Adapt filtros originais (Nardo)",
+  "commit_validado": "cf80d16fe574c339491d29c50dac5a35dc6c2196",
+  "versao_ativa_esperada": 206,
+  "descricao_ativa_esperada": "Versão 206 - SAS Adapt sem botao de JSON (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Correção da publicação SAS Adapt expressamente autorizada: remover exclusivamente botão e acionador Gerar JSON da interface. As demais visões e funções do exec ficam intactas.",
+  "motivo": "Autorizado por Leonardo: publicar somente o Farol do Funil no /exec, sem repasse de nenhuma outra alteração de DEV.",
   "somente_inspecao": false,
-  "titulo_versao": "SAS Adapt sem botao de JSON (Nardo)",
-  "base_do_patch": "fecb5b6469a0eac5efcc1a56a3666b75378fdf14",
+  "titulo_versao": "Farol do Funil no planejado (Nardo)",
+  "base_do_patch": "63e071ae66a5b548f45e816ace5066733449727a",
   "arquivos_do_patch": [
-    "SERVER_JS:TempSasAdapt",
-    "HTML:abaTempSasAdapt"
+    "HTML:Scripts_Globais_2"
   ],
-  "suite_sas_adapt": true,
-  "sas_ativos_esperados": {
-    "SERVER_JS:TempSasAdapt": "99ffc0f3e0bdcc313b860a721f36e7f2785ea1b093dd88137f23e2986fb9395d",
-    "HTML:abaTempSasAdapt": "01149603a7e9c71e97ca58efddcfdd0c3c09dec5ebcb5f9a833f39ba3cf3a4d6"
-  },
-  "testes_direcionados": 41
+  "testes_direcionados": 6
 }
