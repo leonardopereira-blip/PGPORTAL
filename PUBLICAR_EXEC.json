@@ -1,20 +1,20 @@
 {
-  "solicitado_em": "2026-12-10T12:45:52.484Z",
+  "solicitado_em": "2026-12-10T12:49:44.823Z",
   "autorizado": true,
-  "commit_validado": "5e965b476e0088cca2f2126a10100061f98f54eb",
-  "versao_ativa_esperada": 203,
-  "descricao_ativa_esperada": "Versão 203 - SAS Adapt mapas e filtros (Nardo)",
+  "commit_validado": "5c6805cec107d0c7c0e899db31af8569e4533b83",
+  "versao_ativa_esperada": 204,
+  "descricao_ativa_esperada": "Versão 204 - SAS Adapt recotação de Transportes (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Mesmo escopo expressamente aprovado de SAS Adapt /exec: tratar recotações confirmadas e preservar volumes parciais. Nenhuma outra visão.",
+  "motivo": "Ajuste na publicação do SAS Adapt explicitamente autorizada: desfazer opções que não foram pedidas, sem mudar a correção do filtro ou qualquer outra visão.",
   "somente_inspecao": false,
-  "titulo_versao": "SAS Adapt recotação de Transportes (Nardo)",
-  "base_do_patch": "ccdda0392a8dd7ccc4b382199a582aed26ec4138",
+  "titulo_versao": "SAS Adapt filtros originais (Nardo)",
+  "base_do_patch": "e67f56c90e407b7b7f4dac7bb1912c65f552f8ae",
   "arquivos_do_patch": [
-    "SERVER_JS:TempSasAdapt"
+    "HTML:abaTempSasAdapt"
   ],
   "suite_sas_adapt": true,
   "sas_ativos_esperados": {
-    "SERVER_JS:TempSasAdapt": "192fe03aff572e419e996b0ca48a1d386d6dd2a58a395084f51937fd1c779b61"
+    "HTML:abaTempSasAdapt": "18a2ed1db9e84c7849c856319888268c89c6a7357517adcafd83815668beb284"
   },
-  "testes_direcionados": 39
+  "testes_direcionados": 40
 }
