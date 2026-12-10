@@ -1,4 +1,4 @@
 {
-  "solicitado_em": "2026-12-10T12:45:00.523Z",
-  "motivo": "DEV SAS Adapt: reconhece recotação do mesmo mapa/CD sem aceitar cotação cancelada ou inflar parcial."
+  "solicitado_em": "2026-12-10T12:49:07.623Z",
+  "motivo": "Restaura as opções originais sem adicionar status. Preserva a exclusão de volumes no Não."
 }

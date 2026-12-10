@@ -830,7 +830,7 @@ test('pendente + sem mapa + sem internalização exclui volume parcial e mapa co
  const xml=h.elements.get('pgTempTabelaAthos').innerHTML;
  assert.match(xml,/NENHUM/);
  assert.doesNotMatch(xml,/MAPA-PARCIAL|INT-PARCIAL|COD-MAPA|ENTREGA-FEITA/);
- h.elements.get('pgTempGlobalMapa').value='parcial';
+ h.elements.get('pgTempGlobalMapa').value='sim';
  h.context.window.pgFiltrarGlobalTempSasAdapt();
  assert.match(h.elements.get('pgTempTabelaAthos').innerHTML,/MAPA-PARCIAL/);
 });
@@ -850,4 +850,12 @@ test('recotação usa data real somente se cotação cancelada é do mesmo CD',(
   assert.equal(r.ler(m,'CD JDI').entrega,'2026-11-04');
   assert.equal(r.ler(m,'CD FOR').entrega,'');
   assert.equal(r.ler('MP-OUTRO-SAD-V1-ATHOS','CD JDI').coleta,'');
+});
+
+test('Mapa e Internalização mantêm apenas Todos, Sim e Não',()=>{
+ const {html}=frontHarness(dadosVisaoAthos());
+ for(const id of ['pgTempGlobalMapa','pgTempGlobalInternalizacao']){
+   const sel=html.split('id="'+id+'"')[1].split('</select>')[0];
+   assert.deepEqual([...sel.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map(x=>x[1]),['Todos','Sim','Não']);
+ }
 });
