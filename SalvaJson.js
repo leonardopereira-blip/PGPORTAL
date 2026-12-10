@@ -1619,7 +1619,7 @@ function pgAudIniciarSheets(geracao,total,nonce,datas,linhas,linhasPortal) {
       return {token:j.token,proximo:j.cursor};
     var nome='PGPORTAL - Base de produção - '+Utilities.formatDate(new Date(),'America/Sao_Paulo','yyyy-MM-dd HHmm');
     var ss=Sheets.Spreadsheets.create({properties:{title:nome,locale:'pt_BR',timeZone:'America/Sao_Paulo'},
-      sheets:[{properties:{sheetId:0,title:PG_AUD_ABA_,gridProperties:{rowCount:linhas+1,columnCount:h.length,frozenRowCount:1,frozenColumnCount:4}}}]});
+      sheets:[{properties:{sheetId:0,title:PG_AUD_ABA_,gridProperties:{rowCount:linhas+1,columnCount:h.length}}}]});
     var id=ss.spreadsheetId;
     pgAudPermissoes_(id,email);
     var range=function(a,b){return {sheetId:0,startRowIndex:1,endRowIndex:linhas+1,startColumnIndex:a,endColumnIndex:b};};
@@ -1631,7 +1631,6 @@ function pgAudIniciarSheets(geracao,total,nonce,datas,linhas,linhasPortal) {
                     ...(i===0?{note:'SKU, kit e origem ficam na nota de cada linha para manter só as colunas solicitadas.'}:
             i===h.length-3?{note:'Compara somente quantidade do XML confirmado com a tiragem no PCP. Sem evidência, fica em branco.'}:{})};
       })}],fields:'userEnteredValue,userEnteredFormat,note'}},
-      {setBasicFilter:{filter:{range:{sheetId:0,startRowIndex:0,endRowIndex:linhas+1,startColumnIndex:0,endColumnIndex:h.length}}}},
       {updateDimensionProperties:{range:{sheetId:0,dimension:'COLUMNS',startIndex:0,endIndex:h.length},properties:{pixelSize:148},fields:'pixelSize'}},
       {updateDimensionProperties:{range:{sheetId:0,dimension:'ROWS',startIndex:0,endIndex:1},properties:{pixelSize:64},fields:'pixelSize'}},
       fmt(range(4,4+datas.length),{type:'DATE',pattern:'dd/mm/yyyy'}),

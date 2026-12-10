@@ -418,7 +418,7 @@
             }
         });
     }
-    function finalizarLinhas(grupos){
+    function finalizarLinhas(grupos,recorte=grupos){
         for(const g of grupos)for(const m of g.movimentos){
             const busca=m.provas.find(p=>p.descobrir);
             if(!busca)continue;
@@ -446,7 +446,7 @@
             return (col?'Coletado':'Mapa solicitado')+(d<0?' a menos':' a mais');
         };
         let comQuantidade=0;
-        for(const g of grupos){
+        for(const g of recorte){
             if(!g.movimentos.length){
                 rows.push([...g.init,'','','','',serial(g.col),serial(g.ent),g.nota]);continue;
             }
@@ -483,29 +483,43 @@
         try{
             const current=window.PG_DASHBOARD_INDICE;
             if(!current?.geradoEm||!window.dadosGlobais?.length)throw Error('Aguarde a base do portal carregar.');
-            if(!job||job.geracao!==current.geradoEm){
-                if(!window.PG_DASHBOARD_TOTAL_COMPLETO){
-                    const ciclos=window.PG_CARGA_CICLOS;
-                    if(ciclos&&!ciclos.tentativa)window.pgIniciarLegadoDashboard?.(ciclos);
-                    if(ciclos?.tentativa){dizer('Carregando a base completa…');await comPrazo(prazo,()=>ciclos.tentativa);}
-                }
-                if(!window.PG_DASHBOARD_TOTAL_COMPLETO||!window.dadosGlobais.length||window.PG_DASHBOARD_INDICE?.geradoEm!==current.geradoEm)
-                    throw Error('A base completa ainda não está disponível. Nenhuma planilha parcial foi criada.');
-                dizer('Conferindo as datas e os mapas da base…');
+            if(!window.PG_DASHBOARD_TOTAL_COMPLETO){
+                const ciclos=window.PG_CARGA_CICLOS;
+                if(ciclos&&!ciclos.tentativa)window.pgIniciarLegadoDashboard?.(ciclos);
+                if(ciclos?.tentativa){dizer('Carregando a base completa…');await comPrazo(prazo,()=>ciclos.tentativa);}
+            }
+            if(!window.PG_DASHBOARD_TOTAL_COMPLETO||!window.dadosGlobais.length||window.PG_DASHBOARD_INDICE?.geradoEm!==current.geradoEm)
+                throw Error('A base completa ainda não está disponível. Nenhuma planilha parcial foi criada.');
+            // Total Base já contém todos os filtros gerais, Origem e Destino do portal.
+            // Nunca substituir um recorte vazio (ou ainda não calculado) pela base completa.
+            const base=window.dadosGlobais;
+            if(!Array.isArray(window.dadosTotalCanonico))
+                throw Error('Aguarde o portal aplicar os filtros gerais e tente novamente.');
+            const selecionadas=window.dadosTotalCanonico.slice();
+            if(job&&(job.geracao!==current.geradoEm||job.selecionadas.length!==selecionadas.length||
+                !selecionadas.every((l,i)=>job.selecionadas[i]===l)))job=null;
+            if(!selecionadas.length)throw Error('Nenhuma linha corresponde aos filtros gerais selecionados.');
+            if(!job){
+                const indices=new Map(base.map((l,i)=>[l,i]));
+                if(selecionadas.some(l=>!indices.has(l)))
+                    throw Error('O recorte mudou durante o carregamento. Clique novamente após o portal terminar.');
+                dizer('Conferindo as datas e os mapas do recorte…');
                 const [mapa,datas]=await Promise.all([
                     comPrazo(prazo,()=>window.pgCarregarMapaTPCache()),
                     chamada('pgAudCabecalhoPortal',current.geradoEm,current.registros)
                 ]);
                 if(!mapa||!window.pgStatusMapaTP().disponivel)throw Error('A base de mapas ainda não está disponível.');
-                const grupos=agrupar(window.dadosGlobais,mapa,dtHojeISO,datas);
-                const codigos=[...new Set(grupos.flatMap(g=>g.movimentos.map(m=>m.codigo)))];
+                // Preserve a prova de ambiguidade mesmo quando o outro item está oculto por um filtro.
+                const grupos=agrupar(base,mapa,dtHojeISO,datas);
+                const recorte=selecionadas.map(l=>grupos[indices.get(l)]);
+                const codigos=[...new Set(recorte.flatMap(g=>g.movimentos.map(m=>m.codigo)))];
                 const [tp,ultima]=codigos.length?await Promise.all([
                     chamada('pgAudTransportesPortal',current.geradoEm,codigos),
                     chamada('pgAudPlanoInventario',current.geradoEm)
                 ]):[[],1];
-                conferirTransportes(grupos,codigos,tp);
+                conferirTransportes(recorte,codigos,tp);
                 job={geracao:current.geradoEm,total:current.registros,inventario:new Map(),canceladas:new Set(),
-                    inventarioLotes:particoesInventario(ultima),offsetInventario:0,nonce:(globalThis.crypto?.randomUUID?.() || 'pg-'+Date.now()+'-'+Math.random().toString(36).slice(2)),datas,grupos,fiscal:0,cursor:0};
+                    inventarioLotes:particoesInventario(ultima),offsetInventario:0,nonce:(globalThis.crypto?.randomUUID?.() || 'pg-'+Date.now()+'-'+Math.random().toString(36).slice(2)),datas,grupos,recorte,selecionadas,temMapas:codigos.length>0,fiscal:0,cursor:0};
             }
             while(job.offsetInventario<job.inventarioLotes.length){
                 const blocos=job.inventarioLotes.slice(job.offsetInventario,job.offsetInventario+JANELA_RPC);
@@ -520,7 +534,7 @@
                 });
                 job.offsetInventario+=blocos.length;
             }
-            if(!job.lotes)job.lotes=lotesFiscais(job.grupos,job.inventario);
+            if(!job.lotes)job.lotes=job.temMapas?lotesFiscais(job.grupos,job.inventario):[];
             while(job.fiscal<job.lotes.length){
                 const lotes=job.lotes.slice(job.fiscal,job.fiscal+JANELA_RPC);
                 dizer('Conferindo XML dos mapas ('+job.fiscal+'/'+job.lotes.length+' lotes conferidos)…');
@@ -528,9 +542,9 @@
                 lotes.forEach((lote,i)=>preencherLote(lote,resultados[i],job.canceladas));
                 job.fiscal+=lotes.length;
             }
-            if(!job.plan)job.plan=finalizarLinhas(job.grupos);
+            if(!job.plan)job.plan=finalizarLinhas(job.grupos,job.recorte);
             if(!job.token){
-                const ab=await chamada('pgAudIniciarSheets',job.geracao,job.total,job.nonce,job.datas,job.plan.rows.length,job.grupos.length);
+                const ab=await chamada('pgAudIniciarSheets',job.geracao,job.total,job.nonce,job.datas,job.plan.rows.length,job.recorte.length);
                 job.token=ab.token;job.cursor=ab.proximo;
             }
             const completo=job.plan.rows.length;

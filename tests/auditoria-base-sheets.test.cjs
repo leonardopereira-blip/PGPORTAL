@@ -241,6 +241,7 @@ test('clique completo agenda leituras em paralelo, grava 14 mil linhas em dez lo
  c.dtHojeISO=hoje;
  w.PG_DASHBOARD_INDICE={geradoEm:iso,registros:14000}; w.PG_DASHBOARD_TOTAL_COMPLETO=true;
  w.dadosGlobais=Array.from({length:14000},(_,i)=>pcp({_PG_TP_LINHA:i+3,SKU:i===0?'SKU-27':'SKU-'+(i+100)}));
+ w.dadosTotalCanonico=w.dadosGlobais.slice();
  w.pgCarregarMapaTPCache=async()=>({__linhasFisicas:[evt()]});
  w.pgStatusMapaTP=()=>({disponivel:true});
  let lendo=0,pico=0,leu=0,gravou=0,escritas=0;const aviso={appendChild(v){this.link=v;}};
@@ -265,4 +266,54 @@ test('clique completo agenda leituras em paralelo, grava 14 mil linhas em dez lo
  assert.equal(leu,26);assert.equal(pico,4);assert.equal(escritas,10);
  assert.equal(aviso.link?.href,'https://docs.google.com/spreadsheets/d/AUDIT_TEST/edit');
  assert.equal(botao.disabled,false);
+});
+
+test('exportação segue o recorte canônico na ordem da tela, omite V2 e demais excluídos e não exporta recorte vazio',async()=>{
+ const {c}=app();configure(c);const w=c.window;
+ c.dtHojeISO=hoje;
+ const v2=pcp({SKU:'FORA-V2',ENVIO:'V2',GRAFICA_FINAL:'GRAFICA V2'});
+ const outroCD=pcp({SKU:'FORA-CD',CD_MAPA:'CD FOR'});
+ const outraMarca=pcp({SKU:'FORA-MARCA',MARCA_FINAL:'SAE'});
+ const outraGrafica=pcp({SKU:'FORA-GRAFICA',GRAFICA_FINAL:'OUTRA'});
+ const v1a=pcp({SKU:'FICA-A'}), v1b=pcp({SKU:'FICA-B'});
+ w.dadosGlobais=[v1a,v2,outroCD,outraMarca,outraGrafica,v1b];
+ w.dadosTotalCanonico=[v1b,v1a];
+ w.PG_DASHBOARD_INDICE={geradoEm:iso,registros:6};w.PG_DASHBOARD_TOTAL_COMPLETO=true;
+ w.pgCarregarMapaTPCache=async()=>({__linhasFisicas:[]});w.pgStatusMapaTP=()=>({disponivel:true});
+ let escrevi=[],criacoes=0;const aviso={appendChild(v){this.link=v;}};
+ c.document={getElementById:()=>aviso,createElement:()=>({})};
+ const f={
+   pgAudCabecalhoPortal:()=>['ENV ARQUIVO PLAN'],
+   pgAudIniciarSheets:(_g,total,_n,_d,n,p)=>{criacoes++;assert.equal(total,6);assert.equal(n,2);assert.equal(p,2);return {token:'id',proximo:0};},
+   pgAudEscreverSheets:(_j,pos,rows)=>{assert.equal(pos,0);escrevi=rows;return 2;},
+   pgAudFinalizarSheets:()=>({url:'https://docs.google.com/spreadsheets/d/AUDIT_TEST/edit',linhas:2})
+ };
+ c.google={script:{run:{withSuccessHandler(ok){return {withFailureHandler(bad){return new Proxy({},{
+   get:(_o,k)=>(...args)=>Promise.resolve().then(()=>f[k](...args)).then(ok,bad)
+ });}};}}}};
+ const botao={disabled:false,textContent:'Gerar base no Sheets'};
+ await w.pgGerarAuditoriaPortalSheets(botao);
+ assert.ok(escrevi[0].at(-1).includes('SKU: FICA-B'));assert.ok(escrevi[1].at(-1).includes('SKU: FICA-A'));
+ assert.ok(escrevi.every(l=>!l.at(-1).includes('FORA-')));
+ w.dadosTotalCanonico=[];
+ await w.pgGerarAuditoriaPortalSheets(botao);
+ assert.match(aviso.textContent,/Nenhuma linha corresponde/);assert.equal(criacoes,1);
+ delete w.dadosTotalCanonico;
+ await w.pgGerarAuditoriaPortalSheets(botao);
+ assert.match(aviso.textContent,/aplicar os filtros gerais/);assert.equal(criacoes,1);
+});
+test('planilha de auditoria não congela linhas, colunas nem insere filtro diferente do portal',()=>{
+ const {c,sheetCreates,requests}=app();
+ c.pgAudIniciarSheets(iso,13859,'abcdefghijklmnop',Array.from({length:14},(_,i)=>'DATA Etapa '+i),2,2);
+ assert.deepEqual(plain(sheetCreates[0].sheets[0].properties.gridProperties),{rowCount:3,columnCount:24});
+ assert.ok(!requests[0][0].requests.some(r=>r.setBasicFilter));
+});
+test('filtro de saída não revalida indevidamente um item fiscal ambíguo que ficou oculto',()=>{
+ const {c}=app(),m=configure(c);
+ const g=m.agrupar([pcp(),pcp({_PG_TP_LINHA:999,SKU:'SKU-28'})],
+   {__linhasFisicas:[evt(),evt({linhaMapa:302,codigoMapa:'MP-124',sku:'SKU-28'})]},hoje,['ENV ARQUIVO PLAN']);
+ const lotes=m.lotesFiscais(g);
+ m.preencherLote(lotes[0],[{notas:[{nf:'414141',itens:[['DETMESMA',25]]}]},{notas:[{nf:'414141',itens:[['DETMESMA',25]]}]}]);
+ const exportado=m.finalizarLinhas(g,[g[0]]);
+ assert.equal(exportado.rows.length,1);assert.equal(exportado.rows[0][7],'');assert.equal(exportado.comQuantidade,0);
 });

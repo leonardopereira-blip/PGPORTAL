@@ -1,4 +1,4 @@
 {
-  "solicitado_em": "2026-12-10T17:29:48.857Z",
-  "motivo": "Acelerar somente a geração da base em Sheets no DEV: inventário até a última linha útil, leituras em paralelo e gravação maior com limite de bytes, mantendo evidências e acesso privado."
+  "solicitado_em": "2026-12-10T17:34:30.592Z",
+  "motivo": "Validação DEV: exportar somente o recorte dos filtros gerais do PGPORTAL, na ordem canônica, sem congelar linhas ou colunas e sem alterar a prova fiscal."
 }
