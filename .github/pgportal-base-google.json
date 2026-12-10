@@ -1,6 +1,6 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-10T12:52:03.535Z",
+  "lido_em": "2026-12-10T12:54:33.884Z",
   "files": {
     "HTML:abaCentralChamados": "fae01b51aa84dbd8b4feddc60017de9b22b81bdfa87277b71e66b1eda92e62f9",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
@@ -35,7 +35,7 @@
     "SERVER_JS:AtualizaV1": "5fe933ee25255f12bae7ff48e09b7b76032d9de49ce4bc3874c54e9984c6d95d",
     "SERVER_JS:AuditoriaMetaArmazem": "7d32a16b41b4509f81f2913a61d63b68ec3dd1820afe9c7bd87adc559e673a8e",
     "HTML:AuditoriaPortalSheets": "96e1011ca05ec505ee90c607009f8eb438901613a72c99eff888fe8437bb619d",
-    "SERVER_JS:CachePorCopia": "5acb6689ec43f373169b3301b6d4b681ee005cdc3e2ba8e1ec0277069d1468c5",
+    "SERVER_JS:CachePorCopia": "62703aa3bca8f9e572f3f58a4cf4dad56b63c0b2e3974c85998526d0e1f3672f",
     "SERVER_JS:ChamadosAcordos": "fb5e768990cde243dd8fcc592e8c36615bd7063de46530e16bc90267f8296adc",
     "SERVER_JS:ChamadosFinanceiro": "3fef140f7cbcde041176c5b691e06db44fdcb9516448c013b54f52d21a8bdc7e",
     "SERVER_JS:ChamadosFontes": "277f32ebd3bd293bc2ac937a36c247d3a698de755a2c8b4990ca361fbc1cc7f6",
@@ -59,7 +59,7 @@
     "HTML:PreProducao": "0da511380e5f45a042ee1ab028cfc807dd0c8299a53dd77eeec029bcc690e7ba",
     "HTML:Qualidade": "2e7fa50812e55536391ba451dc8ceb68806464644367c84e2ada6a54250843a1",
     "SERVER_JS:RegistroGiroJSON": "def59184ff3c6d9efe2ee13853b47936c97a613de611eb4040fa9aa2d13647bf",
-    "SERVER_JS:SalvaJson": "1e3a822c7476ef14b04271ca95ad32ae60195ab8db10bee232aff6d66a5ba069",
+    "SERVER_JS:SalvaJson": "3da8cf8a71c5ef0cbb0b6848804125fd901a28c6df5a540539b74be38e3a5bad",
     "HTML:Scripts_Acompanhamento_Mapa": "da868d37ad728d90c935d9ab3c4dc3504672a61c9478488d0d659288d44e6e34",
     "HTML:Scripts_Conclusao_SKU": "8483ba32d573ef5ddf4a22392534d1485e8f641fd326582922dafc6ff6d60458",
     "HTML:Scripts_Eficiencia_Aging_UI": "f72b957127faa413eced959412dcd77320c52bc5202944f55e6687d8aee5c42d",
@@ -73,6 +73,6 @@
     "HTML:Scripts_Meta_Armazem_Realizado": "ae22d29077e27b204359486acc6557a4769d2ab99ee5556d65876220f17e51f5",
     "HTML:Scripts_Resultados_Analistas": "cf08ca12ac58e34fba4d94a3ae30d29cfbb94840cebf7c3e8f6839f3a3466f0c",
     "SERVER_JS:Sem título": "0d554ca9e8b80dd09850906f18cdd0f84d35dd7bbe6abab69ab4ccbada526ef8",
-    "SERVER_JS:TempSasAdapt": "aa4c7907d5d0c3a60845f1161a87c869b73d925817911255ffe0d6e3830d749a"
+    "SERVER_JS:TempSasAdapt": "87f62e91489e00eaa51b4ce0bc2eb987ff411c290ccc27d2e24771434ef78e2c"
   }
 }
