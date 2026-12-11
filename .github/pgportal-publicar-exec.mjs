@@ -80,8 +80,14 @@ const chave=f=>f.type+':'+f.remotePath;
 const {files:dev}=await clasp.files.collectLocalFiles();
 const antesDev=mapa(dev), antesProd=mapa(fontesAtivas);
 const local=new Map(dev.map(f=>[chave(f),f]));
-if(!mesmoMapa(antesDev,base.files)||Object.keys(antesDev).length!==Object.keys(antesProd).length||
-   Object.keys(antesDev).some(k=>!(k in antesProd)))throw Error('Estrutura de fontes divergente; nada alterado.');
+const apenasDev=Object.keys(antesDev).filter(k=>!(k in antesProd));
+const apenasProd=Object.keys(antesProd).filter(k=>!(k in antesDev));
+const exclusoes=Array.isArray(pedido.modulos_exclusivos_dev) ? pedido.modulos_exclusivos_dev : [];
+if(!mesmoMapa(antesDev,base.files)||apenasProd.length||
+   apenasDev.some(k=>!exclusoes.includes(k))||
+   exclusoes.some(k=>!apenasDev.includes(k) || k!=='SERVER_JS:CustosReentradasV127'))
+  throw Error('Estrutura de fontes divergente; nada alterado. Só no DEV: '+apenasDev.join(', ')+'; só no exec: '+apenasProd.join(', '));
+if(apenasDev.length)resumo('Módulos exclusivos do DEV, fora da publicação: '+apenasDev.join(', '));
 const rev=pedido.base_do_patch;
 if(!/^[0-9a-f]{40}$/.test(rev)||!Array.isArray(pedido.arquivos_do_patch)||!pedido.arquivos_do_patch.length)
   throw Error('Escopo de publicação ausente.');
@@ -137,6 +143,8 @@ const conferirMain=()=>{
 let iniciou=false, novaVersao;
 try {
   escrever(arquivos);
+  // Montar exatamente a árvore da versão ativa, sem promover módulos novos do DEV.
+  apenasDev.forEach(k=>fs.unlinkSync(local.get(k).localPath));
   if(!mesmoMapa(mapa((await clasp.files.collectLocalFiles()).files),esperado))throw Error('Snapshot local não conferiu.');
   const regressao = pedido.suite_auditoria_sheets === true ? [
     '--test','tests/auditoria-base-sheets.test.cjs'

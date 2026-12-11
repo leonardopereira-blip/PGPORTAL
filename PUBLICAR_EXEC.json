@@ -1,5 +1,5 @@
 {
-  "solicitado_em": "2026-12-11T13:39:01.151Z",
+  "solicitado_em": "2026-12-11T13:40:36.353Z",
   "autorizado": true,
   "commit_validado": "ba9201d6a929f29a640fc24a70f60e8d06f52f77",
   "versao_ativa_esperada": 208,
@@ -12,5 +12,8 @@
   "arquivos_do_patch": [
     "HTML:Scripts_Globais_2"
   ],
-  "testes_direcionados": 9
+  "testes_direcionados": 9,
+  "modulos_exclusivos_dev": [
+    "SERVER_JS:CustosReentradasV127"
+  ]
 }
