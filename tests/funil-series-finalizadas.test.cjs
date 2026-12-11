@@ -412,3 +412,40 @@ test('Farol: Coleta e Entrega TP no planejado não ficam azuis se há lote venci
     for(const c of cs)assert.match(c,/text-amber-700/,fase);
   }
 });
+
+test('Impressão: serial baixo, data de 1900 e calendário impossível não fabricam atraso', () => {
+  const col = 'Impressão Final (re) plan';
+  const rows = [14, '1900-01-13', '31/02/2026', '', 0, '2026-10-14', '2026-10-18', '2026-10-13'].map((v,i) =>
+    row('r'+i,{ENVIO:'V2',CICLO:'2027',[col]:v,TIRAGEM:100}));
+  const p = portal(rows, ['imp']);
+  const rec = {fase:'imp',tipo:'grafica',grupo:'LOGPRINT',atrasados:true};
+  assert.match(p.w.pgTooltipAtrasosFunil(rec), /^Em atraso: 100\n/);
+  const out = p.w.pgPendenciasCaixaFunil(rec);
+  assert.equal(out.length,1);
+  assert.equal(out[0].dias,-1);
+  assert.equal(out[0].cd,'CD JDI');
+  const todos = p.w.pgPendenciasCaixaFunil({...rec,atrasados:false});
+  assert.equal(todos.filter(l=>l.dias===null).length,5);
+  assert.equal(todos.find(l=>l.sku==='r6').dias,4);
+});
+test('Principal V2: impressão futura não entra no farol nem no export de atrasados', () => {
+  const vencimentos = ['18/12/2026','19/12/2026','20/12/2026','21/12/2026','22/12/2026'];
+  const volumes = [100,200,300,400,500];
+  const p = portal(vencimentos.map((d,i) => row('p'+i,{ENVIO:'V2',CICLO:'2027',MARCA_FINAL:'MARCA EXEMPLO',
+    'SÉRIE':(i+1)+' ANO',TIRAGEM:volumes[i], 'Impressão Final (re) plan':d})), ['imp']);
+  const rec = {fase:'imp',tipo:'grafica',grupo:'LOGPRINT',marca:'MARCA EXEMPLO',atrasados:true};
+  assert.match(p.w.pgTooltipAtrasosFunil(rec), /^Em atraso: 0\n/);
+  assert.equal(p.w.pgPendenciasCaixaFunil(rec).length,0);
+  const fase={id:'imp',colPlan:'Impressão Final (re) plan'};
+  vencimentos.forEach((d,i)=>assert.equal(p.w.pgDiasParaPrazoFaseFunil({'Impressão Final (re) plan':d},fase,'replan','2026-12-11'),7+i));
+  assert.equal(p.w.pgPendenciasCaixaFunil({...rec,atrasados:false}).reduce((sum,l)=>sum+l.tiragem,0),1500);
+});
+test('Tooltip e extração aplicam a mesma marca, série corrigida, material e origem', () => {
+  const dif=[{}, {MARCA_FINAL:'OUTRA'}, {serie_corrigida:'3 ANO'}, {TIPO:'Outro'}];
+  const p=portal(dif.map((d,i)=>row('z'+i, {MARCA_FINAL:'MARCA EXEMPLO',serie_corrigida:'2 ANO',TIPO:'Livro',
+      'Impressão Final (re) plan':'2026-10-12', ...d})), ['imp']);
+  const rec={fase:'imp',tipo:'grafica',grupo:'LOGPRINT',marca:'MARCA EXEMPLO',serie:'2 ANO',tipoMaterial:'LIVRO',fonte:'pcp',atrasados:true};
+  const out=p.w.pgPendenciasCaixaFunil(rec);
+  assert.equal(out.length,1);
+  assert.match(p.w.pgTooltipAtrasosFunil(rec), /^Em atraso: 100\n/);
+});
