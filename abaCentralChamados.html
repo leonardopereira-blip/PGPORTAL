@@ -723,10 +723,10 @@
       clickIds.set(n,clickIds.has(n)?null:t.id);
     }
     const sorted=[...d.byCall].sort((a,b)=>(b.real??b.estimate??-1)-(a.real??a.estimate??-1)||Number(a.n)-Number(b.n));
-    return '<details class="ch-box"><summary>Custos por chamado ('+num(sorted.length)+')</summary>'+table(['Chamado','Custo real','Estimativa','Total','Pendência'],sorted.map(r=>{
+    return '<details class="ch-box"><summary>Custos por chamado ('+num(sorted.length)+')</summary>'+table(['Chamado','Custo real','Estimativa','Total','Origem do real','Pendência'],sorted.map(r=>{
       const id=clickIds.get(r.n);
       return [id?'<button class="ch-link" type="button" data-r27-ticket="'+esc(id)+'">'+esc(r.n)+'</button>':esc(r.n),
-        esc(chR27Money(r.real)),esc(chR27Money(r.estimate)),esc(chR27Money(r.real??r.estimate)),r.pending?'Custo não confirmado':''];
+        esc(chR27Money(r.real)),esc(chR27Money(r.estimate)),esc(chR27Money(r.real??r.estimate)),esc(r.source||''),r.pending?'Custo não confirmado':''];
     }))+'</details>';
   }
   async function chR27CostCard(){
@@ -751,7 +751,7 @@
       const cards=[['Custo real',money(d.real)],['Estimativa',d.estimate==null||(d.estimate===0&&partial)?'—':money(d.estimate)],[partial?'Total parcial':'Total',money(d.total)]];
       const note=[d.reused?'Estimativas da última carga da Central, conferidas com o SPG.':d.initial?'Base inicial conferida. Nenhuma projeção anterior pôde ser reaproveitada.':'',d.pendingCalls&&(!d.initial||d.reused)?num(d.pendingCalls)+' chamados sem custo completo':'',d.pendingFiles?'Arquivo de validação em processamento':'',d.stale?'Última apuração válida (a atualização mais recente não concluiu)':''].filter(Boolean).join(' · ');
       host.innerHTML='<div class="ch-between"><h2>Custos de Reentradas V1-27</h2><button type="button" class="ch-btn">Extrair consolidado XLSX</button></div>'+
-        '<p class="ch-muted">Ciclo completo · O XLSX contém somente custos confirmados.</p><div class="ch-grid">'+cards.map(([k,v])=>'<div class="ch-card"><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>'+
+        '<p class="ch-muted">Ciclo completo · OC concluída do SPG entra só se o chamado não tiver custo de calculadora.</p><div class="ch-grid">'+cards.map(([k,v])=>'<div class="ch-card"><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>'+
         '<p class="ch-muted" role="status">'+esc(note)+'</p>'+chR27Breakdown(d);
       const button=host.querySelector('button'),notice=host.querySelector('[role=status]');
       button.addEventListener('click',()=>chR27Export(d.gen,button,notice));
@@ -1089,7 +1089,7 @@
   function renderDetail(){
     const t=state.detail,forecast=chFinalForecast(t),oc=chTotalOC([{ocValues:Array.isArray(t.ocValues)?t.ocValues:undefined}]),ocLabel=chOKROCLabel(oc);
     const r27=!t.legacy&&t.cat==='REENTRADA'&&/^V1[ /.-]*(?:2027|27)(?=$|[ _/-])/i.test(String(t.edition||''))?state.r27ByCall?.get(String(t.n)):null;
-    const costFields=r27?{'Custo real V1-27':chR27Money(r27.real),'Estimativa V1-27':chR27Money(r27.estimate),'Total V1-27':chR27Money(r27.real??r27.estimate),...(r27.pending?{'Pendência de custo':'Custo não confirmado'}:{})}:{'Custo total':ocLabel,'Origem do custo':[...new Set((t.ocValues||[]).map(o=>o.source).filter(Boolean))].join(' / ')};
+    const costFields=r27?{'Custo real V1-27':chR27Money(r27.real),'Estimativa V1-27':chR27Money(r27.estimate),'Total V1-27':chR27Money(r27.real??r27.estimate),...(r27.source?{'Origem do custo real':r27.source+(r27.oc?.length?' · OC '+r27.oc.join(', '):'')}:{}),...(r27.pending?{'Pendência de custo':'Custo não confirmado'}:{})}:{'Custo total':ocLabel,'Origem do custo':[...new Set((t.ocValues||[]).map(o=>o.source).filter(Boolean))].join(' / ')};
     el('detail').innerHTML='<button class="ch-link" id="ch-back">Voltar à visão</button><section class="ch-box"><div class="ch-between"><h2>Chamado #'+esc(t.n)+'</h2><span class="ch-sub">'+productionCell(t)+'</span></div>'+fields({'Categoria':t.cat,'Envio':t.shipment,'Marca':t.brand,'Prioridade SPG':chPriority(t),'Responsável PG':chResponsible(t),'OP':t.op,...costFields,'OC':([...new Set((t.orders||[]).map(o=>o.oc).filter(Boolean))].join(' / ')),'Data desejada por Planning':dt(t.desired),'Data de entrega':dt(chDeliveryDate(t,dayNow())),'Previsão final de entrega':dt(forecast.date)+(forecast.partial&&forecast.date?' · parcial':''),'Prazo final (25 dias)':dt(t.target?.deadline),'Situação do prazo':chDeadlineLabel(t,dayNow()),'Meta de entrega SPG':dt(t.goal)})+'<h3>Solicitação</h3><p>'+cell(t.why)+'</p>'+(t.obs?'<p>'+esc(t.obs)+'</p>':'')+(t.reason?'<p>Cancelamento · '+esc(t.reason)+'</p>':'')+'</section>'+
       '<section class="ch-box"><h2>Tratativa do time</h2><div class="ch-tools"><label>Status da tratativa<select id="ch-manual-state"><option value="">Selecionar</option>'+state.data.states.map(v=>opt(v)).join('')+'</select></label><label style="flex:1;min-width:200px">Observação opcional<input id="ch-note" maxlength="1500"></label><button id="ch-save" class="ch-btn ch-primary">Salvar</button></div><p id="ch-save-msg" role="status"></p><div id="ch-history"></div></section>'+
       '<section class="ch-box"><h2>Marcos do chamado</h2>'+table(['Etapa','Previsão da etapa','Real da etapa','Fonte'],Object.entries(t.steps).map(([k,s])=>[esc(k),dt(s.p),dt(s.r),'SPG']))+

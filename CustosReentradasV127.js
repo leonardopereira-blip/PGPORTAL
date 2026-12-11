@@ -222,7 +222,7 @@ function pgR27Preparar_(datasets,tickets){
  const ts=[...tickets.values()].map(t=>valid.callsComVal.has(pgR27OperationalId_(t.n))?
    {...t,steps:{...t.steps,'Validação de custo':{r:true}}}:t);
  const historical=pgChHistoricoCusto_(datasets.cost||[]);
- const sum=pgR27Compose_(base.rows,valid.rows,ts,(t,it)=>pgChEstimativaCusto_(historical,t,it,'REENTRADA'));
+ const sum=pgR27Compose_(base.rows,valid.rows,ts,(t,it)=>pgChEstimativaCusto_(historical,t,it,'REENTRADA'),pgR27OCSPG_(datasets.spg));
  const {rows,...values}=sum;
  return {values:{...values,pendingFiles:valid.pending},added:rows.slice(base.rows.length)};
 }
@@ -232,13 +232,50 @@ function pgR27Admin_(){
  if(!email)throw Error('Acesso negado.');
  pgChJsonAdmin_();
 }
+const PG_R27_OC_REV=1;
+function pgR27OCSPG_(spg){
+ const scoped=new Map(), claims=new Map(), accepted=new Map(), rejected=new Set();
+ for(const r of spg||[]){
+   const n=pgR27OperationalId_(r.n);
+   if(!n||pgChData_(r.canceled)||/CANCEL/.test(pgR27Norm_(r.status)))continue;
+   const ids=[...new Set(String(r.oc||'').match(/\b\d{4,}\b/g)||[])].sort();
+   for(const id of ids){
+     if(!claims.has(id))claims.set(id,new Set());
+     claims.get(id).add(n+'|'+pgR27Norm_(r.edition)+'|'+pgR27Norm_(r.cat));
+   }
+   if(!pgR27Scope_(r))continue;
+   if(!scoped.has(n))scoped.set(n,{routes:new Map(),conflict:false});
+   const v=scoped.get(n),cents=pgChOCCentavos_(r.ocValue);
+   if(!ids.length){if(cents>0)v.conflict=true;continue;}
+   const key=ids.join('|');
+   if(!v.routes.has(key))v.routes.set(key,{ids,cents:new Set(),invalid:false});
+   const group=v.routes.get(key);
+   if(!/^CONCLUID[OA]$/.test(pgR27Norm_(r.ocStatus)))group.invalid=true;
+   if(cents>0)group.cents.add(cents);
+ }
+ for(const [n,v] of scoped){
+   if(!v.routes.size&&!v.conflict)continue;
+   const g=[...v.routes.values()][0];
+   if(v.conflict||v.routes.size!==1||g.invalid||g.cents.size!==1||g.ids.some(x=>claims.get(x)?.size!==1)){rejected.add(n);continue;}
+   accepted.set(n,{n,cents:[...g.cents][0],refs:g.ids});
+ }
+ return {accepted,rejected};
+}
+function pgR27AplicarOCSPG_(rows,oc){
+ const valued=new Set(rows.filter(r=>typeof r.amount==='number').map(r=>pgR27OperationalId_(r.n)));
+ const applied=new Map([...oc.accepted].filter(([n])=>!valued.has(n)));
+ const moneyRows=rows.filter(r=>!applied.has(pgR27OperationalId_(r.n)));
+ for(const o of applied.values())moneyRows.push({n:o.n,amount:o.cents/100,ocSpg:o.refs});
+ const rejected=[...oc.rejected].filter(n=>!valued.has(n));
+ return {moneyRows,applied,rejected,addCents:[...applied.values()].reduce((s,x)=>s+x.cents,0)};
+}
 function pgR27PorChamado_(rows,projections,pending,real){
  const by=new Map();
  const entry=n=>{if(!by.has(n))by.set(n,{n,real:null,estimate:null,pending:false,raw:0});return by.get(n);};
  for(const r of rows){
    const n=pgR27OperationalId_(r.n);if(!n)continue;
    const v=entry(n);
-   if(typeof r.amount==='number'){v.raw+=r.amount;v.real=0;}
+   if(typeof r.amount==='number'){v.raw+=r.amount;v.real=0;v.source=r.ocSpg?'OC do SPG':'Calculadora';if(r.ocSpg)v.oc=r.ocSpg;}
    else v.pending=true;
  }
  for(const [n,cents] of projections||[])entry(n).estimate=cents;
@@ -358,21 +395,25 @@ function getResumoReentradasV127(){
  // A base aprovada já pode ser consultada sem aguardar a primeira execução.
  let d=null;
  try{d=pgR27PublicData_();}catch(e){console.warn('[REENTRADA V1-27] leitura do cache: '+String(e.message||e));}
- if(d&&Array.isArray(d.values.byCall))return {allowed:true,available:true,stale:d.stale,gen:d.gen,at:d.at,...d.values};
+ if(d&&d.values.ocRev===PG_R27_OC_REV&&Array.isArray(d.values.byCall))return {allowed:true,available:true,stale:d.stale,gen:d.gen,at:d.at,...d.values};
  try{
    const base=pgR27Basico_(pgR27Modelo_()).rows;
    const result=pgR27Compose_(base.concat(d?.added||[]),[],[],()=>null);
-   const registered=result.rows;
-   let carry;
+   let carry, oc=pgR27AplicarOCSPG_(result.rows,{accepted:new Map(),rejected:new Set()});
    try{
-     const prior=pgChSnapshot_(), source=pgChLerFonte_('spg'), control=pgChLerFonte_('cost');
-     if(!source.rows.length||!control.rows.length)throw Error('Fontes sem registros.');
-     carry=pgR27ProjecoesExistentes_(prior,source.rows,registered,control.rows);
+     const source=pgChLerFonte_('spg');
+     if(!source.rows.length)throw Error('SPG sem registros.');
+     oc=pgR27AplicarOCSPG_(result.rows,pgR27OCSPG_(source.rows));
+     const prior=pgChSnapshot_(), control=pgChLerFonte_('cost');
+     if(!control.rows.length)throw Error('Controle sem registros.');
+     carry=pgR27ProjecoesExistentes_(prior,source.rows,oc.moneyRows.concat(oc.rejected.map(n=>({n}))),control.rows);
    }catch(e){console.warn('[REENTRADA V1-27] projeções da Central: '+String(e.message||e));}
    const estimate=carry&&carry.estimatedCalls>0?carry.cents:null;
-   return {allowed:true,available:true,initial:true,reused:estimate!==null,gen:d?.gen||PG_R27_BASE_GEN,real:result.real,estimate,total:result.real+(estimate||0),
-     validatedCalls:result.validatedCalls,estimatedCalls:carry?.estimatedCalls||0,pendingCalls:result.pendingCalls+(carry?.pendingCalls||0),
-     byCall:pgR27PorChamado_(registered,carry?.projected,carry?.pending,result.real)};
+   const real=result.real+oc.addCents;
+   const byCall=pgR27PorChamado_(oc.moneyRows,carry?.projected,[...(carry?.pending||[]),...oc.rejected],real);
+   return {allowed:true,available:true,initial:true,reused:estimate!==null,gen:d?.gen||PG_R27_BASE_GEN,real,estimate,total:real+(estimate||0),
+     validatedCalls:byCall.filter(r=>r.real!=null).length,estimatedCalls:carry?.estimatedCalls||0,pendingCalls:byCall.filter(r=>r.pending).length,
+     ocCalls:oc.applied.size,ocCents:oc.addCents,byCall};
  }catch(e){
    console.warn('[REENTRADA V1-27] leitura da base inicial: '+String(e.message||e));
    return {allowed:true,available:false,reason:e.pgR27Code||'BASE_LEITURA'};
@@ -448,7 +489,7 @@ function pgR27Protegido_(keys,n,brand,printer,sku) {
   approved: rows derivadas de uma validação final e de um XLSX conferido, com layout completo
   estimates: função existente, aplicada somente onde ainda não há validação no chamado
 */
-function pgR27Compose_(seed, approved, tickets, estimate) {
+function pgR27Compose_(seed, approved, tickets, estimate, ocSpg={accepted:new Map(),rejected:new Set()}) {
  if(!Array.isArray(seed)||!seed.length)throw Error('Consolidado inicial indisponível.');
  const stable=new Map(), seenSources=new Set(), approvedByKey=new Map(), rejected=new Set(), includedCalls=new Set(), blankCalls=new Set();
  let sum=0, est=0, adopted=0, rows=[];
@@ -492,9 +533,11 @@ function pgR27Compose_(seed, approved, tickets, estimate) {
    if(seenSources.has(sid))continue;
    seenSources.add(sid);rows.push(r);includedCalls.add(n);sum+=r.amount;adopted++;
  }
- const pending=new Set([...blankCalls,...rejected]),byEstimate=new Map();let projected=0;
+ const oc=pgR27AplicarOCSPG_(rows,ocSpg);
+ const pending=new Set([...blankCalls].filter(n=>!oc.applied.has(n)).concat([...rejected],oc.rejected)),byEstimate=new Map();let projected=0;
+ for(const n of oc.applied.keys())includedCalls.add(n);
  for(const [n,{t,itemGroups}] of scoped){
-   if(rejected.has(n))continue;
+   if(rejected.has(n)||oc.applied.has(n)||oc.rejected.includes(n))continue;
    if(includedCalls.has(n)){
      if((t.items||[]).some(it=>!pgR27Protegido_(stable,n,it.brand,it.printer,it.sku)&&!approvedByKey.has(pgR27Key_(n,it.brand,it.printer,it.sku))))pending.add(n);
      continue;
@@ -513,8 +556,8 @@ function pgR27Compose_(seed, approved, tickets, estimate) {
    }
    if(all){est+=value;projected++;byEstimate.set(n,value);}else pending.add(n);
  }
- const real=pgR27MoneyCents_(sum);
+ const calculatorTotal=pgR27MoneyCents_(sum),real=calculatorTotal===null?null:calculatorTotal+oc.addCents;
  if(real===null||!Number.isSafeInteger(real+est))throw Error('Total fora da faixa monetária.');
- return {rows,real,estimate:est,total:real+est,byCall:pgR27PorChamado_(rows,byEstimate,pending,real),validatedCalls:includedCalls.size,estimatedCalls:projected,pendingCalls:pending.size,adopted};
+ return {rows,real,estimate:est,total:real+est,ocRev:PG_R27_OC_REV,ocCalls:oc.applied.size,ocCents:oc.addCents,byCall:pgR27PorChamado_(oc.moneyRows,byEstimate,pending,real),validatedCalls:includedCalls.size,estimatedCalls:projected,pendingCalls:pending.size,adopted};
 }
 

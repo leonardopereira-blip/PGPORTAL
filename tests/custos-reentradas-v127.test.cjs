@@ -173,3 +173,27 @@ test('OKR soma a mesma apuração da Central pelo ID, sem duplicar destinos ou m
  assert.equal(c.chR27OKRCost(filtered),'390 · parcial');
  assert.equal(c.chR27OKRCost([{id:'PAINEL-44',n:44}]),'—');
 });
+test('valor consolidado de OC do SPG entra uma vez por chamado, somente sem custo real de calculadora',()=>{
+ const x=(n,p={})=>t(n,{oc:'12345 e 12346',ocStatus:'Concluída',ocValue:'250,50',...p});
+ const o=model.pgR27OCSPG_([
+  x(1001),x(1001),x(1001,{oc:'12346/12345'}),
+  x(1000,{oc:'11111',ocValue:'999,00'}),
+  x(1002,{oc:'22222'}),x(1002,{oc:'22222',ocValue:'251,00'}),
+  x(1003,{oc:'33333'}),x(1004,{edition:'V2-27',oc:'33333'}),
+  x(1005,{oc:'55555',ocStatus:'EM ANDAMENTO'})]);
+ const r=model.pgR27Compose_(seed,[],[t(1000),t(1001),t(1002),t(1003),t(1005)],ref,o);
+ assert.equal(r.real,45050);
+ assert.equal(r.estimate,0);
+ assert.equal(r.ocCalls,1);
+ assert.equal(r.rows.length,1); // O XLSX não ganha linhas artificiais de OC.
+ assert.equal(r.byCall.find(x=>x.n==='1001').source,'OC do SPG');
+ for(const n of ['1002','1003','1005'])assert.equal(r.byCall.find(x=>x.n===n).pending,true);
+ assert.equal(model.pgR27SumValid_(r),true);
+});
+test('se já houver uma calculadora validada do chamado, não soma OC do mesmo chamado',()=>{
+ const spg=model.pgR27OCSPG_([t(1001,{oc:'12345',ocStatus:'CONCLUIDA',ocValue:350})]);
+ const r=model.pgR27Compose_(seed,[match],[t(1000),t(1001)],ref,spg);
+ assert.equal(r.real,55000);
+ assert.equal(r.ocCalls,0);
+ assert.equal(r.byCall.find(x=>x.n==='1001').source,'Calculadora');
+});
