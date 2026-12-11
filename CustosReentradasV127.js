@@ -6,6 +6,7 @@ function pgR27Norm_(v) {
 const PG_R27_FILE_NAME='Calculadoras - Reentradas V1-27.xlsx';
 const PG_R27_TYPE='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const PG_R27_HASH='f7219248aa24249133c05c7b4c10b7f791fbcf01d7da9470a33f86d692271825';
+const PG_R27_BASE_GEN='base-'+PG_R27_HASH;
 const PG_R27_SHEET='xl/worksheets/sheet1.xml',PG_R27_TABLE='xl/tables/table1.xml';
 function pgR27PastaPrivada_(){
  const prop=PropertiesService.getScriptProperties(), k='PG_R27_PASTA_PRIVADA';
@@ -215,8 +216,18 @@ function pgR27PublicData_(gen){
 }
 function getResumoReentradasV127(){
  try{pgR27Admin_();}catch(_e){return {allowed:false};}
- const d=pgR27PublicData_();
- return d?{allowed:true,available:true,stale:pgChJsonRefs_()[0]?.gen!==d.gen,gen:d.gen,at:d.at,...d.values}:{allowed:true,available:false};
+ // A base aprovada já pode ser consultada sem aguardar a primeira execução.
+ let d=null;
+ try{d=pgR27PublicData_();}catch(e){console.warn('[REENTRADA V1-27] leitura do cache: '+String(e.message||e));}
+ if(d)return {allowed:true,available:true,stale:pgChJsonRefs_()[0]?.gen!==d.gen,gen:d.gen,at:d.at,...d.values};
+ try{
+   const result=pgR27Compose_(pgR27Basico_(pgR27Modelo_()).rows,[],[],()=>null);
+   return {allowed:true,available:true,initial:true,gen:PG_R27_BASE_GEN,real:result.real,estimate:null,total:result.real,
+     validatedCalls:result.validatedCalls,pendingCalls:result.pendingCalls};
+ }catch(e){
+   console.warn('[REENTRADA V1-27] leitura da base inicial: '+String(e.message||e));
+   return {allowed:true,available:false};
+ }
 }
 function pgR27Escape_(s){
  return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -251,8 +262,8 @@ function pgR27AppendXlsx_(blob,added){
 }
 function extrairReentradasV127Xlsx(gen){
  pgR27Admin_();
- if(typeof gen!=='string'||!/^[a-f0-9-]{36}$/i.test(gen))throw Error('Atualize a visão e tente novamente.');
- const d=pgR27PublicData_(gen);
+ if(gen!==PG_R27_BASE_GEN&&(typeof gen!=='string'||!/^[a-f0-9-]{36}$/i.test(gen)))throw Error('Atualize a visão e tente novamente.');
+ const d=gen===PG_R27_BASE_GEN?{added:[]}:pgR27PublicData_(gen);
  if(!d)throw Error('Atualize a visão e tente novamente.');
  const b=pgR27AppendXlsx_(pgR27Modelo_(),d.added||[]);
  return {name:'Calculadoras - Reentradas V1-27.xlsx',mime:PG_R27_TYPE,data:Utilities.base64Encode(b.getBytes())};

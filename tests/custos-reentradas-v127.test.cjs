@@ -62,3 +62,29 @@ test('arquivo da pasta só entra quando ciclo, chamado, gráfica, SKU, CD, tirag
  }
 });
 
+test('Central mostra a base conferida enquanto as projeções ainda não foram publicadas',async()=>{
+ const c=vm.createContext({console});
+ for(const f of ['ChamadosModelo.js','ChamadosFinanceiro.js','ChamadosPortal.js','CustosReentradasV127.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',f),'utf8'),c,{filename:f});
+ c.Session={getActiveUser:()=>({getEmail:()=> 'leonardo.pereira@arcoeducacao.com.br'}),getEffectiveUser:()=>({getEmail:()=>''})};
+ c.pgR27PublicData_=()=>null;
+ const bytes=[1,2,3], initial={getBytes:()=>bytes};
+ c.pgR27Modelo_=()=>initial;c.pgR27Basico_=()=>({rows:seed});
+ c.Utilities={base64Encode:x=>Buffer.from(x).toString('base64')};
+ const summary=c.getResumoReentradasV127();
+ assert.deepEqual([summary.real,summary.estimate,summary.total,summary.initial],[20000,null,20000,true]);
+ assert.equal(c.extrairReentradasV127Xlsx(summary.gen).data,'AQID');
+ const html=fs.readFileSync(path.join(__dirname,'..','abaCentralChamados.html'),'utf8');
+ assert.ok(html.indexOf('id="ch-kpis"')<html.indexOf('id="ch-r27-cost-panel"'));
+ assert.ok(html.indexOf('id="ch-r27-cost-panel"')<html.indexOf('async function chR27CostCard'));
+ const render=html.slice(html.indexOf('function render(){'),html.indexOf('const priorityRows=chPrioritySummary(rows);'));
+ assert.ok(render.includes('chR27CostCard();'));
+ const btn={addEventListener(){}},notice={};
+ const host={dataset:{},hidden:true,isConnected:true,querySelector:s=>s==='button'?btn:notice},legacy={hidden:false};
+ Object.assign(c,{el:id=>id==='r27-cost-panel'?host:legacy,state:{data:{gen:'teste'}},chOKRMoney:{format:String},
+   num:String,esc:String,rpc:async()=>summary});
+ vm.runInContext(html.slice(html.indexOf('async function chR27CostCard()'),html.indexOf('  function renderOKR()')),c);
+ await c.chR27CostCard();
+ assert.equal(host.hidden,false);
+ assert.equal(legacy.hidden,true);
+ assert.match(host.innerHTML,/Custo real[\s\S]*Estimativa<\/small><b>—<\/b>[\s\S]*Total parcial[\s\S]*Estimativas ainda não apuradas/);
+});

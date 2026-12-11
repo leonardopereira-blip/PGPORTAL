@@ -166,7 +166,8 @@
       <label>Marca<select id="ch-brand"></select></label><label>Status de produção<select id="ch-production"><option value="">Todos</option></select></label><label>Situação<select id="ch-scope"><option value="ativos">Exceto cancelados</option><option value="abertos">Em aberto</option><option value="concluidos">Concluídos</option><option value="cancelados">Cancelados</option><option value="todos">Todos</option></select></label>
       <button id="ch-clear" class="ch-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 16 10-10 6 6-8 8H8zM10 10l6 6M12 20h8"/></svg> Limpar</button><div id="ch-routefilters" class="contents"></div></div></div>
     <div id="ch-kpis" class="ch-grid"></div>
-    <section class="ch-box" id="ch-oc-total" aria-live="polite"></section>
+    <section class="ch-box" id="ch-oc-total" aria-live="polite" hidden></section>
+    <section id="ch-r27-cost-panel" class="ch-box" aria-live="polite" hidden></section>
     <section class="ch-box"><h2>Chamados por prioridade</h2><div id="ch-priority-summary"></div></section>
     <div class="ch-flex"><section class="ch-box"><h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg> Funil de etapas</h2><div class="ch-tools" style="margin-bottom:10px"><button class="ch-btn ch-primary" id="ch-funnel-qty" aria-pressed="true">Tiragem</button><button class="ch-btn" id="ch-funnel-tickets" aria-pressed="false">Chamados</button></div><div id="ch-funnel" class="ch-funnel"></div><small>Etapas atendidas por chamado, SKU e rota. Estoque e subcontratação não comprovam produção própria. Custos, OC e mapa solicitado: marcos independentes.</small><div id="ch-parallel" class="ch-grid" style="margin-top:12px"></div></section>
 <section class="ch-box"><div class="ch-between"><h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="4" rx="1"/><rect x="3" y="13" width="8" height="7" rx="1"/><rect x="13" y="10" width="8" height="10" rx="1"/></svg> Distribuição</h2>
@@ -680,24 +681,33 @@
     const host=el('r27-cost-panel'),gen=state.data?.gen;
     if(!host||!gen||host.dataset.gen===gen)return;
     host.dataset.gen=gen;
+    const legacy=el('oc-total');
     try{
       const d=await rpc('getResumoReentradasV127');
-      if(!host.isConnected||host.dataset.gen!==gen||!d?.allowed)return;
+      if(!host.isConnected||host.dataset.gen!==gen)return;
+      if(d?.allowed===false){host.hidden=true;legacy.hidden=false;return;}
+      if(!d?.allowed)throw Error('Resumo indisponível.');
+      legacy.hidden=true;
       host.hidden=false;
       if(!d.available){
-        host.innerHTML='<h2>Custos de Reentradas V1-27</h2><p class="ch-muted">Aguardando a primeira atualização de custos.</p>';
+        host.innerHTML='<h2>Custos de Reentradas V1-27</h2><p class="ch-muted">Custos indisponíveis nesta leitura. Use Recarregar dados para consultar novamente.</p>';
         return;
       }
       const money=x=>chOKRMoney.format(x/100);
-      const partial=Boolean(d.pendingCalls||d.pendingFiles);
-      const cards=[['Custo real',money(d.real)],['Estimativa',d.estimate===0&&partial?'—':money(d.estimate)],[partial?'Total parcial':'Total',money(d.total)]];
-      const note=[d.pendingCalls?num(d.pendingCalls)+' chamados sem custo completo':'',d.pendingFiles?'Arquivo de validação em processamento':'',d.stale?'Última apuração válida (a atualização mais recente não concluiu)':''].filter(Boolean).join(' · ');
+      const partial=Boolean(d.initial||d.pendingCalls||d.pendingFiles);
+      const cards=[['Custo real',money(d.real)],['Estimativa',d.estimate==null||(d.estimate===0&&partial)?'—':money(d.estimate)],[partial?'Total parcial':'Total',money(d.total)]];
+      const note=[d.initial?'Base inicial conferida. Estimativas ainda não apuradas.':'',d.pendingCalls&&!d.initial?num(d.pendingCalls)+' chamados sem custo completo':'',d.pendingFiles?'Arquivo de validação em processamento':'',d.stale?'Última apuração válida (a atualização mais recente não concluiu)':''].filter(Boolean).join(' · ');
       host.innerHTML='<div class="ch-between"><h2>Custos de Reentradas V1-27</h2><button type="button" class="ch-btn">Extrair consolidado XLSX</button></div>'+
         '<p class="ch-muted">Ciclo completo · O XLSX contém somente custos confirmados.</p><div class="ch-grid">'+cards.map(([k,v])=>'<div class="ch-card"><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>'+
         '<p class="ch-muted" role="status">'+esc(note)+'</p>';
       const button=host.querySelector('button'),notice=host.querySelector('[role=status]');
       button.addEventListener('click',()=>chR27Export(d.gen,button,notice));
-    }catch(_e){delete host.dataset.gen;}
+    }catch(_e){
+      if(!host.isConnected||host.dataset.gen!==gen)return;
+      delete host.dataset.gen;
+      host.hidden=false;legacy.hidden=true;
+      host.innerHTML='<h2>Custos de Reentradas V1-27</h2><p class="ch-muted">Não foi possível consultar os custos. Use Recarregar dados para tentar novamente.</p>';
+    }
   }
   function renderOKR(){
     if(!state.data){el('okr').innerHTML='<p class="ch-muted">Aguardando dados publicados.</p>';return;}
@@ -716,9 +726,7 @@
       '<div id="ch-okr-kpis" class="ch-grid"></div><details class="ch-box ch-okr-comparison" open><summary>Visão comparativa dos critérios de apuração</summary><div id="ch-okr-compare"></div></details><div class="ch-flex"><section class="ch-box"><h2>Resultado por marca</h2><div id="ch-okr-brand-summary"></div></section><section class="ch-box"><h2>Tempo por etapa | dentro x fora</h2><div id="ch-okr-stage-summary"></div></section></div><section class="ch-box"><h2>OKR por acabamento</h2><div id="ch-okr-finish-summary"></div></section><section class="ch-box"><h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> Distribuição de aging de coleta</h2><div id="ch-okr-aging"></div></section><section class="ch-box"><h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 10h6m-6 4h6m-6 4h4"/></svg> Base de apuração</h2><div class="ch-tools" style="margin-bottom:12px"><button type="button" id="ch-okr-export" class="ch-btn ch-primary">Abrir no Google Sheets</button><small id="ch-okr-count"></small><a id="ch-okr-sheet-link" target="_blank" rel="noopener noreferrer" hidden>Abriu em outra aba? Acessar planilha</a><small id="ch-okr-export-msg" role="status"></small></div><div id="ch-okr-rows"></div></section>';
       el('okr').querySelectorAll('input,select').forEach(x=>{if(x.id!=='ch-okr-query')x.addEventListener('change',renderOKR);});
       chBindQuery(el('okr-query'),renderOKR);
-      el('okr').insertAdjacentHTML('afterbegin','<section id="ch-r27-cost-panel" class="ch-box" hidden></section>');
     }
-    chR27CostCard();
     const re=state.data.rows;
     for(const k of ['cat','brand','shipment']){
       const target=el('okr-'+k),old=target.value,values=[...new Set(re.map(t=>t[k]).filter(Boolean))].sort();
@@ -907,7 +915,7 @@
         el(key).innerHTML='<option value="">Todos</option>'+options.map(v=>opt(v)).join('');
         if(options.includes(old))el(key).value=old;
       }
-      dimOptions('route-',d.rows);const prod=el('production'),oldProd=prod.value,labels=[...new Set(d.rows.flatMap(t=>(t.production||[]).map(p=>p.label)))].sort();prod.innerHTML='<option value="">Todos</option>'+labels.map(v=>opt(v)).join('');if(labels.includes(oldProd))prod.value=oldProd;styleFilters();el('updated').textContent='Leitura em '+stamp(d.now);el('notice').textContent=d.notice||'';el('notice').hidden=!d.notice;message('');render();show();
+      dimOptions('route-',d.rows);const prod=el('production'),oldProd=prod.value,labels=[...new Set(d.rows.flatMap(t=>(t.production||[]).map(p=>p.label)))].sort();prod.innerHTML='<option value="">Todos</option>'+labels.map(v=>opt(v)).join('');if(labels.includes(oldProd))prod.value=oldProd;styleFilters();if(force)delete el('r27-cost-panel').dataset.gen;el('updated').textContent='Leitura em '+stamp(d.now);el('notice').textContent=d.notice||'';el('notice').hidden=!d.notice;message('');render();show();
     }catch(err){message('Falha ao atualizar. '+(err.message||err),true);}finally{state.loading=false;el('refresh').disabled=false;}
   }
   window.pgAbrirChamados=function(view){if(state.view!==view){state.detail=null;state.detailLoad++;}state.view=view;show();if(!state.data && !state.loading )load(false);};
@@ -944,6 +952,7 @@
     el('central-stage-summary').innerHTML=chStageComparisonTable(centralD,rows,centralF);
     const oc=chTotalOC(rows),money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
     el('oc-total').innerHTML='<div class="ch-between"><h2>Custo total</h2><strong style="font-size:1.35rem;color:var(--ch-navy,#0C2340)">'+esc(chOKROCLabel(oc))+'</strong></div><p class="ch-muted">'+(oc.unavailable?'O JSON atual ainda não contém os valores consolidados.':num(oc.known-oc.estimated)+' custos identificados · '+num(oc.estimated)+' estimados ('+money.format(oc.estimatedCents/100)+') · '+num(oc.missing)+' sem referência'+(oc.conflicts?' · '+num(oc.conflicts)+' divergentes':'')+' · Cada OC é contada uma única vez.')+'</p>';
+    chR27CostCard();
     const priorityRows=chPrioritySummary(rows);
     el('priority-summary').innerHTML=table(['Prioridade','Chamados','Tiragem','Coletado','Entregue no CD'],priorityRows.map(g=>['<button class="ch-link" data-priority="'+esc(g.label)+'">'+esc(g.label)+'</button>',num(g.tickets),num(g.qty),num(g.picked),num(g.delivered)]).concat(priorityRows.length?[['<b>Total</b>',num(rows.length),num(total('qty')),num(total('picked')),num(total('delivered'))]]:[]),'Nenhum chamado corresponde aos filtros.');
     const groups=new Map();rows.forEach(t=>{const k=by==='priority'?chPriority(t):t[by]||'Sem informação',g=groups.get(k)||[0,0];g[0]++;g[1]+=t.totals.qty;groups.set(k,g);});
