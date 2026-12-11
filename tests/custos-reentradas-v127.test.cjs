@@ -138,3 +138,12 @@ test('snapshot financeiro é publicado mesmo que o resumo geral não possa ser t
  assert.equal(c.pgR27PublicData_().values.total,30000);
  assert.ok(!props.has('PG_CH_JSON_GENERATIONS_V2'));
 });
+test('uma gráfica ainda não definida não apaga estimativa se SKU, CD e tiragem conferem',()=>{
+ const item={...it,printer:'',cd:'CITA'};
+ const s=t(1001,{...item,kit:'KIT',qty:100});
+ const cost={...item,cd:'CD FOR',source:'Estimativa · Material',estimated:true,key:'estimativa-1001',centavos:30000};
+ const current={rows:[{n:1001,cat:'REENTRADA',ocValues:[cost]}]};
+ assert.equal(model.pgR27ProjecoesExistentes_(current,[s],seed,[]).cents,30000);
+ assert.equal(model.pgR27ProjecoesExistentes_(current,[{...s,printer:'RONA'}],seed,[]).cents,0);
+ assert.equal(model.pgR27Compose_(seed,[],[t(1001,{items:[item]})],ref).estimate,30000);
+});

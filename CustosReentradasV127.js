@@ -303,7 +303,7 @@ function pgR27ProjecoesExistentes_(snapshot,spg,seed,control){
    let valid=true,value=0;
    for(const r of active){
      const routeKey=route(r),key=[pgChSku_(r.sku),pgChCD_(r.cd),r.kit].join('|'),qty=pgChQtd_(r.qty)||pgChQtd_(r.sub);
-     if(routeKey.split('|').some(x=>!x)||kits.has(key)||!(qty>0)){valid=false;break;}
+     if(!pgChSku_(r.sku)||!pgChCD_(r.cd)||kits.has(key)||!(qty>0)){valid=false;break;}
      kits.add(key);record(current,routeKey,qty);
    }
    const xs=t.ocValues||[];
@@ -472,7 +472,7 @@ function pgR27Compose_(seed, approved, tickets, estimate) {
    let value=0, all=true;
    for(const it of items){
      const q=Number(it.qty);
-     if(!(q>0)||!pgR27Key_(n,it.brand,it.printer,it.sku)){all=false;break;}
+     if(!(q>0)||!pgChMarca_(it.brand)||!pgChSku_(it.sku)){all=false;break;}
      const ref=estimate(t,it);
      const cents=pgR27MoneyCents_(ref && Number(ref.unitValue)*q);
      if(!(cents>0)){all=false;break;}
