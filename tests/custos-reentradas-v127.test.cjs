@@ -160,3 +160,16 @@ test('por chamado fecha até o centavo, sem estimar por cima do custo real',()=>
  assert.equal(model.pgR27SumValid_(r),true);
  assert.equal(model.pgR27SumValid_({...r,byCall:r.byCall.slice(1)}),false);
 });
+test('OKR soma a mesma apuração da Central pelo ID, sem duplicar destinos ou misturar ciclos',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'..','abaCentralChamados.html'),'utf8');
+ const state={r27Mode:'ready',r27Ids:new Map([['42','SPG-42'],['43','SPG-43'],['44','SPG-44']]),r27ByCall:new Map([
+   ['42',{n:'42',real:30000,estimate:null}],['43',{n:'43',real:null,estimate:9000,pending:true}],['44',{n:'44',real:99999,estimate:null}]
+ ])};
+ const c=vm.createContext({state,chOKRMoney:{format:String}});
+ vm.runInContext(html.slice(html.indexOf('const chR27Money='),html.indexOf('  function chR27SetMode')),c);
+ const filtered=[{id:'SPG-42',n:42},{id:'SPG-42',n:42},{id:'SPG-43',n:43},{id:'PAINEL-44',n:44}];
+ const out=c.chR27CostSet(filtered);
+ assert.deepEqual([out.real,out.estimate,out.total,out.matched,out.pending],[30000,9000,39000,2,1]);
+ assert.equal(c.chR27OKRCost(filtered),'390 · parcial');
+ assert.equal(c.chR27OKRCost([{id:'PAINEL-44',n:44}]),'—');
+});
