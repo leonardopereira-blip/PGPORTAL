@@ -1191,6 +1191,108 @@ var PG_V2_FONTES_DIRETAS_ = {
  acab:{id:'13RTXxoBhFm35l8wgPQs4NB_ty3GoI4hMtJtX7905ix0',aba:'Consolidado',largura:63,cabecalho:1},
  mapa:{id:'1HxKyD0K6lqyR3m3VGWuttl8Vpb3ESGOkYKOKW5A9T2c',aba:'consolidado_app',largura:105}
 };
+// Custos e OC do Principal V2-27: o PCP não traz as datas finais destas etapas.
+// Não usar "Ultima data validada" do PCP: sua busca só por SKU cruza ciclos e rotas.
+function pgV2VincularCustosPrincipal_(linhas, matrizCustos, matrizOC, hoje) {
+  var audit={custosConfirmados:0,ocsConfirmadas:0,semVinculoSeguro:0,validacoesVetadas:0};
+  var key=(marca,grafica,sku,cd)=>{
+    var m=pgV2Norm_(marca),g=pgV2Grafica_(grafica),s=pgV2Norm_(sku),d=pgV2Destino_(pgV2Texto_(cd).replace(/_/g,' '));
+    if(m==='PLENO')m='PLE';
+    return m&&g&&s&&d ? JSON.stringify([m,g,s,d]) : '';
+  };
+  var ocToken=v=>pgV2Texto_(v).replace(/\.0+$/,'');
+  var vetada=v=>/\bCANCEL|\bCUSTO ERRADO\b/.test(pgV2Norm_(v));
+  var dataReal=v=>{var d=pgV2Data_(v);return d&&d<=hoje?d:'';};
+  var header=(m,cols)=>{var h=(m[1]||[]).map(pgV2Norm_);return cols.map(c=>{
+    var i=h.indexOf(pgV2Norm_(c));if(i<0)throw Error('Principal V2: coluna financeira ausente: '+c);return i;
+  });};
+  var ci=header(matrizCustos,['ID do lote da validação','Tipo de produção','Ciclo','Marca','SKU','Destino','Tiragem','Gráfica','Status Validação','Data fim','Observação Validação de custos','Número do chamado','Número da OC','Status aprovação 1','Status aprovação total']);
+  var oi=header(matrizOC,['ID','ENVIO','TIPO','N° CHAMADO/ REQUISIÇÃO','DT. ENVIO OC','NÚMERO OC','STATUS APROVAÇÃO - NÍVEL 1 (SELECIONAR A OPÇÃO)','OBSERVAÇÃO (INSERIR OBSERVAÇÃO SE NECESSÁRIO)','STATUS OC']);
+  var ocs=new Map(), grupos=new Map(), pcp=new Map(), pernas=new Map();
+  matrizOC.slice(2).forEach(row=>{
+    var [id,envio,tipo,chamado,data,oc,apv,obs,st]=oi.map(i=>row[i]);
+    id=pgV2Norm_(id);chamado=ocToken(chamado);oc=ocToken(oc);
+    if(pgV2Norm_(envio)!=='V2/27'||pgV2Norm_(tipo)!=='PRINCIPAL'||!id||!chamado||!/^\d+$/.test(oc))return;
+    var k=JSON.stringify([id,chamado,oc]);
+    var d=pgV2Norm_(apv)==='APROVADA'&&/^CONCLUID[AO]$/.test(pgV2Norm_(st))&&!vetada(obs)?dataReal(data):'';
+    if(!ocs.has(k))ocs.set(k,new Set());ocs.get(k).add(d);
+  });
+  matrizCustos.slice(2).forEach(row=>{
+    var [id,tipo,ciclo,marca,sku,cd,q,grafica,status,data,obs,chamado,oc,apv1,apv2]=ci.map(i=>row[i]);
+    id=pgV2Norm_(id);
+    if(pgV2Norm_(tipo)!=='PRINCIPAL'||pgV2Norm_(ciclo)!=='V2-27'||!id)return;
+    var k=key(marca,grafica,sku,cd);q=pgV2Numero_(q);
+    if(!k||!Number.isInteger(q)||q<=0)return;
+    var veto=vetada(obs)||vetada(apv1)||vetada(apv2);
+    if(veto)audit.validacoesVetadas++;
+    var d=!veto&&/^CONCLUID[AO]$/.test(pgV2Norm_(status))?dataReal(data):'';
+    var ns=ocToken(oc),reg=ocs.get(JSON.stringify([id,ocToken(chamado),ns]));
+    var doc=!veto&&reg&&reg.size===1?[...reg][0]:'';
+    if(!grupos.has(k))grupos.set(k,[]);
+    grupos.get(k).push({q:q,d:d,doc:doc});
+  });
+  linhas.forEach(l=>{
+    if(l.ENVIO!=='V2'||String(l.CICLO)!=='2027'||/REENTRADA|CHAMADO/.test(pgV2Norm_(l['CARACTERÍSTICA DA SOLICITAÇÃO'])))return;
+    if(!Number.isInteger(l.TIRAGEM)||l.TIRAGEM<=0)return;
+    if(l._SOURCE==='ACABADORA'){
+      var origem=l['GRÁFICA DE ORIGEM'],entrada=key(l.MARCA_FINAL,origem,l.SKU_REAL,l.GRAFICA_FINAL);
+      var saida=key(l.MARCA_FINAL,origem,l.SKU_REAL,l.CD_FINAL);
+      if(entrada&&saida&&entrada!==saida){
+        if(!pernas.has(entrada))pernas.set(entrada,[]);
+        pernas.get(entrada).push({saida:saida,q:l.TIRAGEM});
+      }
+      return;
+    }
+    if(l._SOURCE!=='PCP')return;
+    var k=key(l.MARCA_FINAL,l.GRAFICA_FINAL,l.SKU_REAL,l.CD_FINAL);
+    if(!k)return;
+    if(!pcp.has(k))pcp.set(k,[]);
+    pcp.get(k).push(l);
+  });
+  pcp.forEach((alvos,k)=>{
+    var fontes=grupos.get(k);
+    // Só ligar via acabadora se o PCP Acabadoras provar rota única e mesma tiragem
+    // no mesmo SKU/marca/origem. Não equiparar destinos por semelhança de nome.
+    var perna=pernas.get(k);
+    if(!fontes&&alvos.length===1&&perna&&perna.length===1&&perna[0].q===alvos[0].TIRAGEM&&!pcp.has(perna[0].saida))
+      fontes=grupos.get(perna[0].saida);
+    if(!fontes)return;
+    // Um registro de validação não pode confirmar várias linhas do PCP.
+    var qmap=new Map();
+    alvos.forEach(l=>{if(!qmap.has(l.TIRAGEM))qmap.set(l.TIRAGEM,[]);qmap.get(l.TIRAGEM).push(l);});
+    qmap.forEach((atual,q)=>{
+      var candidatos=fontes.filter(f=>f.q===q);
+      if(atual.length!==1||candidatos.length!==1){audit.semVinculoSeguro+=atual.length;return;}
+      var l=atual[0],f=candidatos[0];
+      if(f.d){l['Validação de Custo Final Real']=f.d;audit.custosConfirmados++;}
+      // A data registrada é a do envio da OC, apenas quando a OC está concluída e aprovada.
+      if(f.doc){l['OC Final Real']=f.doc;audit.ocsConfirmadas++;}
+    });
+  });
+  return audit;
+}
+function pgV2LerCustosPrincipal_() {
+  var id='1lXG3CJkBSvuIO-Yv1jS5jVoYD5wVUAnZO1z4iph_YZ8', destino='1eUPQMyCEO5pPTjfMQKgop1-OA7jEh-2xJikosM552lQ';
+  var grade=pgValoresComRetentativa_(id,"'Consolidado'!C3:D",false).values||[];
+  var blocos=[];
+  grade.forEach((r,i)=>{
+    if(pgV2Norm_(r[0])!=='PRINCIPAL'||pgV2Norm_(r[1])!=='V2-27')return;
+    var n=i+3,b=blocos[blocos.length-1];
+    if(b&&n-b.fim<=10&&n-b.inicio<299)b.fim=n;else blocos.push({inicio:n,fim:n});
+  });
+  var custos=pgValoresComRetentativa_(id,"'Consolidado'!A1:AH2",false).values||[];
+  for(var j=0;j<blocos.length;j+=10){
+    var rs=blocos.slice(j,j+10).map(b=>"'Consolidado'!A"+b.inicio+":AH"+b.fim);
+    var l=Sheets.Spreadsheets.Values.batchGet(id,{ranges:rs,valueRenderOption:'UNFORMATTED_VALUE'}).valueRanges||[];
+    if(l.length!==rs.length)throw Error('Principal V2: leitura parcial da validação de custos.');
+    l.forEach(r=>(r.values||[]).forEach(row=>custos.push(row)));
+  }
+  var esperado=grade.filter(r=>pgV2Norm_(r[0])==='PRINCIPAL'&&pgV2Norm_(r[1])==='V2-27').length;
+  if(custos.slice(2).filter(r=>pgV2Norm_(r[2])==='PRINCIPAL'&&pgV2Norm_(r[3])==='V2-27').length!==esperado)
+    throw Error('Principal V2: validação de custos mudou durante a leitura.');
+  return {custos:custos,oc:pgValoresComRetentativa_(destino,"'BD OC'!A1:T",false).values||[]};
+}
+
 var pgV2CargaDiretaMemo_ = null;
 function pgV2CargaDireta_(){
  if(pgV2CargaDiretaMemo_)return pgV2CargaDiretaMemo_;
@@ -1199,9 +1301,11 @@ function pgV2CargaDireta_(){
  var acab=pgV2AdaptarPCP_(pgV2LerDireto_(a.id,a.aba,a.largura),true,a.cabecalho);
  var linhas=pcp.linhas.concat(acab.linhas);
  var hoje=Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+ var fontesCustos=pgV2LerCustosPrincipal_();
+ var custos=pgV2VincularCustosPrincipal_(linhas,fontesCustos.custos,fontesCustos.oc,hoje);
  var transportes=pgV2IndexarTransportes_(pgChLerTransportes_(true).rows,hoje);
  var app=pgV2EventosApp_(pgV2LerDireto_(m.id,m.aba,m.largura),linhas,transportes);
- pgV2CargaDiretaMemo_={linhas:linhas,eventos:app.eventos,auditoria:{pcp:pcp.auditoria,acab:acab.auditoria,app:app.auditoria,geradoEm:new Date().toISOString()}};
+ pgV2CargaDiretaMemo_={linhas:linhas,eventos:app.eventos,auditoria:{pcp:pcp.auditoria,acab:acab.auditoria,app:app.auditoria,custosPrincipal:custos,geradoEm:new Date().toISOString()}};
  return pgV2CargaDiretaMemo_;
 }
 function diagnosticarV2FontesDiretas(){var x=pgV2CargaDireta_();console.log(JSON.stringify(x.auditoria));return x.auditoria;}
