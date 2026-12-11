@@ -79,13 +79,14 @@ test('Central mostra a base conferida enquanto as projeções ainda não foram p
  const render=html.slice(html.indexOf('function render(){'),html.indexOf('const priorityRows=chPrioritySummary(rows);'));
  assert.ok(render.includes('chR27CostCard();'));
  const btn={addEventListener(){}},notice={};
- const host={dataset:{},hidden:true,isConnected:true,querySelector:s=>s==='button'?btn:notice},legacy={hidden:false};
+ const host={dataset:{},hidden:true,isConnected:true,querySelector:s=>s==='button'?btn:notice,querySelectorAll:()=>[]},legacy={hidden:false};
  Object.assign(c,{el:id=>id==='r27-cost-panel'?host:legacy,state:{data:{gen:'teste'}},chOKRMoney:{format:String},
-   num:String,esc:String,rpc:async()=>summary});
- vm.runInContext(html.slice(html.indexOf('async function chR27CostCard()'),html.indexOf('  function renderOKR()')),c);
+   num:String,esc:String,table:(_h,r)=>JSON.stringify(r),rpc:async()=>summary});
+ vm.runInContext(html.slice(html.indexOf('const chR27Money='),html.indexOf('  function renderOKR()')),c);
  await c.chR27CostCard();
  assert.equal(host.hidden,false);
  assert.equal(legacy.hidden,true);
+ assert.match(host.innerHTML,/Custos por chamado/);
  assert.match(host.innerHTML,/Custo real[\s\S]*Estimativa<\/small><b>—<\/b>[\s\S]*Total parcial[\s\S]*Nenhuma projeção anterior pôde ser reaproveitada/);
 });
 test('abre uma cópia ZIP, preserva bytes do XLSX e aceita prefixo no caminho do XML',()=>{
@@ -146,4 +147,16 @@ test('uma gráfica ainda não definida não apaga estimativa se SKU, CD e tirage
  assert.equal(model.pgR27ProjecoesExistentes_(current,[s],seed,[]).cents,30000);
  assert.equal(model.pgR27ProjecoesExistentes_(current,[{...s,printer:'RONA'}],seed,[]).cents,0);
  assert.equal(model.pgR27Compose_(seed,[],[t(1001,{items:[item]})],ref).estimate,30000);
+});
+test('por chamado fecha até o centavo, sem estimar por cima do custo real',()=>{
+ const fractional=[{...seed[0],n:1000,amount:200.005}, {...seed[0],n:1002,amount:400.005,sourceRow:3}];
+ const r=model.pgR27Compose_(fractional,[],[t(1000),t(1001),t(1002),t(1003,{items:[]})],ref);
+ assert.equal(r.real,60001);
+ assert.equal(r.estimate,30000);
+ assert.equal(r.byCall.length,4);
+ assert.equal(r.byCall.find(x=>x.n==='1001').estimate,30000);
+ assert.equal(r.byCall.find(x=>x.n==='1000').estimate,null);
+ assert.equal(r.byCall.find(x=>x.n==='1003').pending,true);
+ assert.equal(model.pgR27SumValid_(r),true);
+ assert.equal(model.pgR27SumValid_({...r,byCall:r.byCall.slice(1)}),false);
 });

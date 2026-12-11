@@ -232,6 +232,28 @@ function pgR27Admin_(){
  if(!email)throw Error('Acesso negado.');
  pgChJsonAdmin_();
 }
+function pgR27PorChamado_(rows,projections,pending,real){
+ const by=new Map();
+ const entry=n=>{if(!by.has(n))by.set(n,{n,real:null,estimate:null,pending:false,raw:0});return by.get(n);};
+ for(const r of rows){
+   const n=pgR27OperationalId_(r.n);if(!n)continue;
+   const v=entry(n);
+   if(typeof r.amount==='number'){v.raw+=r.amount;v.real=0;}
+   else v.pending=true;
+ }
+ for(const [n,cents] of projections||[])entry(n).estimate=cents;
+ for(const n of pending||[])entry(n).pending=true;
+ const ordered=[...by.values()].sort((a,b)=>Number(a.n)-Number(b.n));
+ const priced=ordered.filter(v=>v.real!==null);
+ let running=0,closed=0;
+ for(let k=0;k<priced.length;k++){
+   const v=priced[k];running+=v.raw;
+   const next=k===priced.length-1?real:pgR27MoneyCents_(running);
+   v.real=next-closed;closed=next;
+   if(v.real<0)throw Error('Rateio de centavos por chamado inconsistente.');
+ }
+ return ordered.map(({raw,...r})=>r);
+}
 const PG_R27_PTR='PG_R27_JSON_PUBLICADO_V1';
 function pgR27Refs_(){
  const raw=PropertiesService.getScriptProperties().getProperty(PG_R27_PTR);
@@ -241,7 +263,15 @@ function pgR27Refs_(){
  return refs;
 }
 function pgR27SumValid_(v){
- return v&&[v.real,v.estimate,v.total].every(x=>Number.isSafeInteger(x)&&x>=0)&&v.total===v.real+v.estimate;
+ if(!v||![v.real,v.estimate,v.total].every(x=>Number.isSafeInteger(x)&&x>=0)||v.total!==v.real+v.estimate)return false;
+ if(!Array.isArray(v.byCall))return true; // compatibilidade com gerações anteriores
+ const keys=new Set();let real=0,est=0;
+ for(const r of v.byCall){
+   if(!pgR27OperationalId_(r.n)||keys.has(r.n)||r.real!=null&&r.estimate!=null||
+      ![r.real,r.estimate].every(x=>x==null||Number.isSafeInteger(x)&&x>=0))return false;
+   keys.add(r.n);real+=r.real||0;est+=r.estimate||0;
+ }
+ return real===v.real&&est===v.estimate;
 }
 function pgR27Salvar_(result,custos,token){
  if(!pgR27SumValid_(custos.values))throw Error('Valores de custos não fecham.');
@@ -291,13 +321,14 @@ function pgR27ProjecoesExistentes_(snapshot,spg,seed,control){
  const route=r=>[pgChSku_(r.sku),pgChGraf_(r.printer),pgChCD_(r.cd)].join('|');
  const record=(map,k,q)=>map.set(k,(map.get(k)||0)+q);
  let cents=0, estimatedCalls=0,pendingCalls=0, eligible=0;
+ const projected=new Map(), pending=[];
  for(const [n,rs] of source){
    const active=rs.filter(r=>!pgChData_(r.canceled)&&!/CANCEL/.test(pgR27Norm_(r.status)));
    if(!active.some(pgR27Scope_)||known.has(n))continue;
    eligible++;
    const t=cache.get(n);
    if(!t||t.canceled||/CANCEL/.test(pgR27Norm_(t.status))||validated.has(n)||active.some(r=>!pgR27Scope_(r)||pgChData_(r.cost))){
-     pendingCalls++;continue;
+     pending.push(n);pendingCalls++;continue;
    }
    const current=new Map(), candidates=new Map(), kits=new Set(), used=new Set();
    let valid=true,value=0;
@@ -316,30 +347,32 @@ function pgR27ProjecoesExistentes_(snapshot,spg,seed,control){
      used.add(x.key);record(candidates,k,x.qty);value+=x.centavos;
    }
    if(!valid||current.size!==candidates.size||[...current].some(([k,q])=>q!==candidates.get(k))||!(value>0)){
-     pendingCalls++;continue;
+     pending.push(n);pendingCalls++;continue;
    }
-   cents+=value;estimatedCalls++;
+   projected.set(n,value);cents+=value;estimatedCalls++;
  }
- return {cents,estimatedCalls,pendingCalls,eligible};
+ return {cents,estimatedCalls,pendingCalls,eligible,projected,pending};
 }
 function getResumoReentradasV127(){
  try{pgR27Admin_();}catch(_e){return {allowed:false};}
  // A base aprovada já pode ser consultada sem aguardar a primeira execução.
  let d=null;
  try{d=pgR27PublicData_();}catch(e){console.warn('[REENTRADA V1-27] leitura do cache: '+String(e.message||e));}
- if(d)return {allowed:true,available:true,stale:d.stale,gen:d.gen,at:d.at,...d.values};
+ if(d&&Array.isArray(d.values.byCall))return {allowed:true,available:true,stale:d.stale,gen:d.gen,at:d.at,...d.values};
  try{
    const base=pgR27Basico_(pgR27Modelo_()).rows;
-   const result=pgR27Compose_(base,[],[],()=>null);
+   const result=pgR27Compose_(base.concat(d?.added||[]),[],[],()=>null);
+   const registered=result.rows;
    let carry;
    try{
      const prior=pgChSnapshot_(), source=pgChLerFonte_('spg'), control=pgChLerFonte_('cost');
      if(!source.rows.length||!control.rows.length)throw Error('Fontes sem registros.');
-     carry=pgR27ProjecoesExistentes_(prior,source.rows,base,control.rows);
+     carry=pgR27ProjecoesExistentes_(prior,source.rows,registered,control.rows);
    }catch(e){console.warn('[REENTRADA V1-27] projeções da Central: '+String(e.message||e));}
    const estimate=carry&&carry.estimatedCalls>0?carry.cents:null;
-   return {allowed:true,available:true,initial:true,reused:estimate!==null,gen:PG_R27_BASE_GEN,real:result.real,estimate,total:result.real+(estimate||0),
-     validatedCalls:result.validatedCalls,estimatedCalls:carry?.estimatedCalls||0,pendingCalls:result.pendingCalls+(carry?.pendingCalls||0)};
+   return {allowed:true,available:true,initial:true,reused:estimate!==null,gen:d?.gen||PG_R27_BASE_GEN,real:result.real,estimate,total:result.real+(estimate||0),
+     validatedCalls:result.validatedCalls,estimatedCalls:carry?.estimatedCalls||0,pendingCalls:result.pendingCalls+(carry?.pendingCalls||0),
+     byCall:pgR27PorChamado_(registered,carry?.projected,carry?.pending,result.real)};
  }catch(e){
    console.warn('[REENTRADA V1-27] leitura da base inicial: '+String(e.message||e));
    return {allowed:true,available:false,reason:e.pgR27Code||'BASE_LEITURA'};
@@ -459,7 +492,7 @@ function pgR27Compose_(seed, approved, tickets, estimate) {
    if(seenSources.has(sid))continue;
    seenSources.add(sid);rows.push(r);includedCalls.add(n);sum+=r.amount;adopted++;
  }
- const pending=new Set([...blankCalls,...rejected]);let projected=0;
+ const pending=new Set([...blankCalls,...rejected]),byEstimate=new Map();let projected=0;
  for(const [n,{t,itemGroups}] of scoped){
    if(rejected.has(n))continue;
    if(includedCalls.has(n)){
@@ -478,10 +511,10 @@ function pgR27Compose_(seed, approved, tickets, estimate) {
      if(!(cents>0)){all=false;break;}
      value+=cents;
    }
-   if(all){est+=value;projected++;}else pending.add(n);
+   if(all){est+=value;projected++;byEstimate.set(n,value);}else pending.add(n);
  }
  const real=pgR27MoneyCents_(sum);
  if(real===null||!Number.isSafeInteger(real+est))throw Error('Total fora da faixa monetária.');
- return {rows,real,estimate:est,total:real+est,validatedCalls:includedCalls.size,estimatedCalls:projected,pendingCalls:pending.size,adopted};
+ return {rows,real,estimate:est,total:real+est,byCall:pgR27PorChamado_(rows,byEstimate,pending,real),validatedCalls:includedCalls.size,estimatedCalls:projected,pendingCalls:pending.size,adopted};
 }
 
