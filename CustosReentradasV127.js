@@ -232,22 +232,114 @@ function pgR27Admin_(){
  if(!email)throw Error('Acesso negado.');
  pgChJsonAdmin_();
 }
+const PG_R27_PTR='PG_R27_JSON_PUBLICADO_V1';
+function pgR27Refs_(){
+ const raw=PropertiesService.getScriptProperties().getProperty(PG_R27_PTR);
+ if(!raw)return [];
+ const refs=JSON.parse(raw);
+ if(!Array.isArray(refs))throw Error('Índice de custos inválido.');
+ return refs;
+}
+function pgR27SumValid_(v){
+ return v&&[v.real,v.estimate,v.total].every(x=>Number.isSafeInteger(x)&&x>=0)&&v.total===v.real+v.estimate;
+}
+function pgR27Salvar_(result,custos,token){
+ if(!pgR27SumValid_(custos.values))throw Error('Valores de custos não fecham.');
+ const props=PropertiesService.getScriptProperties();
+ const leaseOk=()=>{const lease=JSON.parse(props.getProperty(PG_CH_JSON_LEASE)||'null');return lease?.token===token&&lease.until>Date.now();};
+ const old=pgR27Refs_();
+ if(!leaseOk()||old.some(r=>r.gen===result.gen||r.now>result.now))return;
+ const x=pgChJsonWrite_(pgR27PastaPrivada_(),'custos_reentradas_v127_'+result.gen+'.json',custos);
+ try{
+   const readback=pgChJsonRead_(x.id);
+   if(!pgR27SumValid_(readback.values)||JSON.stringify(readback.values)!==JSON.stringify(custos.values)||!leaseOk())throw Error('Apuração não pôde ser confirmada.');
+   const next=[{gen:result.gen,now:result.now,r27:x.id},...old].slice(0,3);
+   props.setProperty(PG_R27_PTR,JSON.stringify(next));
+ }catch(e){
+   try{DriveApp.getFileById(x.id).setTrashed(true);}catch(_e){}
+   throw e;
+ }
+ old.slice(2).forEach(r=>{try{DriveApp.getFileById(r.r27).setTrashed(true);}catch(_e){}});
+}
 function pgR27PublicData_(gen){
- const rec=pgChJsonRefs_().find(x=>x.r27&&(!gen||x.gen===gen));
- if(!rec)return null;
- const d=pgChJsonRead_(rec.r27);
- return {gen:rec.gen,at:rec.now,values:d.values,added:d.added};
+ const refs=[...pgR27Refs_(),...pgChJsonRefs_()];
+ for(const rec of refs.filter(r=>r.r27&&(!gen||r.gen===gen))){
+   try{
+     const d=pgChJsonRead_(rec.r27);
+     if(pgR27SumValid_(d.values)&&Array.isArray(d.added))
+       return {gen:rec.gen,at:rec.now,values:d.values,added:d.added,stale:Date.now()-Date.parse(rec.now)>2*60*60*1000};
+   }catch(e){console.warn('[REENTRADA V1-27] snapshot ignorado: '+String(e.message||e));}
+ }
+ return null;
+}
+// Reaproveita projeções já publicadas: a edição é confirmada no SPG,
+// pois a versão anterior do resumo da Central não guardava esse campo.
+function pgR27ProjecoesExistentes_(snapshot,spg,seed,control){
+ const known=new Set(seed.map(r=>pgR27OperationalId_(r.n)));
+ const validated=new Set((control||[]).filter(r=>pgR27Norm_(r.type)==='REENTRADA'&&
+   /^V1[ /.-]*(?:2027|27)$/.test(pgR27Norm_(r.cycle))&&/^(CONCLUID[OA]|VALIDAD[OA]|FINALIZAD[OA])$/.test(pgR27Norm_(r.status)))
+   .map(r=>pgR27OperationalId_(r.lot)));
+ const source=new Map(), cache=new Map();
+ for(const r of spg||[]){
+   const n=pgR27OperationalId_(r.n);if(!n)continue;
+   if(!source.has(n))source.set(n,[]);source.get(n).push(r);
+ }
+ for(const r of snapshot.rows||[]){
+   const n=pgR27OperationalId_(r.n);if(!n||r.legacy||pgR27Norm_(r.cat)!=='REENTRADA')continue;
+   if(cache.has(n)){cache.set(n,null);continue;}cache.set(n,r);
+ }
+ const route=r=>[pgChSku_(r.sku),pgChGraf_(r.printer),pgChCD_(r.cd)].join('|');
+ const record=(map,k,q)=>map.set(k,(map.get(k)||0)+q);
+ let cents=0, estimatedCalls=0,pendingCalls=0, eligible=0;
+ for(const [n,rs] of source){
+   const active=rs.filter(r=>!pgChData_(r.canceled)&&!/CANCEL/.test(pgR27Norm_(r.status)));
+   if(!active.some(pgR27Scope_)||known.has(n))continue;
+   eligible++;
+   const t=cache.get(n);
+   if(!t||t.canceled||/CANCEL/.test(pgR27Norm_(t.status))||validated.has(n)||active.some(r=>!pgR27Scope_(r)||pgChData_(r.cost))){
+     pendingCalls++;continue;
+   }
+   const current=new Map(), candidates=new Map(), kits=new Set(), used=new Set();
+   let valid=true,value=0;
+   for(const r of active){
+     const routeKey=route(r),key=[pgChSku_(r.sku),pgChCD_(r.cd),r.kit].join('|'),qty=pgChQtd_(r.qty)||pgChQtd_(r.sub);
+     if(routeKey.split('|').some(x=>!x)||kits.has(key)||!(qty>0)){valid=false;break;}
+     kits.add(key);record(current,routeKey,qty);
+   }
+   const xs=t.ocValues||[];
+   if(xs.some(x=>x.estimated!==true||!/^(Estimativa · )/.test(x.source)))valid=false;
+   for(const x of xs){
+     const k=route(x);
+     if(typeof x.key!=='string'||!x.key||used.has(x.key)||!current.has(k)||!Number.isSafeInteger(x.centavos)||x.centavos<=0||!(x.qty>0)){
+       valid=false;break;
+     }
+     used.add(x.key);record(candidates,k,x.qty);value+=x.centavos;
+   }
+   if(!valid||current.size!==candidates.size||[...current].some(([k,q])=>q!==candidates.get(k))||!(value>0)){
+     pendingCalls++;continue;
+   }
+   cents+=value;estimatedCalls++;
+ }
+ return {cents,estimatedCalls,pendingCalls,eligible};
 }
 function getResumoReentradasV127(){
  try{pgR27Admin_();}catch(_e){return {allowed:false};}
  // A base aprovada já pode ser consultada sem aguardar a primeira execução.
  let d=null;
  try{d=pgR27PublicData_();}catch(e){console.warn('[REENTRADA V1-27] leitura do cache: '+String(e.message||e));}
- if(d)return {allowed:true,available:true,stale:pgChJsonRefs_()[0]?.gen!==d.gen,gen:d.gen,at:d.at,...d.values};
+ if(d)return {allowed:true,available:true,stale:d.stale,gen:d.gen,at:d.at,...d.values};
  try{
-   const result=pgR27Compose_(pgR27Basico_(pgR27Modelo_()).rows,[],[],()=>null);
-   return {allowed:true,available:true,initial:true,gen:PG_R27_BASE_GEN,real:result.real,estimate:null,total:result.real,
-     validatedCalls:result.validatedCalls,pendingCalls:result.pendingCalls};
+   const base=pgR27Basico_(pgR27Modelo_()).rows;
+   const result=pgR27Compose_(base,[],[],()=>null);
+   let carry;
+   try{
+     const prior=pgChSnapshot_(), source=pgChLerFonte_('spg'), control=pgChLerFonte_('cost');
+     if(!source.rows.length||!control.rows.length)throw Error('Fontes sem registros.');
+     carry=pgR27ProjecoesExistentes_(prior,source.rows,base,control.rows);
+   }catch(e){console.warn('[REENTRADA V1-27] projeções da Central: '+String(e.message||e));}
+   const estimate=carry&&carry.estimatedCalls>0?carry.cents:null;
+   return {allowed:true,available:true,initial:true,reused:estimate!==null,gen:PG_R27_BASE_GEN,real:result.real,estimate,total:result.real+(estimate||0),
+     validatedCalls:result.validatedCalls,estimatedCalls:carry?.estimatedCalls||0,pendingCalls:result.pendingCalls+(carry?.pendingCalls||0)};
  }catch(e){
    console.warn('[REENTRADA V1-27] leitura da base inicial: '+String(e.message||e));
    return {allowed:true,available:false,reason:e.pgR27Code||'BASE_LEITURA'};

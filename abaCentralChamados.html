@@ -696,7 +696,7 @@
       const money=x=>chOKRMoney.format(x/100);
       const partial=Boolean(d.initial||d.pendingCalls||d.pendingFiles);
       const cards=[['Custo real',money(d.real)],['Estimativa',d.estimate==null||(d.estimate===0&&partial)?'—':money(d.estimate)],[partial?'Total parcial':'Total',money(d.total)]];
-      const note=[d.initial?'Base inicial conferida. Estimativas ainda não apuradas.':'',d.pendingCalls&&!d.initial?num(d.pendingCalls)+' chamados sem custo completo':'',d.pendingFiles?'Arquivo de validação em processamento':'',d.stale?'Última apuração válida (a atualização mais recente não concluiu)':''].filter(Boolean).join(' · ');
+      const note=[d.reused?'Estimativas da última carga da Central, conferidas com o SPG.':d.initial?'Base inicial conferida. Nenhuma projeção anterior pôde ser reaproveitada.':'',d.pendingCalls&&(!d.initial||d.reused)?num(d.pendingCalls)+' chamados sem custo completo':'',d.pendingFiles?'Arquivo de validação em processamento':'',d.stale?'Última apuração válida (a atualização mais recente não concluiu)':''].filter(Boolean).join(' · ');
       host.innerHTML='<div class="ch-between"><h2>Custos de Reentradas V1-27</h2><button type="button" class="ch-btn">Extrair consolidado XLSX</button></div>'+
         '<p class="ch-muted">Ciclo completo · O XLSX contém somente custos confirmados.</p><div class="ch-grid">'+cards.map(([k,v])=>'<div class="ch-card"><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>'+
         '<p class="ch-muted" role="status">'+esc(note)+'</p>';

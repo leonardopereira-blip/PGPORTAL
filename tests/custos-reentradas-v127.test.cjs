@@ -66,7 +66,7 @@ test('Central mostra a base conferida enquanto as projeções ainda não foram p
  const c=vm.createContext({console});
  for(const f of ['ChamadosModelo.js','ChamadosFinanceiro.js','ChamadosPortal.js','CustosReentradasV127.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',f),'utf8'),c,{filename:f});
  c.Session={getActiveUser:()=>({getEmail:()=> 'leonardo.pereira@arcoeducacao.com.br'}),getEffectiveUser:()=>({getEmail:()=>''})};
- c.pgR27PublicData_=()=>null;
+ c.pgR27PublicData_=()=>null;c.pgChSnapshot_=()=>({rows:[]});c.pgChLerFonte_=()=>({rows:[{}]});
  const bytes=[1,2,3], initial={getBytes:()=>bytes};
  c.pgR27Modelo_=()=>initial;c.pgR27Basico_=()=>({rows:seed});
  c.Utilities={base64Encode:x=>Buffer.from(x).toString('base64')};
@@ -86,7 +86,7 @@ test('Central mostra a base conferida enquanto as projeções ainda não foram p
  await c.chR27CostCard();
  assert.equal(host.hidden,false);
  assert.equal(legacy.hidden,true);
- assert.match(host.innerHTML,/Custo real[\s\S]*Estimativa<\/small><b>—<\/b>[\s\S]*Total parcial[\s\S]*Estimativas ainda não apuradas/);
+ assert.match(host.innerHTML,/Custo real[\s\S]*Estimativa<\/small><b>—<\/b>[\s\S]*Total parcial[\s\S]*Nenhuma projeção anterior pôde ser reaproveitada/);
 });
 test('abre uma cópia ZIP, preserva bytes do XLSX e aceita prefixo no caminho do XML',()=>{
  const c=vm.createContext({});
@@ -113,4 +113,28 @@ test('tenta a busca alternativa, não confia apenas em nome nem abre versão div
  assert.equal(c.pgR27Modelo_(),approved);
  c.Drive.Files.list=()=>({files:[]});
  assert.throws(()=>c.pgR27Modelo_(),e=>e.pgR27Code==='BASE_DIVERGENTE');
+});
+test('reaproveita estimativas publicadas sem misturar ciclos, validações e quantidades',()=>{
+ const route={...it,cd:'CJUN'};
+ const raw=n=>t(n,{...route,qty:'100',kit:'KIT'+n});
+ const row=(n,extra={})=>({n,cat:'REENTRADA',ocValues:[{...route,qty:100,key:'origem|'+n,source:'Estimativa · SKU',estimated:true,centavos:33000,...extra}]});
+ const snap={rows:[row(1000),row(1001),row(1002),row(1003,{qty:90}),row(1004),row(1005),row(1006),row(1007),row(1008,{estimated:false})]};
+ const spg=[raw(1000),raw(1001),{...raw(1002),edition:'V2-27'},raw(1003), {...raw(1004),cost:'2026-12-11'},raw(1005), {...raw(1006),status:'Cancelado'}, raw(1007), raw(1008)];
+ const result=model.pgR27ProjecoesExistentes_(snap,spg,seed,[{lot:1007,type:'Reentrada',cycle:'V1-27',status:'Validada'}]);
+ assert.equal(result.cents,66000);
+ assert.equal(result.estimatedCalls,2);
+ assert.equal(result.pendingCalls,4);
+});
+test('snapshot financeiro é publicado mesmo que o resumo geral não possa ser trocado',()=>{
+ const c=vm.createContext({console});
+ for(const f of ['ChamadosPortal.js','CustosReentradasV127.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',f),'utf8'),c,{filename:f});
+ const props=new Map([['PG_CH_JSON_LEASE_V2',JSON.stringify({token:'autor',until:Date.now()+60e3})]]);
+ c.PropertiesService={getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})};
+ const data={values:{real:10000,estimate:20000,total:30000},added:[]};
+ c.pgR27PastaPrivada_=()=>({});
+ c.pgChJsonWrite_=()=>({id:'arquivo-privado'});
+ c.pgChJsonRead_=()=>data;
+ c.pgR27Salvar_({gen:'nova',now:new Date().toISOString()},data,'autor');
+ assert.equal(c.pgR27PublicData_().values.total,30000);
+ assert.ok(!props.has('PG_CH_JSON_GENERATIONS_V2'));
 });

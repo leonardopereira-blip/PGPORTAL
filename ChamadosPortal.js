@@ -114,7 +114,8 @@ function pgChJsonReserve_(){
   }finally{lock.releaseLock();}
 }
 function pgChJsonRelease_(token){
-  const lock=LockService.getScriptLock();lock.waitLock(5000);
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(5000)){console.warn('[CH JSON] reserva expira automaticamente; bloqueio ocupado na limpeza.');return;}
   try{
     const props=PropertiesService.getScriptProperties();
     const lease=JSON.parse(props.getProperty(PG_CH_JSON_LEASE)||'null');
@@ -207,7 +208,7 @@ function pgChJsonWrite_(folder,name,obj){
 function atualizarCacheChamadosPortal(){
   pgChJsonAdmin_();
   const token=pgChJsonReserve_(), start=Date.now();
-  let folder=null,published=false,r27=null;
+  let folder=null,published=false;
   try{
     const refs=pgChJsonRefs_(),before=refs.length?pgChSnapshot_():null;
     let built;try{built=pgChJsonBuild_(before);}catch(e){if(e.pgMapRetry||e.pgMailRetry){if(e.pgMailRetry)pgChAgendarRetryEmail_();else pgChAgendarRetryMapa_();console.warn(e.message);return {pending:true,reason:e.pgMailRetry?'EMAIL_INCOMPLETO':'MAPA_EM_ATUALIZACAO'};}throw e;}
@@ -217,6 +218,9 @@ function atualizarCacheChamadosPortal(){
       if(result.mapStale||result.mapPartial)pgChAgendarRetryMapa_();else pgChAgendarRetryEmail_();
       return {pending:true,reason:'FONTES_INCOMPLETAS'};
     }
+    // Os custos já reconciliados não dependem da publicação volumosa dos detalhes.
+    if(custosV127)try{pgR27Salvar_(result,custosV127,token);}
+    catch(e){console.warn('[REENTRADA V1-27] cache financeiro anterior preservado: '+String(e.message||e));}
     folder=DriveApp.getFolderById(PASTA_CACHE_ID).createFolder('PG_CH_JSON_'+result.gen);
     const index={}, entries=Array.from(tickets.entries());
     for(let i=0;i<entries.length;i+=8){
@@ -226,8 +230,6 @@ function atualizarCacheChamadosPortal(){
     }
     const details=pgChJsonWrite_(folder,'indice_detalhes.json',index);
     const summary=pgChJsonWrite_(folder,'resumo.json',result);
-    if(custosV127)try{r27=pgChJsonWrite_(pgR27PastaPrivada_(),'custos_reentradas_v127_'+result.gen+'.json',custosV127).id;}
-    catch(e){console.warn('[REENTRADA V1-27] cache financeiro anterior preservado: '+String(e.message||e));}
     // Confirma o ponteiro somente depois que todos os arquivos existem.
     const lock=LockService.getScriptLock();lock.waitLock(5000);
     let removed=[];
@@ -235,7 +237,7 @@ function atualizarCacheChamadosPortal(){
       const props=PropertiesService.getScriptProperties();
       const lease=JSON.parse(props.getProperty(PG_CH_JSON_LEASE)||'null');
       if(!lease || lease.token!==token || lease.until<=Date.now())throw new Error('Reserva expirada; publicação interrompida.');
-      const all=[{gen:result.gen,summary:summary.id,details:details.id,folder:folder.getId(),now:result.now,...(r27?{r27}:{})},...pgChJsonRefs_()];
+      const all=[{gen:result.gen,summary:summary.id,details:details.id,folder:folder.getId(),now:result.now},...pgChJsonRefs_()];
       // Mantém a geração atual, a anterior, e as recentes para fichas ainda abertas.
       const lastFinance=all.find(r=>r.r27);
       const keep=all.filter((r,i)=>i<2 || r===lastFinance || Date.now()-Date.parse(r.now)<24*60*60*1000);
@@ -248,7 +250,6 @@ function atualizarCacheChamadosPortal(){
     console.log('[CH JSON] publicado '+JSON.stringify(info));return info;
   }finally{
     if(folder && !published){try{folder.setTrashed(true);}catch(e){console.warn('[CH JSON] descarte: '+e);}}
-    if(r27&&!published){try{DriveApp.getFileById(r27).setTrashed(true);}catch(e){console.warn('[REENTRADA V1-27] descarte: '+e);}}
     pgChJsonRelease_(token);
   }
 }
