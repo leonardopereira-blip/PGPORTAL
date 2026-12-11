@@ -1,0 +1,360 @@
+/* Reconciliação exclusiva de Reentradas V1-27. Não consome OCs. */
+function pgR27Norm_(v) {
+ return String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
+}
+
+const PG_R27_FILE_NAME='Calculadoras - Reentradas V1-27.xlsx';
+const PG_R27_TYPE='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const PG_R27_HASH='f7219248aa24249133c05c7b4c10b7f791fbcf01d7da9470a33f86d692271825';
+const PG_R27_SHEET='xl/worksheets/sheet1.xml',PG_R27_TABLE='xl/tables/table1.xml';
+function pgR27PastaPrivada_(){
+ const prop=PropertiesService.getScriptProperties(), k='PG_R27_PASTA_PRIVADA';
+ let id=prop.getProperty(k),folder;
+ if(id)folder=DriveApp.getFolderById(id);
+ else{folder=DriveApp.getRootFolder().createFolder('PGPORTAL - Custos Reentradas V1-27 (privado)');id=folder.getId();}
+ const perm=Drive.Permissions.list(id,{fields:'nextPageToken,permissions(role,type)',supportsAllDrives:true});
+ if(perm.nextPageToken||!Array.isArray(perm.permissions)||perm.permissions.length!==1||perm.permissions[0].type!=='user'||perm.permissions[0].role!=='owner')throw Error('O cache financeiro deve ficar no Meu Drive sem compartilhamento.');
+ if(!prop.getProperty(k))prop.setProperty(k,id);
+ return folder;
+}
+function pgR27Hash_(blob){
+ return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,blob.getBytes()).map(v=>('0'+((v+256)%256).toString(16)).slice(-2)).join('');
+}
+function pgR27Modelo_(){
+ const id=PropertiesService.getScriptProperties().getProperty('PG_R27_MODELO_XLSX_ID');
+ let files=[];
+ if(id)files=[DriveApp.getFileById(id)];else{
+   const it=DriveApp.getFilesByName(PG_R27_FILE_NAME);
+   while(it.hasNext()&&files.length<25)files.push(it.next());
+ }
+ for(const f of files){
+   if(f.isTrashed()||f.getMimeType()!==PG_R27_TYPE||f.getSize()>1024*1024)continue;
+   const b=f.getBlob();
+   if(pgR27Hash_(b)===PG_R27_HASH)return b;
+ }
+ throw Error('Arquivo inicial de reentradas não localizado ou diferente da versão conferida.');
+}
+function pgR27Xml_(parts,path) {
+ const f=parts.find(p=>p.getName()===path);return f?f.getDataAsString('UTF-8'):'';
+}
+function pgR27SemPrefixo_(xml) {
+ return xml.replace(/<(\/?)[A-Za-z_][\w.-]*:/g,'<$1');
+}
+function pgR27Attr_(s,key){
+ const m=new RegExp('(?:^|\\s)'+key+'="([^"]*)"').exec(s);
+ return m?pgChCalcXmlText_(m[1]):'';
+}
+function pgR27CellValues_(raw,ss) {
+ const map={};
+ for(const m of raw.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){
+   const col=pgR27Attr_(m[1],'r').replace(/\d+$/,''),t=pgR27Attr_(m[1],'t'),body=m[2]||'';
+   if(!col||t==='e')continue;
+   const v=/<v(?:\s[^>]*)?>([^<]*)<\/v>/.exec(body)?.[1];
+   if(t==='inlineStr')map[col]=[...body.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(x=>pgChCalcXmlText_(x[1])).join('');
+   else if(t==='s'&&v!==undefined)map[col]=ss[Number(v)];
+   else if(v!==undefined&&t==='str')map[col]=pgChCalcXmlText_(v);
+   else if(v!==undefined&&Number.isFinite(Number(v)))map[col]=Number(v);
+ }
+ return map;
+}
+function pgR27Shared_(xml){
+ xml=pgR27SemPrefixo_(xml);
+ return [...xml.matchAll(/<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g)].map(m=>[...m[1].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(x=>pgChCalcXmlText_(x[1])).join(''));
+}
+function pgR27SheetPath_(wb,rel,name) {
+ wb=pgR27SemPrefixo_(wb);rel=pgR27SemPrefixo_(rel);
+ const sm=[...wb.matchAll(/<sheet\b([^>]+)\/?>/g)].find(x=>pgR27Norm_(pgR27Attr_(x[1],'name'))===name);
+ const rid=sm&&pgR27Attr_(sm[1],'r:id');
+ const rm=rid&&[...rel.matchAll(/<Relationship\b([^>]+)\/?>/g)].find(x=>pgR27Attr_(x[1],'Id')===rid);
+ if(!rm)return '';
+ const p=pgR27Attr_(rm[1],'Target').replace(/^\//,'');
+ return /^xl\//.test(p)?p:'xl/'+p;
+}
+function pgR27Basico_(blob){
+ const parts=Utilities.unzip(blob),sheet=pgR27Xml_(parts,PG_R27_SHEET),table=pgR27Xml_(parts,PG_R27_TABLE),ss=pgR27Shared_(pgR27Xml_(parts,'xl/sharedStrings.xml'));
+ const sheetRows=[...pgR27SemPrefixo_(sheet).matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)],header=pgR27CellValues_(sheetRows[0]?.[2]||'',ss);
+ const headers=Array.from({length:43},(_,j)=>header[pgChLetra_(j+1)]);
+ const h=['Gráfica','Chamado','Envio','SKU','Tiragem','Custo total (R$)','Descrição'];
+ if(!h.every((x,i)=>headers[i]===x)||headers[9]!=='MARCA'||headers[42]!=='Origem do arquivo'||!/\bname="DadosReentradas"/.test(table))throw Error('Layout do XLSX inicial mudou.');
+ const rows=sheetRows.slice(1).map(x=>{
+   const v=pgR27CellValues_(x[2],ss);
+   if(v.C!=='V1'||!(v.E>0))throw Error('Linha fora do recorte no arquivo inicial.');
+   return {n:v.B,brand:v.J,printer:v.A,sku:v.D,qty:v.E,amount:v.F??null,origin:v.AQ,sourceRow:Number(pgR27Attr_(x[1],'r'))};
+ });
+ return {parts,sheet,table,sheetRows,headers,rows};
+}
+function pgR27Validadas_(datasets,tickets,seed){
+ const scope=new Map(),protectedKeys=new Set(seed.map(r=>pgR27Key_(r.n,r.brand||'*',r.printer,r.sku))), callsComVal=new Set();
+ for(const t of tickets.values())if(pgR27Scope_(t)){
+   const n=pgR27OperationalId_(t.n);if(!n)continue;if(scope.has(n)){scope.set(n,null);continue;}
+   scope.set(n,t);
+ }
+ const expected=new Map(),control=new Map(),conflict=new Set();
+ for(const [n,t] of scope)if(t)for(const it of t.items||[]){
+   const k=pgR27Key_(n,it.brand,it.printer,it.sku);
+   if(!k||pgR27Protegido_(protectedKeys,n,it.brand,it.printer,it.sku)||!(it.qty>0))continue;
+   if(!expected.has(k))expected.set(k,{n,printer:pgChGraf_(it.printer),dest:new Map(),it});
+   const dest=expected.get(k).dest,cd=pgChCD_(it.cd);
+   if(!cd||dest.has(cd)){conflict.add(k);continue;}
+   dest.set(cd,it.qty);
+ }
+ for(const r of datasets.cost||[]){
+   const n=pgR27OperationalId_(r.lot);
+   if(!scope.get(n)||pgR27Norm_(r.type)!=='REENTRADA'||!/^V1[ /.-]*(?:2027|27)$/.test(pgR27Norm_(r.cycle))||!/^(CONCLUID[OA]|VALIDAD[OA]|FINALIZAD[OA])$/.test(pgR27Norm_(r.status)))continue;
+   callsComVal.add(n);
+   const k=pgR27Key_(n,r.brand,r.printer,r.sku),cd=pgChCD_(r.cd),val=pgChOCCentavos_(r.value),qty=pgChQtd_(r.qty);
+   if(!expected.has(k)||!r.lotId||!cd||!(val>0)||!(qty>0))continue;
+   if(!control.has(k))control.set(k,new Map());
+   const dest=control.get(k),old=dest.get(cd),date=pgChData_(r.end);
+   if(!date){conflict.add(k);continue;}
+   // Uma rota não pode somar duas validações conflitantes.
+   if(old&&(old.qty!==qty||old.val!==val)){conflict.add(k);continue;}
+   dest.set(cd,{qty,val,brand:r.brand,sku:r.sku,printer:r.printer});
+ }
+ const wanted=new Map();
+ for(const [k,v] of expected){
+   const c=control.get(k);
+   if(!c||conflict.has(k)||c.size!==v.dest.size||[...v.dest].some(([cd,q])=>c.get(cd)?.qty!==q))continue;
+   wanted.set(k,{...v,qty:[...c.values()].reduce((a,b)=>a+b.qty,0),cents:[...c.values()].reduce((a,b)=>a+b.val,0)});
+ }
+ if(!wanted.size)return {rows:[],callsComVal,pending:0};
+ const pairs=new Set([...wanted.values()].map(x=>x.n+'|'+x.printer));
+ const files=pgChCalcMetadados_().filter(f=>pairs.has(f.n+'|'+f.printer));
+ const folder=pgR27PastaPrivada_(), candidates=new Map();
+ let scans=0,pending=0;
+ for(const f of files){
+   const cacheName='PG_R27_XLSX_'+f.id+'.json',it=folder.getFilesByName(cacheName),save=it.hasNext()?it.next():null;
+   let parsed=null;
+   if(save){try{const data=JSON.parse(save.getBlob().getDataAsString());if(data.rev===f.modifiedTime&&Array.isArray(data.rows))parsed=data.rows;}catch(_e){}}
+   if(!parsed){
+     if(scans>=4){pending++;continue;}
+     scans++;
+     try{
+       parsed=pgR27LerCalc_(f);
+       const data=JSON.stringify({rev:f.modifiedTime,rows:parsed});
+       if(save)save.setContent(data);else folder.createFile(cacheName,data,MimeType.PLAIN_TEXT);
+     }catch(_e){pending++;continue;}
+   }
+   for(const x of parsed){
+     const k=pgR27Key_(f.n,x.brand,f.printer,x.sku),v=wanted.get(k);
+     if(!v||v.qty!==x.qty||v.cents!==pgR27MoneyCents_(x.amount))continue;
+     if(!candidates.has(k))candidates.set(k,[]);
+     candidates.get(k).push({n:f.n,brand:x.brand,printer:v.it.printer,sku:x.sku,qty:x.qty,amount:x.amount,confirmed:true,origin:f.name,sourceRow:x.row,cells:x.cells,desc:x.desc,
+       validatedFolder:f.validado,revision:f.modifiedTime,sourceId:f.id});
+   }
+ }
+ const match=[];
+ for(const [k,list] of candidates){
+   list.sort((a,b)=>Number(b.validatedFolder)-Number(a.validatedFolder)||b.revision.localeCompare(a.revision)||a.sourceId.localeCompare(b.sourceId));
+   const winner=list[0];
+   if(list.filter(r=>r.sourceId===winner.sourceId).length>1)continue;
+   if(files.some(f=>f.n===winner.n&&f.printer===pgChGraf_(winner.printer)&&(Number(f.validado)>Number(winner.validatedFolder)||(f.validado===winner.validatedFolder&&f.modifiedTime>winner.revision))))continue;
+   match.push(winner);
+ }
+ return {rows:match,callsComVal,pending};
+}
+function pgR27LerCalc_(f){
+ if(Number(f.size)>35*1024*1024)throw Error('Calculadora acima do limite de leitura.');
+ const parts=Utilities.unzip(DriveApp.getFileById(f.id).getBlob());
+ const wb=pgR27Xml_(parts,'xl/workbook.xml'), rel=pgR27Xml_(parts,'xl/_rels/workbook.xml.rels'), ss=pgR27Shared_(pgR27Xml_(parts,'xl/sharedStrings.xml'));
+ const path=pgR27SheetPath_(wb,rel,'CALC GERAL'),xml=pgR27SemPrefixo_(pgR27Xml_(parts,path));
+ if(!xml)return [];
+ let layout=null;const h={};
+ const result=[];
+ for(const m of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)){
+   const i=Number(pgR27Attr_(m[1],'r'));
+   if(i>=2&&i<=4){h[i]=pgR27CellValues_(m[2],ss);continue;}
+   if(i<=5)continue;
+   if(!layout){
+     const label=h[3]||{},unit=h[4]||{};
+     const get=re=>Object.keys(label).find(k=>re.test(pgR27Norm_(label[k])));
+     const sku=get(/^(CODIGO )?SKU$/),brand=get(/^MARCA$/),qty=get(/^TOTAL$/),desc=get(/^DESCRICAO/),money=get(/^SERVICO\s*\+\s*PAPEL GRAFICA$/);
+     if(!sku||!brand||!qty||!money)return [];
+     const p=(s)=>s.split('').reduce((a,c)=>a*26+c.charCodeAt(0)-64,0);
+     const total=pgChLetra_(p(money)+1);
+     if(!/BRL\s*\/\s*TOTAL/.test(pgR27Norm_(unit[total])))return [];
+     const cellKey={};let g='',n='';
+     for(let j=1;j<=p(total)+5;j++){
+       const col=pgChLetra_(j);
+       if(h[2]?.[col]){g=h[2][col];n='';}
+       if(label[col])n=label[col];
+       if(!g||!n)continue;
+       const fields=unit[col]?[g,n,unit[col]]:[n];
+       cellKey[col]=pgR27Norm_(fields.join(' / '));
+     }
+     layout={sku,brand,qty,total,desc,cellKey};
+   }
+   const v=pgR27CellValues_(m[2],ss),sku=v[layout.sku],qty=v[layout.qty],amount=v[layout.total],brand=v[layout.brand];
+   if(!sku||sku===0||!brand||!(qty>0)||!(pgR27MoneyCents_(amount)>0))continue;
+   const cells={};for(const [col,key] of Object.entries(layout.cellKey))if(v[col]!==undefined)cells[key]=v[col];
+   result.push({row:i,sku,brand,qty,amount,desc:v[layout.desc]??'',cells});
+ }
+ return result;
+}
+function pgR27Preparar_(datasets,tickets){
+ const base=pgR27Basico_(pgR27Modelo_()),valid=pgR27Validadas_(datasets,tickets,base.rows);
+ // Uma validação identificada mas sem XLSX íntegro não é custo real nem projeção.
+ const ts=[...tickets.values()].map(t=>valid.callsComVal.has(pgR27OperationalId_(t.n))?
+   {...t,steps:{...t.steps,'Validação de custo':{r:true}}}:t);
+ const historical=pgChHistoricoCusto_(datasets.cost||[]);
+ const sum=pgR27Compose_(base.rows,valid.rows,ts,(t,it)=>pgChEstimativaCusto_(historical,t,it,'REENTRADA'));
+ const {rows,...values}=sum;
+ return {values:{...values,pendingFiles:valid.pending},added:rows.slice(base.rows.length)};
+}
+function pgR27Admin_(){
+ // Não usar o usuário efetivo do deploy para autorizar acesso pela interface.
+ const email=String(Session.getActiveUser().getEmail()||'').trim().toLowerCase();
+ if(!email)throw Error('Acesso negado.');
+ pgChJsonAdmin_();
+}
+function pgR27PublicData_(gen){
+ const rec=pgChJsonRefs_().find(x=>x.r27&&(!gen||x.gen===gen));
+ if(!rec)return null;
+ const d=pgChJsonRead_(rec.r27);
+ return {gen:rec.gen,at:rec.now,values:d.values,added:d.added};
+}
+function getResumoReentradasV127(){
+ try{pgR27Admin_();}catch(_e){return {allowed:false};}
+ const d=pgR27PublicData_();
+ return d?{allowed:true,available:true,stale:pgChJsonRefs_()[0]?.gen!==d.gen,gen:d.gen,at:d.at,...d.values}:{allowed:true,available:false};
+}
+function pgR27Escape_(s){
+ return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function pgR27AppendXlsx_(blob,added){
+ if(!added.length)return blob;
+ const b=pgR27Basico_(blob), lastRow=b.sheetRows.at(-1), oldN=Number(pgR27Attr_(lastRow[1],'r')), newN=oldN+added.length;
+ if(!oldN||newN>1048576)throw Error('A tabela excede o limite do Excel.');
+ const styles={};
+ for(const m of lastRow[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){
+   const k=pgR27Attr_(m[1],'r').replace(/\d+$/,''), s=pgR27Attr_(m[1],'s');if(k&&/^\d+$/.test(s))styles[k]=s;
+ }
+ const rows=added.map((r,i)=>{
+   const j=oldN+i+1;
+   const vals=b.headers.map((h,k)=>k<7?[r.printer,Number(r.n),'V1',String(r.sku),r.qty,r.amount,r.desc][k]:k===9?r.brand:k===42?r.origin:r.cells?.[pgR27Norm_(h)]);
+   return '<row r="'+j+'">'+vals.map((v,c)=>{
+     if(v===undefined||v===null||v==='')return '';
+     const l=pgChLetra_(c+1), style=styles[l];
+     return '<c r="'+l+j+'"'+(style?' s="'+style+'"':'')+(typeof v==='number'?' t="n"><v>'+v+'</v>':' t="inlineStr"><is><t xml:space="preserve">'+pgR27Escape_(v)+'</t></is>')+'</c>';
+   }).join('')+'</row>';
+ }).join('');
+ const refs=x=>x.replace(new RegExp('ref="A1:AQ'+oldN+'"','g'),'ref="A1:AQ'+newN+'"');
+ const close=/<\/((?:[A-Za-z_][\w.-]*:)?)(sheetData)>/.exec(b.sheet);
+ if(!close)throw Error('Não foi possível anexar linhas ao modelo XLSX.');
+ const qualified=close[1]?rows.replace(/<(\/?)(row|c|v|is|t)\b/g,'<$1'+close[1]+'$2'):rows;
+ const sh=refs(b.sheet.replace(close[0],()=>qualified+close[0])),table=refs(b.table);
+ if(!table.includes('ref="A1:AQ'+newN+'"'))throw Error('A tabela do modelo não foi atualizada.');
+ return Utilities.zip(b.parts.map(p=>{
+   const n=p.getName(),content=n===PG_R27_SHEET?sh:n===PG_R27_TABLE?table:null;
+   return content===null?p:Utilities.newBlob(content,'application/xml',n);
+ }),'Calculadoras - Reentradas V1-27.xlsx').setContentType(PG_R27_TYPE);
+}
+function extrairReentradasV127Xlsx(gen){
+ pgR27Admin_();
+ if(typeof gen!=='string'||!/^[a-f0-9-]{36}$/i.test(gen))throw Error('Atualize a visão e tente novamente.');
+ const d=pgR27PublicData_(gen);
+ if(!d)throw Error('Atualize a visão e tente novamente.');
+ const b=pgR27AppendXlsx_(pgR27Modelo_(),d.added||[]);
+ return {name:'Calculadoras - Reentradas V1-27.xlsx',mime:PG_R27_TYPE,data:Utilities.base64Encode(b.getBytes())};
+}
+function pgR27Scope_(t) {
+ return !t.legacy && pgR27Norm_(t.cat)==='REENTRADA' &&
+ /^V1[ /.-]*(?:2027|27)(?=$|[ _/-])/.test(pgR27Norm_(t.edition)) &&
+ (!t.shipment||/^V1(?:$|[\s_/-])/.test(pgR27Norm_(t.shipment))) &&
+ !/CANCEL/.test(pgR27Norm_(t.status)) && !(t.steps && t.steps.Cancelamento && t.steps.Cancelamento.r);
+}
+function pgR27MoneyCents_(n) {
+ if(typeof n!=='number'||!Number.isFinite(n)||n<0)return null;
+ const ret=Math.round((n+Number.EPSILON)*100);
+ return Number.isSafeInteger(ret)?ret:null;
+}
+function pgR27OperationalId_(n) {
+ const m=/^(?:CHAMADO\s*[-:#]?\s*)?(\d+)$/.exec(pgR27Norm_(n));
+ return m?String(Number(m[1])):'';
+}
+function pgR27Key_(n,brand,printer,sku) {
+ const normalize=(v,fn)=>typeof fn==='function'?fn(v):pgR27Norm_(v);
+ const columns=[pgR27OperationalId_(n),
+ brand==='*'?'*':normalize(brand,typeof pgChMarca_==='function'?pgChMarca_:null),
+ normalize(printer,typeof pgChGraf_==='function'?pgChGraf_:null),
+ normalize(sku,typeof pgChSku_==='function'?pgChSku_:null)];
+ return columns.every(Boolean)?JSON.stringify(columns):'';
+}
+function pgR27Protegido_(keys,n,brand,printer,sku) {
+ return keys.has(pgR27Key_(n,brand,printer,sku))||keys.has(pgR27Key_(n,'*',printer,sku));
+}
+/*
+  seed: linhas de arquivo já auditado, valores originais em reais
+  approved: rows derivadas de uma validação final e de um XLSX conferido, com layout completo
+  estimates: função existente, aplicada somente onde ainda não há validação no chamado
+*/
+function pgR27Compose_(seed, approved, tickets, estimate) {
+ if(!Array.isArray(seed)||!seed.length)throw Error('Consolidado inicial indisponível.');
+ const stable=new Map(), seenSources=new Set(), approvedByKey=new Map(), rejected=new Set(), includedCalls=new Set(), blankCalls=new Set();
+ let sum=0, est=0, adopted=0, rows=[];
+ const materialKey=r=>pgR27Key_(r.n,r.brand,r.printer,r.sku);
+ const identity=r=>String(r.origin||'')+'|'+String(r.sourceRow||'');
+ for(const r of seed){
+   const n=pgR27OperationalId_(r.n), k=materialKey({...r,brand:r.brand||'*'}), sid=identity(r);
+   if(!n||!k||!r.origin||!r.sourceRow||seenSources.has(sid))throw Error('Linha de origem inválida ou repetida no consolidado.');
+   seenSources.add(sid);stable.set(k,true);includedCalls.add(n);rows.push(r);
+   if(r.amount == null || r.amount===''){blankCalls.add(n);continue;}
+   if(pgR27MoneyCents_(r.amount)===null)throw Error('Custo inválido no consolidado.');
+   sum+=r.amount;
+ }
+ const scoped= new Map();
+ for(const t of tickets||[]){
+   if(!pgR27Scope_(t))continue;
+   const n=pgR27OperationalId_(t.n);
+   if(!n)continue;
+   if(scoped.has(n)){rejected.add(n);continue;}
+   const itemGroups=new Map();
+   for(const it of t.items||[]){
+     const k=pgR27Key_(n,it.brand,it.printer,it.sku);
+     if(!k||!(Number(it.qty)>0))continue;
+     itemGroups.set(k,(itemGroups.get(k)||0)+Number(it.qty));
+   }
+   scoped.set(n,{t,itemGroups});
+ }
+ for(const r of approved||[]){
+   const n=pgR27OperationalId_(r.n), k=materialKey(r), call=scoped.get(n);
+   if(!call||!k||pgR27Protegido_(stable,n,r.brand,r.printer,r.sku)||!r.confirmed||!r.origin||!r.sourceRow)continue;
+   if(!(r.qty>0)||!(pgR27MoneyCents_(r.amount)>0)||call.itemGroups.get(k)!==r.qty){rejected.add(n);continue;}
+   const old=approvedByKey.get(k);
+   if(!old){approvedByKey.set(k,r);continue;}
+   // Diferentes versões do mesmo item só entram se o valor e a tiragem coincidirem.
+   if(old.qty!==r.qty||pgR27MoneyCents_(old.amount)!==pgR27MoneyCents_(r.amount))rejected.add(n);
+ }
+ for(const r of approvedByKey.values()){
+   const n=pgR27OperationalId_(r.n);
+   if(rejected.has(n))continue;
+   const sid=identity(r);
+   if(seenSources.has(sid))continue;
+   seenSources.add(sid);rows.push(r);includedCalls.add(n);sum+=r.amount;adopted++;
+ }
+ const pending=new Set([...blankCalls,...rejected]);let projected=0;
+ for(const [n,{t,itemGroups}] of scoped){
+   if(rejected.has(n))continue;
+   if(includedCalls.has(n)){
+     if((t.items||[]).some(it=>!pgR27Protegido_(stable,n,it.brand,it.printer,it.sku)&&!approvedByKey.has(pgR27Key_(n,it.brand,it.printer,it.sku))))pending.add(n);
+     continue;
+   }
+   if(t.steps && t.steps['Validação de custo'] && t.steps['Validação de custo'].r){pending.add(n);continue;}
+   const items=t.items||[];
+   if(!items.length){pending.add(n);continue;}
+   let value=0, all=true;
+   for(const it of items){
+     const q=Number(it.qty);
+     if(!(q>0)||!pgR27Key_(n,it.brand,it.printer,it.sku)){all=false;break;}
+     const ref=estimate(t,it);
+     const cents=pgR27MoneyCents_(ref && Number(ref.unitValue)*q);
+     if(!(cents>0)){all=false;break;}
+     value+=cents;
+   }
+   if(all){est+=value;projected++;}else pending.add(n);
+ }
+ const real=pgR27MoneyCents_(sum);
+ if(real===null||!Number.isSafeInteger(real+est))throw Error('Total fora da faixa monetária.');
+ return {rows,real,estimate:est,total:real+est,validatedCalls:includedCalls.size,estimatedCalls:projected,pendingCalls:pending.size,adopted};
+}
+

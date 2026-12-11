@@ -192,7 +192,11 @@ function pgChJsonBuild_(before){
  datasets.map=map.rows;links.map=map.url;counts.map=map.rows.length;datasets.sla=getMatrizSLAPortal();
  const tp=pgChLerTransportes_();datasets.tp=tp.rows;links.tp=tp.url;counts.tp=tp.rows.length;
  const model=pgChModelo_(datasets),gen=Utilities.getUuid(),now=new Date().toISOString(),result={gen,now,links,counts,mapPartial:false,mapStale:false,mapAt:map.at,calculationVersion:PG_CH_CALCULATION_VERSION,rows:model.summaries,phases:PG_CH_ETAPAS,emailAgreements:mail.stats};
- if(!model.summaries.length)throw new Error('Nenhum chamado encontrado; geração não publicada.');return {result,tickets:model.tickets};
+ if(!model.summaries.length)throw new Error('Nenhum chamado encontrado; geração não publicada.');
+ let custosV127=null;
+ try{custosV127=pgR27Preparar_(datasets,model.tickets);}
+ catch(e){console.warn('[REENTRADA V1-27] consolidado anterior preservado: '+String(e.message||e));}
+ return {result,tickets:model.tickets,custosV127};
 }
 function pgChJsonWrite_(folder,name,obj){
   const raw=JSON.stringify(obj);
@@ -203,11 +207,11 @@ function pgChJsonWrite_(folder,name,obj){
 function atualizarCacheChamadosPortal(){
   pgChJsonAdmin_();
   const token=pgChJsonReserve_(), start=Date.now();
-  let folder=null,published=false;
+  let folder=null,published=false,r27=null;
   try{
     const refs=pgChJsonRefs_(),before=refs.length?pgChSnapshot_():null;
     let built;try{built=pgChJsonBuild_(before);}catch(e){if(e.pgMapRetry||e.pgMailRetry){if(e.pgMailRetry)pgChAgendarRetryEmail_();else pgChAgendarRetryMapa_();console.warn(e.message);return {pending:true,reason:e.pgMailRetry?'EMAIL_INCOMPLETO':'MAPA_EM_ATUALIZACAO'};}throw e;}
-    const {result,tickets}=built;
+    const {result,tickets,custosV127}=built;
     // Última barreira antes de criar arquivos e trocar o ponteiro publicado.
     if(result.mapStale||result.mapPartial||result.emailAgreements?.partial||result.emailAgreements?.error||result.emailAgreements?.ocrErrors||result.emailAgreements?.decodeErrors){
       if(result.mapStale||result.mapPartial)pgChAgendarRetryMapa_();else pgChAgendarRetryEmail_();
@@ -222,6 +226,8 @@ function atualizarCacheChamadosPortal(){
     }
     const details=pgChJsonWrite_(folder,'indice_detalhes.json',index);
     const summary=pgChJsonWrite_(folder,'resumo.json',result);
+    if(custosV127)try{r27=pgChJsonWrite_(pgR27PastaPrivada_(),'custos_reentradas_v127_'+result.gen+'.json',custosV127).id;}
+    catch(e){console.warn('[REENTRADA V1-27] cache financeiro anterior preservado: '+String(e.message||e));}
     // Confirma o ponteiro somente depois que todos os arquivos existem.
     const lock=LockService.getScriptLock();lock.waitLock(5000);
     let removed=[];
@@ -229,17 +235,20 @@ function atualizarCacheChamadosPortal(){
       const props=PropertiesService.getScriptProperties();
       const lease=JSON.parse(props.getProperty(PG_CH_JSON_LEASE)||'null');
       if(!lease || lease.token!==token || lease.until<=Date.now())throw new Error('Reserva expirada; publicação interrompida.');
-      const all=[{gen:result.gen,summary:summary.id,details:details.id,folder:folder.getId(),now:result.now},...pgChJsonRefs_()];
+      const all=[{gen:result.gen,summary:summary.id,details:details.id,folder:folder.getId(),now:result.now,...(r27?{r27}:{})},...pgChJsonRefs_()];
       // Mantém a geração atual, a anterior, e as recentes para fichas ainda abertas.
-      const keep=all.filter((r,i)=>i<2 || Date.now()-Date.parse(r.now)<24*60*60*1000);
+      const lastFinance=all.find(r=>r.r27);
+      const keep=all.filter((r,i)=>i<2 || r===lastFinance || Date.now()-Date.parse(r.now)<24*60*60*1000);
       removed=all.filter(r=>!keep.includes(r));
       props.setProperty(PG_CH_JSON_PTR,JSON.stringify(keep));published=true;
     }finally{lock.releaseLock();}
     removed.forEach(r=>{try{DriveApp.getFolderById(r.folder).setTrashed(true);}catch(e){console.warn('[CH JSON] limpeza: '+e);}});
+    removed.filter(r=>r.r27).forEach(r=>{try{DriveApp.getFileById(r.r27).setTrashed(true);}catch(e){console.warn('[REENTRADA V1-27] limpeza: '+e);}});
     const info={gen:result.gen,now:result.now,chamados:result.rows.length,bytes:summary.bytes,ms:Date.now()-start};
     console.log('[CH JSON] publicado '+JSON.stringify(info));return info;
   }finally{
     if(folder && !published){try{folder.setTrashed(true);}catch(e){console.warn('[CH JSON] descarte: '+e);}}
+    if(r27&&!published){try{DriveApp.getFileById(r27).setTrashed(true);}catch(e){console.warn('[REENTRADA V1-27] descarte: '+e);}}
     pgChJsonRelease_(token);
   }
 }
