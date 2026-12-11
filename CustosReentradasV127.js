@@ -21,22 +21,46 @@ function pgR27PastaPrivada_(){
 function pgR27Hash_(blob){
  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,blob.getBytes()).map(v=>('0'+((v+256)%256).toString(16)).slice(-2)).join('');
 }
+function pgR27Erro_(code,message){
+ const e=Error(message);e.pgR27Code=code;return e;
+}
 function pgR27Modelo_(){
  const id=PropertiesService.getScriptProperties().getProperty('PG_R27_MODELO_XLSX_ID');
- let files=[];
- if(id)files=[DriveApp.getFileById(id)];else{
+ let visible=false, read=false, denied=false;
+ const tried=new Set();
+ const checked=f=>{
+   const fid=f.getId();if(tried.has(fid))return null;
+   tried.add(fid);visible=true;
+   try{
+     if(f.isTrashed()||f.getSize()>1024*1024)return null;
+     const b=f.getBlob();
+     read=true;
+     return pgR27Hash_(b)===PG_R27_HASH?b:null;
+   }catch(_e){denied=true;return null;}
+ };
+ if(id)try{const blob=checked(DriveApp.getFileById(id));if(blob)return blob;}catch(_e){denied=true;}
+ try{
    const it=DriveApp.getFilesByName(PG_R27_FILE_NAME);
-   while(it.hasNext()&&files.length<25)files.push(it.next());
- }
- for(const f of files){
-   if(f.isTrashed()||f.getMimeType()!==PG_R27_TYPE||f.getSize()>1024*1024)continue;
-   const b=f.getBlob();
-   if(pgR27Hash_(b)===PG_R27_HASH)return b;
- }
- throw Error('Arquivo inicial de reentradas não localizado ou diferente da versão conferida.');
+   while(it.hasNext()&&tried.size<25){const blob=checked(it.next());if(blob)return blob;}
+ }catch(_e){denied=true;}
+ // O índice de DriveApp não cobre todas as unidades compartilhadas.
+ try{
+   const q="trashed = false and name = '"+PG_R27_FILE_NAME+"'";
+   const listing=Drive.Files.list({q,fields:'files(id)',pageSize:25,includeItemsFromAllDrives:true,supportsAllDrives:true});
+   for(const f of listing.files||[]){const blob=checked(DriveApp.getFileById(f.id));if(blob)return blob;}
+ }catch(_e){denied=true;}
+ if(read)throw pgR27Erro_('BASE_DIVERGENTE','Nenhuma cópia tem a assinatura do XLSX conferido.');
+ if(visible||denied)throw pgR27Erro_('BASE_SEM_ACESSO','O Apps Script não conseguiu ler o XLSX conferido.');
+ throw pgR27Erro_('BASE_NAO_LOCALIZADA','O XLSX conferido não apareceu na busca do Drive.');
 }
+function pgR27Zip_(blob){
+ // Utiliza uma cópia e informa o formato do contêiner, sem alterar o XLSX de origem.
+ try{return Utilities.unzip(Utilities.newBlob(blob.getBytes(),'application/zip','calculadora.zip'));}
+ catch(_e){throw pgR27Erro_('BASE_ZIP','O Apps Script não conseguiu abrir o contêiner ZIP da calculadora.');}
+}
+function pgR27ZipPath_(p){return String(p||'').replace(/^\/+/, '');}
 function pgR27Xml_(parts,path) {
- const f=parts.find(p=>p.getName()===path);return f?f.getDataAsString('UTF-8'):'';
+ const f=parts.find(p=>pgR27ZipPath_(p.getName())===path);return f?f.getDataAsString('UTF-8'):'';
 }
 function pgR27SemPrefixo_(xml) {
  return xml.replace(/<(\/?)[A-Za-z_][\w.-]*:/g,'<$1');
@@ -72,11 +96,11 @@ function pgR27SheetPath_(wb,rel,name) {
  return /^xl\//.test(p)?p:'xl/'+p;
 }
 function pgR27Basico_(blob){
- const parts=Utilities.unzip(blob),sheet=pgR27Xml_(parts,PG_R27_SHEET),table=pgR27Xml_(parts,PG_R27_TABLE),ss=pgR27Shared_(pgR27Xml_(parts,'xl/sharedStrings.xml'));
+ const parts=pgR27Zip_(blob),sheet=pgR27Xml_(parts,PG_R27_SHEET),table=pgR27Xml_(parts,PG_R27_TABLE),ss=pgR27Shared_(pgR27Xml_(parts,'xl/sharedStrings.xml'));
  const sheetRows=[...pgR27SemPrefixo_(sheet).matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)],header=pgR27CellValues_(sheetRows[0]?.[2]||'',ss);
  const headers=Array.from({length:43},(_,j)=>header[pgChLetra_(j+1)]);
  const h=['Gráfica','Chamado','Envio','SKU','Tiragem','Custo total (R$)','Descrição'];
- if(!h.every((x,i)=>headers[i]===x)||headers[9]!=='MARCA'||headers[42]!=='Origem do arquivo'||!/\bname="DadosReentradas"/.test(table))throw Error('Layout do XLSX inicial mudou.');
+ if(!h.every((x,i)=>headers[i]===x)||headers[9]!=='MARCA'||headers[42]!=='Origem do arquivo'||!/\bname="DadosReentradas"/.test(table))throw pgR27Erro_('BASE_LAYOUT','Layout do XLSX inicial mudou.');
  const rows=sheetRows.slice(1).map(x=>{
    const v=pgR27CellValues_(x[2],ss);
    if(v.C!=='V1'||!(v.E>0))throw Error('Linha fora do recorte no arquivo inicial.');
@@ -156,7 +180,7 @@ function pgR27Validadas_(datasets,tickets,seed){
 }
 function pgR27LerCalc_(f){
  if(Number(f.size)>35*1024*1024)throw Error('Calculadora acima do limite de leitura.');
- const parts=Utilities.unzip(DriveApp.getFileById(f.id).getBlob());
+ const parts=pgR27Zip_(DriveApp.getFileById(f.id).getBlob());
  const wb=pgR27Xml_(parts,'xl/workbook.xml'), rel=pgR27Xml_(parts,'xl/_rels/workbook.xml.rels'), ss=pgR27Shared_(pgR27Xml_(parts,'xl/sharedStrings.xml'));
  const path=pgR27SheetPath_(wb,rel,'CALC GERAL'),xml=pgR27SemPrefixo_(pgR27Xml_(parts,path));
  if(!xml)return [];
@@ -226,7 +250,7 @@ function getResumoReentradasV127(){
      validatedCalls:result.validatedCalls,pendingCalls:result.pendingCalls};
  }catch(e){
    console.warn('[REENTRADA V1-27] leitura da base inicial: '+String(e.message||e));
-   return {allowed:true,available:false};
+   return {allowed:true,available:false,reason:e.pgR27Code||'BASE_LEITURA'};
  }
 }
 function pgR27Escape_(s){
@@ -256,7 +280,7 @@ function pgR27AppendXlsx_(blob,added){
  const sh=refs(b.sheet.replace(close[0],()=>qualified+close[0])),table=refs(b.table);
  if(!table.includes('ref="A1:AQ'+newN+'"'))throw Error('A tabela do modelo não foi atualizada.');
  return Utilities.zip(b.parts.map(p=>{
-   const n=p.getName(),content=n===PG_R27_SHEET?sh:n===PG_R27_TABLE?table:null;
+   const n=pgR27ZipPath_(p.getName()),content=n===PG_R27_SHEET?sh:n===PG_R27_TABLE?table:null;
    return content===null?p:Utilities.newBlob(content,'application/xml',n);
  }),'Calculadoras - Reentradas V1-27.xlsx').setContentType(PG_R27_TYPE);
 }

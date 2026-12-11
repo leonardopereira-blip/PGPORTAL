@@ -88,3 +88,29 @@ test('Central mostra a base conferida enquanto as projeções ainda não foram p
  assert.equal(legacy.hidden,true);
  assert.match(host.innerHTML,/Custo real[\s\S]*Estimativa<\/small><b>—<\/b>[\s\S]*Total parcial[\s\S]*Estimativas ainda não apuradas/);
 });
+test('abre uma cópia ZIP, preserva bytes do XLSX e aceita prefixo no caminho do XML',()=>{
+ const c=vm.createContext({});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'..','CustosReentradasV127.js'),'utf8'),c);
+ const bytes=[80,75,3,4], blob={getBytes:()=>bytes}, part={getName:()=>'/xl/workbook.xml',getDataAsString:()=>'<workbook/>'};
+ c.Utilities={
+   newBlob(data,type,name){assert.equal(data,bytes);assert.equal(type,'application/zip');assert.match(name,/\.zip$/);return {data,type};},
+   unzip(x){assert.equal(x.type,'application/zip');return [part];}
+ };
+ assert.equal(c.pgR27Xml_(c.pgR27Zip_(blob),'xl/workbook.xml'),'<workbook/>');
+ assert.deepEqual(blob.getBytes(),bytes);
+ c.Utilities.unzip=()=>{throw Error('Invalid argument');};
+ assert.throws(()=>c.pgR27Zip_(blob),e=>e.pgR27Code==='BASE_ZIP');
+});
+test('tenta a busca alternativa, não confia apenas em nome nem abre versão divergente',()=>{
+ const c=vm.createContext({});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'..','CustosReentradasV127.js'),'utf8'),c);
+ const wanted=vm.runInContext('PG_R27_HASH',c), old={hash:'divergente'}, approved={hash:wanted};
+ const file=(id,b)=>({getId:()=>id,isTrashed:()=>false,getSize:()=>1234,getBlob:()=>b});
+ c.PropertiesService={getScriptProperties:()=>({getProperty:()=>null})};
+ c.pgR27Hash_=b=>b.hash;
+ c.DriveApp={getFilesByName:()=>{let has=true;return {hasNext:()=>has,next:()=>{has=false;return file('old',old);}}},getFileById:()=>file('approved',approved)};
+ c.Drive={Files:{list:opts=>{assert.ok(opts.includeItemsFromAllDrives);return {files:[{id:'approved'}]};}}};
+ assert.equal(c.pgR27Modelo_(),approved);
+ c.Drive.Files.list=()=>({files:[]});
+ assert.throws(()=>c.pgR27Modelo_(),e=>e.pgR27Code==='BASE_DIVERGENTE');
+});

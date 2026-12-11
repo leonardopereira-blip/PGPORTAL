@@ -690,7 +690,7 @@
       legacy.hidden=true;
       host.hidden=false;
       if(!d.available){
-        host.innerHTML='<h2>Custos de Reentradas V1-27</h2><p class="ch-muted">Custos indisponíveis nesta leitura. Use Recarregar dados para consultar novamente.</p>';
+        host.innerHTML='<h2>Custos de Reentradas V1-27</h2><p class="ch-muted">A base conferida não pôde ser lida ('+esc(d.reason||'BASE_LEITURA')+').</p>';
         return;
       }
       const money=x=>chOKRMoney.format(x/100);
