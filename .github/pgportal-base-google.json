@@ -1,8 +1,8 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-11T11:45:05.808Z",
+  "lido_em": "2026-12-11T12:02:18.773Z",
   "files": {
-    "HTML:abaCentralChamados": "ce2aa6f24c41f3532c044fcdcfbf3e0d3ef25a2c40ce481214834d7f01457cef",
+    "HTML:abaCentralChamados": "1a469c5430531a0b87f52450f735aa2d662a855d092d15974007198f26f3351f",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
     "HTML:abaEficiencia": "a5df9b99b8e577f4a2d6e1cef61c2cdeec41dc4e4a6e24e88337103a3795ad95",
     "HTML:abaEntregasCD": "206136bbbca698c81af3a6fff65687fa3cbc2513f8ccbc80770535819601e623",
@@ -45,7 +45,7 @@
     "HTML:Cockpit": "a65c8dfabf5de840075f985dabae4b3096b8fc4e1ecec6f92c2e7ce676063f12",
     "SERVER_JS:Code": "fe5035d53f277a3fe35263ee50017089dc0a6cc9f9c5d5a264da0dd13305752f",
     "SERVER_JS:Código": "74cbcdb7ae26466a909fa5fa6deba2d3c41a24bb9a5972f71d5f46afa67fb0f8",
-    "SERVER_JS:CustosReentradasV127": "005da00b207d97fe0990ed1b1a4ebef508298db7095a54083f35e7840a90dcc5",
+    "SERVER_JS:CustosReentradasV127": "cb0e7e2b40ea15acf7e753ea118a94726048886f2846266c5f150e96b65dbf8e",
     "HTML:Eficiencia_Aging_Extras": "809573fd0d9ba2a42c595ef556b35c039e8945af5229ca9ac117bd69c7a69ceb",
     "HTML:Eficiencia_Aging_UI": "15a7d134d00a8dc6b962aea853762763f7a0bfe9678a7da025e8b75010a358cf",
     "SERVER_JS:EntregasCDPrevisoes": "09face1702c77f9b2f33bfa550d07e47adce1ea08d6b21fdc733a52245a46db0",
