@@ -1,20 +1,16 @@
 {
-  "solicitado_em": "2026-12-10T17:50:40.480Z",
+  "solicitado_em": "2026-12-11T13:39:01.151Z",
   "autorizado": true,
-  "commit_validado": "5ec76b8ce21ba5603c4dd00d43e957bbe58f86f1",
-  "versao_ativa_esperada": 207,
-  "descricao_ativa_esperada": "Versão 207 - Farol do Funil no planejado (Nardo)",
+  "commit_validado": "ba9201d6a929f29a640fc24a70f60e8d06f52f77",
+  "versao_ativa_esperada": 208,
+  "descricao_ativa_esperada": "Versão 208 - Auditoria filtrada no Sheets (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Autorizado por Leonardo: publicar no /exec somente a exportação da auditoria para Sheets, com o recorte dos filtros gerais, sem congelamento e sem promover outras mudanças do DEV.",
+  "motivo": "Autorizado por Leonardo: publicar somente a correção de prazos inválidos e do recorte de atraso no Funil, sem promover custos, OC ou qualquer outra mudança do DEV.",
   "somente_inspecao": false,
-  "titulo_versao": "Auditoria filtrada no Sheets (Nardo)",
-  "base_do_patch": "637e7d4bbcc88d746a9635a89e32ea1f6111df88",
+  "titulo_versao": "Prazos e atrasos do Funil (Nardo)",
+  "base_do_patch": "b7517e9fa8633fa893073ad6c37ab173ca98d574",
   "arquivos_do_patch": [
-    "HTML:AuditoriaPortalSheets",
-    "HTML:Index",
-    "HTML:Main",
-    "SERVER_JS:SalvaJson"
+    "HTML:Scripts_Globais_2"
   ],
-  "suite_auditoria_sheets": true,
-  "testes_direcionados": 16
+  "testes_direcionados": 9
 }
