@@ -59,3 +59,60 @@ test('barreira final rejeita resultado parcial mesmo se o construtor o devolver'
  api.pgChJsonBuild_=()=>{const b=f.build();b.result.emailAgreements={partial:true};return b;};
  assert.equal(api.atualizarCacheChamadosPortal().reason,'FONTES_INCOMPLETAS');assert.equal(api.getChamadosPortal(false).gen,a.gen);
 });
+
+test('segunda execução informa espera sem erro, não relê fontes e não libera a ativa',()=>{
+ const f=makeFake(),api=load(f),start=Date.now();
+ const raw=JSON.stringify({token:'primeiro',started:start,until:start+420000});
+ f.props.set('PG_CH_JSON_LEASE_V2',raw);
+ const busy=api.atualizarCacheChamadosPortal();
+ assert.equal(busy.reason,'GERACAO_EM_ANDAMENTO');assert.equal(busy.pending,true);
+ assert.equal(f.builds,0);assert.equal(api.liberarTravaChamadosPortal().liberada,false);
+ assert.equal(f.props.get('PG_CH_JSON_LEASE_V2'),raw);
+});
+
+test('reserva de 15 minutos da versão anterior é recuperada após sete; execução anterior não remove a nova',()=>{
+ const f=makeFake(),api=load(f),start=Date.now()-430000;
+ f.props.set('PG_CH_JSON_LEASE_V2',JSON.stringify({token:'antigo',until:start+900000}));
+ const novo=api.pgChJsonReserve_();
+ assert.equal(typeof novo,'string');assert.notEqual(novo,'antigo');
+ assert.equal(JSON.parse(f.props.get('PG_CH_JSON_LEASE_V2')).token,novo);
+ api.pgChJsonRelease_('antigo');
+ assert.equal(JSON.parse(f.props.get('PG_CH_JSON_LEASE_V2')).token,novo);
+ const start2=Date.now()-120000;
+ f.props.set('PG_CH_JSON_LEASE_V2',JSON.stringify({token:'vivo',until:start2+900000}));
+ assert.equal(api.pgChJsonReserve_().reason,'GERACAO_EM_ANDAMENTO');
+});
+
+test('limite de execução mantém geração anterior e agenda apenas uma retomada por ciclo',()=>{
+ const f=makeFake(),api=load(f),first=api.atualizarCacheChamadosPortal();
+ let now=Date.now();
+ class Clock extends Date {static now(){return now;}}
+ api.Date=Clock;
+ api.pgChJsonBuild_=()=>{now+=330000;return f.build();};
+ const r=api.atualizarCacheChamadosPortal();
+ assert.equal(r.reason,'ORCAMENTO_DE_TEMPO');assert.equal(r.preserved,true);
+ assert.equal(api.getChamadosPortal(false).gen,first.gen);
+ assert.equal(f.props.get('PG_CH_JSON_LEASE_V2'),undefined);
+ assert.equal(f.triggers.length,1);
+ assert.equal(api.repetirCacheChamadosPortal().reason,'ORCAMENTO_DE_TEMPO');
+ assert.equal(f.triggers.length,0);
+ assert.equal(api.getChamadosPortal(false).gen,first.gen);
+});
+
+test('detalhes menores são agrupados em menos arquivos sem perder IDs, volumes grandes ficam separados',()=>{
+ const f=makeFake(),api=load(f);
+ const rows=Array.from({length:52},(_,i)=>['id-'+i,{n:i,nota:'teste'}]);
+ const lotes=Array.from(api.pgChJsonLotes_(rows));
+ assert.deepEqual(lotes.map(l=>l.length),[24,24,4]);
+ assert.deepEqual(lotes.flat().map(r=>r[0]),rows.map(r=>r[0]));
+ const big=['big',{desc:'A'.repeat(700000)}];
+ assert.deepEqual(Array.from(api.pgChJsonLotes_([rows[0],big,rows[1]])).map(l=>l.length),[1,1,1]);
+});
+
+test('token trocado antes da publicação deixa o resultado anterior intacto',()=>{
+ const f=makeFake(),api=load(f),first=api.atualizarCacheChamadosPortal();
+ api.pgChJsonBuild_=()=>{f.props.set('PG_CH_JSON_LEASE_V2',JSON.stringify({token:'outra-geracao',started:Date.now(),until:Date.now()+420000}));return f.build();};
+ assert.throws(()=>api.atualizarCacheChamadosPortal(),/Reserva expirada/);
+ assert.equal(api.getChamadosPortal(false).gen,first.gen);
+ assert.equal(JSON.parse(f.props.get('PG_CH_JSON_LEASE_V2')).token,'outra-geracao');
+});

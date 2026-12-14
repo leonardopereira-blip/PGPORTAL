@@ -101,15 +101,25 @@ function pgChSnapshot_(){
   console.log('[CH JSON] leitura resumo ms='+ (Date.now()-start));
   return s;
 }
+// O Apps Script tem limite de seis minutos por execução. Reserva de sete
+// minutos dá margem ao encerramento abrupto sem repetir a espera de 15 min.
+const PG_CH_LEASE_MS=7*60*1000, PG_CH_OLD_LEASE_MS=15*60*1000;
+const PG_CH_BUDGET_MS=5*60*1000+20*1000;
+function pgChJsonLease_(props){
+  const raw=props.getProperty(PG_CH_JSON_LEASE);if(!raw)return null;
+  const lease=JSON.parse(raw);
+  if(!lease||typeof lease.token!=='string'||!Number.isFinite(lease.until))throw new Error('Reserva dos chamados inválida.');
+  const started=Number.isFinite(lease.started)?lease.started:lease.until-PG_CH_OLD_LEASE_MS;
+  return {...lease,started,until:Math.min(lease.until,started+PG_CH_LEASE_MS)};
+}
 function pgChJsonReserve_(){
   const lock=LockService.getScriptLock();
-  if(!lock.tryLock(1000))throw new Error('Outra atualização está reservando o cache.');
+  if(!lock.tryLock(1000))return {pending:true,reason:'BLOQUEIO_TEMPORARIO',retryAfterSeconds:5};
   try{
-    const props=PropertiesService.getScriptProperties();
-    const old=JSON.parse(props.getProperty(PG_CH_JSON_LEASE)||'null');
-    if(old && old.until>Date.now())throw new Error('Já existe uma geração de chamados em andamento.');
+    const props=PropertiesService.getScriptProperties(),now=Date.now(),old=pgChJsonLease_(props);
+    if(old&&old.until>now)return {pending:true,reason:'GERACAO_EM_ANDAMENTO',retryAfterSeconds:Math.ceil((old.until-now)/1000)};
     const token=Utilities.getUuid();
-    props.setProperty(PG_CH_JSON_LEASE,JSON.stringify({token,until:Date.now()+15*60*1000}));
+    props.setProperty(PG_CH_JSON_LEASE,JSON.stringify({token,started:now,until:now+PG_CH_LEASE_MS}));
     return token;
   }finally{lock.releaseLock();}
 }
@@ -117,24 +127,38 @@ function pgChJsonRelease_(token){
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(5000)){console.warn('[CH JSON] reserva expira automaticamente; bloqueio ocupado na limpeza.');return;}
   try{
-    const props=PropertiesService.getScriptProperties();
-    const lease=JSON.parse(props.getProperty(PG_CH_JSON_LEASE)||'null');
-    if(lease && lease.token===token)props.deleteProperty(PG_CH_JSON_LEASE);
-  }finally{lock.releaseLock();}
+    const props=PropertiesService.getScriptProperties(),lease=pgChJsonLease_(props);
+    if(lease&&lease.token===token)props.deleteProperty(PG_CH_JSON_LEASE);
+  }catch(e){console.warn('[CH JSON] não foi possível limpar a reserva; '+String(e.message||e));}
+  finally{lock.releaseLock();}
 }
-// Recuperação manual de reserva órfã. Execute somente após verificar que não há
-// geração em andamento em Execuções. Não apaga dados, cache publicado nem gatilhos.
+// Não derruba uma geração potencialmente viva, nem altera o JSON publicado.
 function liberarTravaChamadosPortal(){
   pgChJsonAdmin_();
   const lock=LockService.getScriptLock();lock.waitLock(5000);
   try{
-    const props=PropertiesService.getScriptProperties();
-    const raw=props.getProperty(PG_CH_JSON_LEASE);
-    if(!raw){const result={liberada:false,mensagem:'Nenhuma reserva de chamados ativa.'};console.log(JSON.stringify(result));return result;}
+    const props=PropertiesService.getScriptProperties(),lease=pgChJsonLease_(props);
+    if(!lease){const r={liberada:false,mensagem:'Nenhuma reserva de chamados ativa.'};console.log(JSON.stringify(r));return r;}
+    if(lease.until>Date.now()){const r={liberada:false,mensagem:'A reserva ainda pode estar ativa. Nenhum dado foi alterado.',retryAfterSeconds:Math.ceil((lease.until-Date.now())/1000)};console.log(JSON.stringify(r));return r;}
     props.deleteProperty(PG_CH_JSON_LEASE);
-    const result={liberada:true,mensagem:'Reserva da Central liberada; dados publicados preservados.'};
-    console.log(JSON.stringify(result));return result;
+    const r={liberada:true,mensagem:'Reserva expirada removida; dados publicados preservados.'};console.log(JSON.stringify(r));return r;
   }finally{lock.releaseLock();}
+}
+function pgChJsonTempo_(start,etapa){
+  if(Date.now()-start>=PG_CH_BUDGET_MS){
+    const e=new Error('Tempo de segurança atingido em '+etapa+'. Último JSON preservado.');e.pgChBudget=true;throw e;
+  }
+}
+// Lotes maiores reduzem escritas no Drive sem fazer a ficha baixar
+// um arquivo ilimitado. A chave e o índice continuam iguais.
+function* pgChJsonLotes_(entries){
+  let lote=[],bytes=0;
+  for(const row of entries){
+    const peso=(row[0].length+JSON.stringify(row[1]).length+4)*3;
+    if(lote.length&&(lote.length>=24||bytes+peso>2*1024*1024)){yield lote;lote=[];bytes=0;}
+    lote.push(row);bytes+=peso;
+  }
+  if(lote.length)yield lote;
 }
 // Referência da primeira carga: 16.923 registros com INFO_MAPA_CODE
 // conferidos na fonte em 18/11/2026, não o tamanho da grade.
@@ -172,10 +196,14 @@ function pgChAgendarRetryMapa_(){
 function pgChAgendarRetryEmail_(){
  const handler='repetirCacheChamadosPortal';if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()===handler))ScriptApp.newTrigger(handler).timeBased().after(5*60*1000).create();
 }
-function repetirCacheChamadosPortal(){ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='repetirCacheChamadosPortal').forEach(t=>ScriptApp.deleteTrigger(t));return atualizarCacheChamadosPortal();}
-function pgChJsonBuild_(before){
+function repetirCacheChamadosPortal(e){
+ const handler='repetirCacheChamadosPortal',trigger=e?.triggerUid;
+ ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()===handler&&(!trigger||t.getUniqueId()===trigger)).forEach(t=>ScriptApp.deleteTrigger(t));
+ return pgChAtualizarCache_(true);
+}
+function pgChJsonBuild_(before,check=()=>{}){
  const datasets={},links={},counts={};
- const read=k=>{const src=pgChLerFonte_(k);datasets[k]=src.rows;links[k]=src.url;counts[k]=src.rows.length;};
+ const read=k=>{check('leitura '+k);const src=pgChLerFonte_(k);datasets[k]=src.rows;links[k]=src.url;counts[k]=src.rows.length;};
  // SPG primeiro. Não relê mapas/PCP/financeiro durante a recuperação
  // de uma fila de e-mails ainda incompleta.
  read('spg');
@@ -188,13 +216,16 @@ function pgChJsonBuild_(before){
  }
  datasets.agreements=mail.agreements;counts.emailAcordos=mail.stats.matched;
  Object.keys(PG_CH_FONTES).filter(k=>k!=='map'&&k!=='spg').forEach(read);
+ check('mapas');
  const map=pgChMapaFonte_(before&&before.counts.map);
  if(map.stale){const err=new Error('Mapa sem leitura íntegra atual; JSON anterior preservado.');err.pgMapRetry=true;throw err;}
  datasets.map=map.rows;links.map=map.url;counts.map=map.rows.length;datasets.sla=getMatrizSLAPortal();
  const tp=pgChLerTransportes_();datasets.tp=tp.rows;links.tp=tp.url;counts.tp=tp.rows.length;
+ check('consolidação');
  const model=pgChModelo_(datasets),gen=Utilities.getUuid(),now=new Date().toISOString(),result={gen,now,links,counts,mapPartial:false,mapStale:false,mapAt:map.at,calculationVersion:PG_CH_CALCULATION_VERSION,rows:model.summaries,phases:PG_CH_ETAPAS,emailAgreements:mail.stats};
  if(!model.summaries.length)throw new Error('Nenhum chamado encontrado; geração não publicada.');
  let custosV127=null;
+ check('custos de reentradas');
  try{custosV127=pgR27Preparar_(datasets,model.tickets);}
  catch(e){console.warn('[REENTRADA V1-27] consolidado anterior preservado: '+String(e.message||e));}
  return {result,tickets:model.tickets,custosV127};
@@ -205,13 +236,18 @@ function pgChJsonWrite_(folder,name,obj){
   return {id:folder.createFile(blob).getId(),bytes:blob.getBytes().length};
 }
 // Esta função não é chamada por getChamadosPortal nem pela abertura do portal.
-function atualizarCacheChamadosPortal(){
+function atualizarCacheChamadosPortal(){return pgChAtualizarCache_(false);}
+function pgChAtualizarCache_(retry){
   pgChJsonAdmin_();
-  const token=pgChJsonReserve_(), start=Date.now();
+  const start=Date.now(), token=pgChJsonReserve_(),check=etapa=>pgChJsonTempo_(start,etapa);
+  if(typeof token!=='string'){
+    console.log('[CH JSON] execução não iniciou: '+JSON.stringify(token));
+    return token;
+  }
   let folder=null,published=false;
   try{
     const refs=pgChJsonRefs_(),before=refs.length?pgChSnapshot_():null;
-    let built;try{built=pgChJsonBuild_(before);}catch(e){if(e.pgMapRetry||e.pgMailRetry){if(e.pgMailRetry)pgChAgendarRetryEmail_();else pgChAgendarRetryMapa_();console.warn(e.message);return {pending:true,reason:e.pgMailRetry?'EMAIL_INCOMPLETO':'MAPA_EM_ATUALIZACAO'};}throw e;}
+    let built;try{built=pgChJsonBuild_(before,check);}catch(e){if(e.pgMapRetry||e.pgMailRetry){if(e.pgMailRetry)pgChAgendarRetryEmail_();else pgChAgendarRetryMapa_();console.warn(e.message);return {pending:true,reason:e.pgMailRetry?'EMAIL_INCOMPLETO':'MAPA_EM_ATUALIZACAO'};}throw e;}
     const {result,tickets,custosV127}=built;
     // Última barreira antes de criar arquivos e trocar o ponteiro publicado.
     if(result.mapStale||result.mapPartial||result.emailAgreements?.partial||result.emailAgreements?.error||result.emailAgreements?.ocrErrors||result.emailAgreements?.decodeErrors){
@@ -219,23 +255,27 @@ function atualizarCacheChamadosPortal(){
       return {pending:true,reason:'FONTES_INCOMPLETAS'};
     }
     // Os custos já reconciliados não dependem da publicação volumosa dos detalhes.
+    check('gravação de custos');
     if(custosV127)try{pgR27Salvar_(result,custosV127,token);}
     catch(e){console.warn('[REENTRADA V1-27] cache financeiro anterior preservado: '+String(e.message||e));}
     folder=DriveApp.getFolderById(PASTA_CACHE_ID).createFolder('PG_CH_JSON_'+result.gen);
-    const index={}, entries=Array.from(tickets.entries());
-    for(let i=0;i<entries.length;i+=8){
-      const batch=entries.slice(i,i+8);
-      const file=pgChJsonWrite_(folder,'detalhe_'+i+'.json',Object.fromEntries(batch));
-      batch.forEach(([id])=>index[id]=file.id);
+    const index={};let lotes=0;
+    for(const batch of pgChJsonLotes_(tickets.entries())){
+      check('gravação dos detalhes');
+      const file=pgChJsonWrite_(folder,'detalhe_'+lotes+'.json',Object.fromEntries(batch));
+      lotes++;batch.forEach(([id])=>index[id]=file.id);
     }
+    check('gravação do índice');
     const details=pgChJsonWrite_(folder,'indice_detalhes.json',index);
+    check('gravação do resumo');
     const summary=pgChJsonWrite_(folder,'resumo.json',result);
+    check('publicação do ponteiro');
     // Confirma o ponteiro somente depois que todos os arquivos existem.
     const lock=LockService.getScriptLock();lock.waitLock(5000);
     let removed=[];
     try{
       const props=PropertiesService.getScriptProperties();
-      const lease=JSON.parse(props.getProperty(PG_CH_JSON_LEASE)||'null');
+      const lease=pgChJsonLease_(props);
       if(!lease || lease.token!==token || lease.until<=Date.now())throw new Error('Reserva expirada; publicação interrompida.');
       const all=[{gen:result.gen,summary:summary.id,details:details.id,folder:folder.getId(),now:result.now},...pgChJsonRefs_()];
       // Mantém a geração atual, a anterior, e as recentes para fichas ainda abertas.
@@ -246,10 +286,18 @@ function atualizarCacheChamadosPortal(){
     }finally{lock.releaseLock();}
     removed.forEach(r=>{try{DriveApp.getFolderById(r.folder).setTrashed(true);}catch(e){console.warn('[CH JSON] limpeza: '+e);}});
     removed.filter(r=>r.r27).forEach(r=>{try{DriveApp.getFileById(r.r27).setTrashed(true);}catch(e){console.warn('[REENTRADA V1-27] limpeza: '+e);}});
-    const info={gen:result.gen,now:result.now,chamados:result.rows.length,bytes:summary.bytes,ms:Date.now()-start};
+    const info={gen:result.gen,now:result.now,chamados:result.rows.length,bytes:summary.bytes,lotes,ms:Date.now()-start};
     console.log('[CH JSON] publicado '+JSON.stringify(info));return info;
+  }catch(e){
+    if(!e.pgChBudget)throw e;
+    console.warn('[CH JSON] '+e.message);
+    if(!retry)try{pgChAgendarRetryMapa_();}catch(err){console.warn('[CH JSON] nova tentativa não agendada: '+String(err.message||err));}
+    return {pending:true,reason:'ORCAMENTO_DE_TEMPO',preserved:true};
   }finally{
-    if(folder && !published){try{folder.setTrashed(true);}catch(e){console.warn('[CH JSON] descarte: '+e);}}
+    // Se a confirmação do ponteiro foi incerta, prefira manter a pasta a
+    // correr o risco de descartar uma geração que já ficou visível.
+    if(folder&&!published)try{if(!pgChJsonRefs_().some(r=>r.folder===folder.getId()))folder.setTrashed(true);}
+    catch(e){console.warn('[CH JSON] descarte adiado: '+e);}
     pgChJsonRelease_(token);
   }
 }
