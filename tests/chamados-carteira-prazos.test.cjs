@@ -94,7 +94,7 @@ function viewHarness(rows) {
   element('ch-scope').value = 'ativos'; element('ch-by').value = 'cat'; element('ch-query').tagName = 'INPUT';
   const sandbox = vm.createContext({ Date: Clock, Intl, console, window: {},
     document: { getElementById: element }, google: { script: { run: {} } } });
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/\}\)\(\);\s*$/, 'window.testUI={state,render,renderDetail,renderItems,itemHtml,chSlaCell,chSlaDatasAntigas,chNextStage};})();');
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/\}\)\(\);\s*$/, 'window.testUI={state,render,renderDetail,renderItems,itemHtml,chSlaCell,chSlaDatasAntigas,chNextStage,chRealEtapa};})();');
   vm.runInContext(script, sandbox);
   const ui = sandbox.window.testUI;
   ui.state.data = { rows, now: '2026-01-01T00:00:00Z', phases: Array.from({ length: 12 }, (_, i) => 'Etapa ' + i),
@@ -143,7 +143,7 @@ test('detalhe do SKU distingue SLA, acordo e real sem inventar data nem exibir S
     eta: '', etaPartial: true, stages: stages('2026-11-22', ''), spg: [], cal: [], pcp: [], maps: [] };
   const detail = h.ui.itemHtml(it);
   assert.match(detail, /Etapa<\/th><th>SLA<\/th><th>Real/);
-  assert.match(detail, /Etapa 0<\/td><td>24\/11\/2026<\/td><td>Sem registro real/);
+  assert.match(detail, /Etapa 0<\/td><td>24\/11\/2026<\/td><td><\/td>/);
   assert.doesNotMatch(detail, /Previsão|Data segura|22\/11\/2026/);
   assert.doesNotMatch(detail, /Saldo/i);
   h.ui.state.detail = { items: [it] }; h.ui.renderItems();
@@ -271,4 +271,16 @@ test('3217: datas antigas só cobrem lacunas em ordem e sem rótulo',()=>{
  assert.equal(d[10],undefined);assert.equal(d[11],undefined);
  const inversion=h.ui.chSlaDatasAntigas({stages,target:{dates:['2026-12-25']}});
  assert.equal(inversion[0],undefined,'não usa cálculo que cai depois de uma etapa já formalizada');
+});
+
+test('SLA e Real mostram apenas a data, inclusive em registros parciais',()=>{
+ const h=viewHarness([]);
+ const cases=[
+  {slaPartial:'2026-12-14'},
+  {agreedPartial:'2026-12-14',agreedSource:'Formalização'},
+  {agreedStartPartial:'2026-12-14',agreedStartSource:'Formalização'}
+ ];
+ for(const s of cases)assert.match(h.ui.chSlaCell(s,'2026-12-14'),/>14\/12\/2026<\/span>/);
+ assert.equal(h.ui.chRealEtapa({realPartial:'2026-12-14'}),'14/12/2026');
+ assert.equal(h.ui.chRealEtapa({}),'');
 });

@@ -244,15 +244,15 @@
     const sla=s?.sla||s?.slaPartial;
     if(!sla){
       const formal=s?.agreed||s?.agreedPartial;
-      if(formal&&!s?.agreedConflict&&s?.agreedSource&&s.agreedSource!=='Painel de produção')return '<span title="'+esc(s.agreedSource)+'">'+dt(formal)+(s.agreed?'':' · parcial')+'</span>';
+      if(formal&&!s?.agreedConflict&&s?.agreedSource&&s.agreedSource!=='Painel de produção')return '<span title="'+esc(s.agreedSource)+'">'+dt(formal)+'</span>';
       const start=s?.agreedStart||s?.agreedStartPartial;
-      if(start&&!s?.agreedConflict)return '<span title="Prazo formalizado de entrada em máquina; não é fim de impressão">'+dt(start)+(s.agreedStart?'':' · parcial')+'</span>';
+      if(start&&!s?.agreedConflict)return '<span title="Prazo formalizado de entrada em máquina; não é fim de impressão">'+dt(start)+'</span>';
       return '';
     }
     const late=s.sla&&(s.r?s.r>s.sla:today&&s.sla<today&&!s.a);
-    return '<span title="'+esc(s.slaSource||'SLA')+'"'+(late?' class="ch-overdue"':'')+'>'+dt(sla)+(s.sla?'':' · parcial')+'</span>';
+    return '<span title="'+esc(s.slaSource||'SLA')+'"'+(late?' class="ch-overdue"':'')+'>'+dt(sla)+'</span>';
   }
-  const chRealEtapa=s=>s.r?dt(s.r):s.realPartial?dt(s.realPartial)+' · parcial':'Sem registro real';
+  const chRealEtapa=s=>s.r||s.realPartial?dt(s.r||s.realPartial):'';
   function chNextStage(t){
     const {qty,coverage}=t.totals||{};
     if(!(qty>0)||!Array.isArray(coverage)||coverage[11]>=qty)return -1;
@@ -272,7 +272,7 @@
   }
   function chStageDates(t,phases,today){
     const antigas=chSlaDatasAntigas(t);
-    return phases.flatMap((_,i)=>{const s=t.stages?.[i]||{};return [chSlaCell(s,today,antigas[i]),i===10?carteiraCollectionCell(t,chPickEvidence(t,today).actual,today,'Sem registro real'):chRealEtapa(s)];});
+    return phases.flatMap((_,i)=>{const s=t.stages?.[i]||{};return [chSlaCell(s,today,antigas[i]),i===10?carteiraCollectionCell(t,chPickEvidence(t,today).actual,today,''):chRealEtapa(s)];});
   }
   const table=(headers,rows,empty='Sem registros vinculados.')=>rows.length?'<div class="ch-frame"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="ch-muted">'+esc(empty)+'</p>';
   const rpc=(name,...args)=>new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[name](...args));
@@ -1171,7 +1171,7 @@
   function itemHtml(it){
     const antigas=chSlaDatasAntigas(it);
     return '<p>'+cell(it.desc)+'</p>'+fields({'Status de produção':it.productionStatus?.label,'Tiragem':num(it.qty),'Paginação':it.pages==null?'—':num(it.pages),'Valor unitário':it.commercial?.unitValue==null?(it.commercial?.priceConflict?'Divergente':'—'):new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:6}).format(it.commercial.unitValue),'OC':(it.commercial?.oc||[]).join(' / '),'Mapa solicitado':num(it.mapped),'Coletado':num(it.picked),'Origem da coleta':it.collection?.source,'Entregue no CD':num(it.delivered),'Data de entrega':dt(it.stages?.[11]?.r)})+
-      '<h3>Etapas do SKU</h3>'+table(['Etapa','SLA','Real','Andamento','Fonte'],it.stages.map((s,i)=>[esc(state.data.phases[i]),chSlaCell(s,dayNow(),antigas[i]),i===10?carteiraCollectionCell({items:[it],created:state.detail?.created},s.r,dayNow(),'Sem registro real'):chRealEtapa(s),cell(i===10&&!s.r&&chCarteiraColeta_({items:[it],created:state.detail?.created},'',dayNow()).confirmed?'Coletado':s.a||(s.r?'Realizado':'Sem registro real')),esc(i===10&&!s.r&&chCarteiraColeta_({items:[it],created:state.detail?.created},'',dayNow()).confirmed?'Entrega integral confirmada':s.f)]))+
+      '<h3>Etapas do SKU</h3>'+table(['Etapa','SLA','Real','Andamento','Fonte'],it.stages.map((s,i)=>[esc(state.data.phases[i]),chSlaCell(s,dayNow(),antigas[i]),i===10?carteiraCollectionCell({items:[it],created:state.detail?.created},s.r,dayNow(),''):chRealEtapa(s),cell(i===10&&!s.r&&chCarteiraColeta_({items:[it],created:state.detail?.created},'',dayNow()).confirmed?'Coletado':s.a||(s.r?'Realizado':'Sem registro real')),esc(i===10&&!s.r&&chCarteiraColeta_({items:[it],created:state.detail?.created},'',dayNow()).confirmed?'Entrega integral confirmada':s.f)]))+
       detailBox(it.legacy?'Registro no painel de produção':'Itens no SPG',table(['Kit','Tiragem','Estoque CD','Subcontratada','OC / NF','Mapa SPG','Coleta formalizada','Coleta real','Entrega real','Kit criado','Produto criado','Link do produto','Paginação conferida','Origem'],it.spg.map(s=>[cell(s.kit),num(s.q),num(s.stock),num(s.sub),cell(s.oc)+' / '+cell(s.nf),cell(s.map),dt(s.formal),dt(s.pick),dt(s.delivery),dt(s.kitCreated),dt(s.productCreated),dt(s.productLink),dt(s.paginationDate),source(s.legacy?'panel':'spg',s.row)])))+
       detailBox('Calendário e PCP',table(['Fonte','Kit / OP','Status','Observação','Origem'],it.cal.map(c=>['Calendário',cell(c.kit),cell(c.state),cell(c.note),source('cal',c.row)]).concat(it.pcp.map(p=>['PCP',cell(p.op),'—','—',source('pcp',p.row)]))))+
       '<h3>Mapas de saída</h3>'+table(['Mapa / NF','Kit','Vínculo','Tiragem','Agendamento','Coleta real','Chegada CD','Qtd. entregue','Origem'],it.maps.map(m=>[cell(m.map)+' / '+cell(m.nf),cell(m.kit),cell(m.method),num(m.qty),dt(m.book),transportDate(m.pick,m.tpPickRow,'G'),transportDate(m.delivery,m.tpDeliveryRow,'Z'),num(m.delivered),source('map',m.row)]));
