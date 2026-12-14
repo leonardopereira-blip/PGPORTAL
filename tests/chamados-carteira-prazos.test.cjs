@@ -94,7 +94,7 @@ function viewHarness(rows) {
   element('ch-scope').value = 'ativos'; element('ch-by').value = 'cat'; element('ch-query').tagName = 'INPUT';
   const sandbox = vm.createContext({ Date: Clock, Intl, console, window: {},
     document: { getElementById: element }, google: { script: { run: {} } } });
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/\}\)\(\);\s*$/, 'window.testUI={state,render,renderDetail,renderItems,itemHtml,chAgreementCell,chSlaCell,chNextStage};})();');
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/\}\)\(\);\s*$/, 'window.testUI={state,render,renderDetail,renderItems,itemHtml,chSlaCell,chNextStage};})();');
   vm.runInContext(script, sandbox);
   const ui = sandbox.window.testUI;
   ui.state.data = { rows, now: '2026-01-01T00:00:00Z', phases: Array.from({ length: 12 }, (_, i) => 'Etapa ' + i),
@@ -117,10 +117,10 @@ test('renderiza prazos sem Saldo/Tratativa, SLA e acordo ao lado da realização
   assert.match(table, /<thead><tr><th rowspan="2">OBS<\/th><th rowspan="2">Chamado/);
 
   assert.match(table, /Data de entrega<\/th><th rowspan="2">Prazo final \(25 dias\)/);
-  assert.equal((table.match(/class="ch-date-head" colspan="3"/g)||[]).length,12);
-  assert.equal((table.match(/>Data acordada<\/th>/g)||[]).length,12);
-  assert.match(table, /Próxima etapa<\/th><th class="ch-date-head" colspan="3" scope="colgroup">Etapa 0/);
-  assert.equal((table.match(/class="ch-date-cell/g)||[]).length,3*36);
+  assert.equal((table.match(/class="ch-date-head" colspan="2"/g)||[]).length,12);
+  assert.doesNotMatch(table, /Data acordada<\/th>/);
+  assert.match(table, /Próxima etapa<\/th><th class="ch-date-head" colspan="2" scope="colgroup">Etapa 0/);
+  assert.equal((table.match(/class="ch-date-cell/g)||[]).length,3*24);
   assert.match(h.elements.get('ch-deadline-summary').innerHTML,/Backlog<\/td><td>1<\/td><td>50,0%<\/td><td>10<\/td><td>33,3%/);
   assert.doesNotMatch(table, /<th>Saldo<\/th>|<th>Tratativa<\/th>/);
   assert.doesNotMatch(h.elements.get('ch-kpis').innerHTML + h.elements.get('ch-dist').innerHTML, /Saldo/i);
@@ -142,8 +142,8 @@ test('detalhe do SKU distingue SLA, acordo e real sem inventar data nem exibir S
     mapped: 5, picked: 0, delivered: 0, desc: 'Livro', target: target('2026-11-24'),
     eta: '', etaPartial: true, stages: stages('2026-11-22', ''), spg: [], cal: [], pcp: [], maps: [] };
   const detail = h.ui.itemHtml(it);
-  assert.match(detail, /Data acordada<\/th><th>SLA<\/th><th>Real/);
-  assert.match(detail, /Etapa 0<\/td><td><\/td><td><\/td><td>Sem registro real/);
+  assert.match(detail, /Etapa<\/th><th>SLA<\/th><th>Real/);
+  assert.match(detail, /Etapa 0<\/td><td><\/td><td>Sem registro real/);
   assert.doesNotMatch(detail, /Previsão|Data segura|22\/11\/2026/);
   assert.doesNotMatch(detail, /Saldo/i);
   h.ui.state.detail = { items: [it] }; h.ui.renderItems();
@@ -181,7 +181,7 @@ test('resumo soma tiragem sem repetir chamado e preserva denominadores e ordena�
 });
 test('acordo não substitui previsão, meta nem real e só consolida rotas com compromisso',()=>{
  const a=group('CD JDI','2026-11-24'),b=group('CD FOR','2026-11-24');
- a.stages[0].agreed='2026-11-20';b.stages[0].agreed='2026-11-21';
+ a.stages[0].agreed='2026-11-20';a.stages[0].agreedSource='Formalização';b.stages[0].agreed='2026-11-21';b.stages[0].agreedSource='Formalização';
  const t=ticket('A','2026-11-24',{groups:[a,b]});
  assert.equal(rules.chFilteredTotals(t,{cd:['CD JDI','CD FOR']}).stages[0].agreed,'2026-11-21');
  delete b.stages[0].agreed;
@@ -247,8 +247,8 @@ test('3217: data sem rótulo, etapas dispensadas sem falsa data e próxima etapa
  const h=viewHarness([]);
  const stages=Array.from({length:12},(_,k)=>k<3?{agreedStatus:'ACERVO',p:'2026-12-12'}:{});
  stages[3]={agreedStart:'2026-12-24',agreedStartSource:'Formalização'};
- for(const s of stages.slice(0,3)){assert.equal(h.ui.chAgreementCell(s),'');assert.equal(h.ui.chSlaCell(s,'2026-12-14'),'');}
- assert.match(h.ui.chAgreementCell(stages[3]),/>24\/12\/2026<\/span>/);
+ for(const s of stages.slice(0,3))assert.equal(h.ui.chSlaCell(s,'2026-12-14'),'');
+ assert.match(h.ui.chSlaCell({agreed:'2027-01-11',agreedSource:'SPG · Coleta formalizada'},'2026-12-14'),/>11\/01\/2027<\/span>/);
  assert.match(h.ui.chSlaCell(stages[3],'2026-12-14'),/>24\/12\/2026<\/span>/);
  assert.equal(h.ui.chNextStage({stages,totals:{qty:10,coverage:Array(12).fill(0)}}),3);
 });
