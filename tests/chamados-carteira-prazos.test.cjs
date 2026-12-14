@@ -112,7 +112,10 @@ test('renderiza prazos sem Saldo/Tratativa, SLA e acordo ao lado da realização
   assert.match(cards, /Vence hoje<\/small><b>1<\/b>/);
   assert.match(h.elements.get('ch-deadline-selection').textContent, /24\/11\/2026/, 'usa o relógio atual, não a data do JSON');
   assert.match(h.elements.get('ch-count').textContent, /2 chamados · 3 destinos/);
+  h.ui.state.data.rows = [a,b];
   const table = h.elements.get('ch-table').innerHTML;
+  assert.match(table, /<thead><tr><th rowspan="2">OBS<\/th><th rowspan="2">Chamado/);
+
   assert.match(table, /Data de entrega<\/th><th rowspan="2">Prazo final \(25 dias\)/);
   assert.equal((table.match(/class="ch-date-head" colspan="3"/g)||[]).length,12);
   assert.equal((table.match(/>Data acordada<\/th>/g)||[]).length,12);

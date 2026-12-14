@@ -155,3 +155,33 @@ test('recuperação leve independe de previsões e preserva todas as observaçõ
   assert.equal(retorno.historico.sku[s.chave][0].contexto,undefined);
   assert.deepEqual([a.abas.get('Obs_Cockpit').rows.length,a.abas.get('Obs_Cockpit_sku').rows.length],quantidades);
 });
+
+test('OBS de chamado reutiliza registro sem misturar armazenamento, CD, revisão ou autor',()=>{
+ const a=portal(),id='SPG-1234',evento='evento-chamado-1';
+ vm.runInContext(fs.readFileSync(path.join(root,'ChamadosPortal.js'),'utf8'),a.c);
+ a.c.pgChSnapshot_=()=>({rows:[{id,n:1234,groups:[{cd:'CD JDI'},{cd:'CD FOR'}]}]});
+ const rev=a.c.pgGiroRevisao_();
+ assert.equal(a.c.salvarObsGiroPortal('CHAMADO',id+'|CD JDI','indevida','{}',evento).success,false);
+ assert.equal(a.c.salvarObsGiro('CHAMADO',id+'|CD JDI','indevida','{}',evento).success,false);
+ assert.equal(a.c.salvarObsChamadoPortal(id+'|CD RP','indevida',evento).success,false);
+ assert.equal(a.c.salvarObsChamadoPortal('SPG-9999|CD JDI','indevida',evento).success,false);
+ assert.equal(a.abas.has('Obs_Chamados'),false);
+ const r=a.c.salvarObsChamadoPortal(id+'|CD JDI','=Nota literal',evento);
+ assert(r.success);assert.equal(r.user,'analista@empresa.com');
+ assert(a.c.salvarObsChamadoPortal(id+'|CD JDI','=Nota literal',evento).duplicate);
+ assert.equal(a.c.salvarObsChamadoPortal(id+'|CD FOR','outra',evento).success,false);
+ assert(a.c.salvarObsChamadoPortal(id+'|CD FOR','Nota Fortaleza','evento-chamado-2').success);
+ assert.equal(a.abas.get('Obs_Chamados').rows.length,3);
+ assert.equal(a.abas.get('Obs_Chamados').rows[1][3],'=Nota literal');
+ assert.equal(a.abas.has('Obs_Cockpit'),false);assert.equal(a.abas.has('Obs_Cockpit_sku'),false);
+ assert.equal(a.c.pgGiroRevisao_(),rev);
+ const first=a.c.buscarObsChamadosPortal();
+ assert.equal(first.historico[id+'|CD JDI'][0].obs,'=Nota literal');
+ assert.equal(first.historico[id+'|CD FOR'][0].obs,'Nota Fortaleza');
+ const readCount=a.leituras();
+ assert.equal(a.c.buscarObsChamadosPortal(first.revisao).alterado,false);
+ assert.equal(a.leituras(),readCount,'sem leitura na planilha quando a revisão não mudou');
+ a.c.Session.getActiveUser=()=>({getEmail:()=>''});
+ assert.equal(a.c.buscarObsChamadosPortal().success,false);
+ assert.equal(a.c.salvarObsChamadoPortal(id+'|CD JDI','Não grava','evento-chamado-3').success,false);
+});

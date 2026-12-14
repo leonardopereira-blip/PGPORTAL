@@ -15,17 +15,18 @@
         .format(new Date()).replace(',','');
     const mapa = tipo => {
         window.HISTORICO_OBS_GIRO ||= {master:{},sku:{}};
-        return window.HISTORICO_OBS_GIRO[tipo === 'SKU' ? 'sku' : 'master'] ||= {};
+        return window.HISTORICO_OBS_GIRO[tipo === 'CHAMADO' ? 'chamado' : tipo === 'SKU' ? 'sku' : 'master'] ||= {};
     };
 
     // Uma anotação gravada na chave atual tem prioridade. A chave antiga
     // (gráfica|marca|série) só entra quando a linha ainda não tem histórico novo.
     // As notas antigas não são migradas, apagadas nem copiadas entre CDs.
     let versaoHistorico = 0, indiceHistorico = {};
-    const chaveObsNormalizada = (tipo, chave) => typeof window.pgGiroChaveObs === 'function'
+    const chaveObsNormalizada = (tipo, chave) => tipo === 'CHAMADO'
+        ? String(chave || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').split('|').map(v=>v.replace(/\s+/g,' ').trim().toUpperCase()).join('|') : typeof window.pgGiroChaveObs === 'function'
         ? window.pgGiroChaveObs(tipo, chave) : String(chave || '').trim().toUpperCase();
     function indiceObservacoes(tipo) {
-        const dados = mapa(tipo), nome = tipo === 'SKU' ? 'sku' : 'master';
+        const dados = mapa(tipo), nome = tipo === 'CHAMADO' ? 'chamado' : tipo === 'SKU' ? 'sku' : 'master';
         const anterior = indiceHistorico[nome];
         if (anterior?.dados === dados && anterior.versao === versaoHistorico) return anterior;
         const exatos = new Map(), antigos = new Map();
@@ -37,7 +38,7 @@
         };
         Object.entries(dados).forEach(([chave,eventos]) => {
             const normal = chaveObsNormalizada(tipo,chave);
-            if (tipo === 'SKU') { incluir(exatos,normal,eventos,false); return; }
+            if (tipo === 'SKU' || tipo === 'CHAMADO') { incluir(exatos,normal,eventos,false); return; }
             const partes = normal.split('|');
             // Séries combinadas podem conter "|" na própria série.
             const envio = partes[partes.length-2] || '';
@@ -52,7 +53,7 @@
         const nova = chaveObsNormalizada(tipo,chave);
         const partes = nova.split('|');
         const antiga = partes.length >= 5 ? partes.slice(0,-2).join('|') : nova;
-        const eventos = (indice.exatos.get(nova) || []).concat(tipo === 'SKU' ? [] :
+        const eventos = (indice.exatos.get(nova) || []).concat((tipo === 'SKU' || tipo === 'CHAMADO') ? [] :
             (indice.antigos.get(antiga) || []));
         const ids = new Set();
         return eventos.filter(e => {
@@ -78,7 +79,7 @@
             }).sort((a,b) => ordem(b)-ordem(a) ||
                 Number(b.sequencia || 0)-Number(a.sequencia || 0));
         }
-        if (tipo === 'SKU') return [];
+        if (tipo === 'SKU' || tipo === 'CHAMADO') return [];
         const partes = nova.split('|');
         const antiga = partes.length >= 5 ? partes.slice(0,-2).join('|') : nova;
         const eventosAntigos = indice.antigos.get(antiga) || [];
@@ -129,6 +130,15 @@
         document.querySelectorAll('[data-pg-obs-chave]').forEach(input => {
             const chave = input.dataset.pgObsChave, tipo = input.dataset.pgObsTipo;
             const ultimo = window.pgGiroHistoricoParaChave(tipo,chave)[0];
+            if(tipo==='CHAMADO'){
+                const idade=input.parentElement?.querySelector('[data-ch-obs-age]');
+                if(idade){
+                    const confirmada=ultimo&&!ultimo.pendente&&ultimo.data;
+                    idade.hidden=!confirmada;
+                    idade.textContent=confirmada?(window.calcularTempoObs?.(ultimo.data)?.texto||''):'';
+                    idade.title=confirmada?ultimo.data:'';
+                }
+            }
             const confirmado = input.dataset.pgObsSalva ?? input.defaultValue ?? '';
             if (document.activeElement !== input && input.value === confirmado && ultimo) {
                 input.value = ultimo.obs; input.dataset.pgObsSalva = ultimo.obs;
@@ -221,6 +231,7 @@
     window.pgGiroSincronizar = () => { carregarObservacoes(); sincronizar(); agendar(); };
 
     function historicoBotao(tipo,chave,input) {
+        if (tipo === 'CHAMADO') return; // A Central já fornece seu botão de histórico.
         if (!input.parentElement || input.parentElement.querySelector('[data-pg-historico-novo]') ||
             input.parentElement.querySelector('[title="Ver Histórico Completo"]')) return;
         const botao = document.createElement('button');
@@ -252,7 +263,7 @@
                 () => { if (!evento.enviando) enviarObs(evento); });
         };
         if (typeof google === 'undefined' || !google.script?.run) { falha('sem conexão'); return; }
-        google.script.run.withSuccessHandler(res => {
+        const run=google.script.run.withSuccessHandler(res => {
             if (!res?.success) { falha(res?.error); return; }
             console.info('[PERFORMANCE] Confirmação de observação Giro:', Date.now() - iniciouEnvio, 'ms');
             pendentes.delete(evento.id);
@@ -264,7 +275,9 @@
             historicoBotao(evento.tipo,evento.chave,evento.input);
             atualizarCamposObs();
             concluir();
-        }).withFailureHandler(falha).salvarObsGiroPortal(evento.tipo,evento.chave,evento.texto,evento.contexto,evento.id);
+        }).withFailureHandler(falha);
+        if(evento.tipo==='CHAMADO')run.salvarObsChamadoPortal(evento.chave,evento.texto,evento.id);
+        else run.salvarObsGiroPortal(evento.tipo,evento.chave,evento.texto,evento.contexto,evento.id);
     }
     window.pgGiroSalvarObs = function(tipo,chave,input) {
         const texto = input.value.trim();
@@ -398,6 +411,42 @@
         enviarData(trabalho); agendar();
     };
     window.addEventListener('pgportal-previsoes-atualizadas',atualizarCamposData);
+    function reanexarObs(container) {
+        container.querySelectorAll('[data-pg-obs-chave]').forEach(input => {
+            const locais = [...pendentes.values()].filter(e => e.tipo === input.dataset.pgObsTipo &&
+                e.chave === input.dataset.pgObsChave);
+            locais.forEach(e => { e.input = input; });
+            const local = locais[0];
+            if (local) {
+                const nota = mapa(local.tipo)[local.chave]?.find(e => e.id === local.id);
+                status(input,nota?.erro ? 'Falha ao salvar' : 'Salvando…',!!nota?.erro,
+                    nota?.erro ? () => { if (!local.enviando) enviarObs(local); } : null);
+            }
+        });
+    }
+    let chObsRevisao=null,chObsConsultando=false,chObsTimer=null;
+    function sincronizarObsChamados() {
+        const host=document.getElementById('ch-table');
+        if(!host?.querySelector('[data-pg-obs-tipo="CHAMADO"]') ||
+            document.hidden || host.offsetParent===null || chObsConsultando ||
+            typeof google==='undefined' || !google.script?.run)return;
+        chObsConsultando=true;
+        google.script.run.withSuccessHandler(res=>{
+            chObsConsultando=false;
+            if(!res?.success)return;
+            Object.entries(res.historico||{}).forEach(([chave,eventos])=>atualizarHistorico('CHAMADO',chave,eventos));
+            chObsRevisao=res.revisao||chObsRevisao;
+            atualizarCamposObs();
+            window.dispatchEvent(new CustomEvent('pgportal-obs-chamados-atualizadas'));
+        }).withFailureHandler(()=>{chObsConsultando=false;}).buscarObsChamadosPortal(chObsRevisao);
+    }
+    window.pgChObsTabela = function(container) {
+        reanexarObs(container);
+        atualizarCamposObs();
+        if(!chObsRevisao)sincronizarObsChamados();
+        if(!chObsTimer)chObsTimer=window.setInterval(sincronizarObsChamados,10000);
+    };
+    window.pgChObsChave = (id,cd) => chaveObsNormalizada('CHAMADO',id+'|'+(cd||''));
     const renderOriginal = window.reFiltrarTabelaGiro;
     if (typeof renderOriginal === 'function') window.reFiltrarTabelaGiro = function(...args) {
         const resultado = renderOriginal.apply(this,args);
@@ -410,17 +459,7 @@
                 input.dataset.pgObsSalva = input.value;
             } catch (_) { /* Campos de integrações antigas continuam editáveis. */ }
         });
-        document.querySelectorAll('[data-pg-obs-chave]').forEach(input => {
-            const locais = [...pendentes.values()].filter(e => e.tipo === input.dataset.pgObsTipo &&
-                e.chave === input.dataset.pgObsChave);
-            locais.forEach(e => { e.input = input; });
-            const local = locais[0];
-            if (local) {
-                const nota = mapa(local.tipo)[local.chave]?.find(e => e.id === local.id);
-                status(input,nota?.erro ? 'Falha ao salvar' : 'Salvando…',!!nota?.erro,
-                    nota?.erro ? () => { if (!local.enviando) enviarObs(local); } : null);
-            }
-        });
+        reanexarObs(document);
         reanexarDatas();
         return resultado;
     };

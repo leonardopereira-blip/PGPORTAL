@@ -147,6 +147,11 @@
   #ch-central summary{cursor:pointer;font-weight:600}
   #ch-central .ch-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 18px}
   #ch-central .ch-fields dt{font-size:10px;color:#64748b}#ch-central .ch-fields dd{margin:0;font-weight:600}
+  #ch-central .ch-obs-input{min-width:0;width:100%;padding:6px 8px;border:1px solid #ccd7e5;border-radius:6px;font-size:11px}
+  #ch-central .ch-obs-field{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+  #ch-central .ch-obs-field input{flex:1}
+  #ch-central .ch-obs-field [data-pg-registro-status]{flex-basis:100%}
+  #ch-central .ch-obs-log p{white-space:pre-wrap;overflow-wrap:anywhere}
   #ch-central .ch-history{padding-left:18px;list-style:disc}
   #ch-central .ch-note{font-size:10px;line-height:1.6;margin-top:12px;color:#64748b}
   #ch-central .ch-loading{display:flex;align-items:center;gap:8px;padding:14px 0;color:var(--ch-indigo);font-weight:600}
@@ -180,6 +185,7 @@
   </div>
   <div id="ch-detail" hidden></div>
   <dialog id="ch-pagination-dialog" aria-labelledby="ch-pagination-title"><h2 id="ch-pagination-title">Paginação</h2><p id="ch-pagination-full"></p><form method="dialog" class="ch-actions"><button type="submit" class="ch-btn ch-primary" autofocus>Fechar</button></form></dialog>
+  <dialog id="ch-obs-log" aria-labelledby="ch-obs-log-titulo"><form method="dialog"><button type="submit" class="ch-btn">Fechar</button></form><h3 id="ch-obs-log-titulo">Histórico de OBS</h3><div id="ch-obs-log-body" class="ch-obs-log"></div></dialog>
 </div></section>
 <script>
 (function(){
@@ -202,7 +208,7 @@
     if(!rows.length)return '<p class="ch-muted">'+esc(empty)+'</p>';
     const labels=['Data acordada','SLA','Real'];
     // Larguras por conteúdo; o CD não herda a largura da gráfica.
-    const widths={'Chamado':78,'Data de abertura':102,'Categoria':94,'Envio':60,'Marca':80,'Série':125,'Prioridade':90,'Responsável PG':114,'Gráfica':118,'CD':82,'Status de produção':132,'Tiragem':90,'OC':104,'Custo':122,'Paginação':91,'Data de coleta':102,'Data de entrega':102,'Prazo final (25 dias)':105,'Situação do prazo':114,'Próxima etapa':114};
+    const widths={'OBS':238,'Chamado':78,'Data de abertura':102,'Categoria':94,'Envio':60,'Marca':80,'Série':125,'Prioridade':90,'Responsável PG':114,'Gráfica':118,'CD':82,'Status de produção':132,'Tiragem':90,'OC':104,'Custo':122,'Paginação':91,'Data de coleta':102,'Data de entrega':102,'Prazo final (25 dias)':105,'Situação do prazo':114,'Próxima etapa':114};
     const phaseLabels=phases.map(()=>labels);
     const columns=headers.map(h=>widths[h]||105).concat(phaseLabels.flatMap(()=>[112,94,98]));
     const firstColumns=new Set();let cursor=headers.length;for(const ls of phaseLabels){firstColumns.add(cursor);cursor+=ls.length;}
@@ -224,6 +230,18 @@
     const {qty,coverage}=t.totals||{};
     if(!(qty>0)||!Array.isArray(coverage)||coverage[11]>=qty)return -1;
     return coverage[10]>=qty?11:coverage.findIndex((v,k)=>k<=10&&v<qty);
+  }
+  const chObsRascunhos=new Map();
+  function chObsCell(t){
+    const key=window.pgChObsChave?.(t.id,t.cd);
+    if(!key)return '';
+    const obs=window.pgGiroHistoricoParaChave?.('CHAMADO',key)?.[0]?.obs||'';
+    return '<div class="ch-obs-field"><input class="ch-obs-input" type="text" value="'+esc(chObsRascunhos.get(key)??obs)+'" data-pg-obs-salva="'+esc(obs)+'" data-pg-obs-tipo="CHAMADO" data-pg-obs-chave="'+esc(key)+'" autocomplete="off" maxlength="10000" placeholder="Adicionar OBS (Enter)" aria-label="OBS do chamado '+esc(t.n)+'"><button type="button" class="ch-link" data-ch-obs-log="'+esc(key)+'" title="Ver Histórico Completo">Histórico</button><small data-ch-obs-age hidden></small></div>';
+  }
+  function chObsHistorico(key){
+    const dialog=el('obs-log');if(!dialog)return;
+    const hist=window.pgGiroHistoricoCompletoParaChave?.('CHAMADO',key)||[];
+    el('obs-log-body').innerHTML=hist.length?hist.map(h=>'<div><strong>'+esc(h.user)+'</strong> · '+esc(h.data)+'<p>'+esc(h.obs)+'</p></div>').join(''):'<p>Nenhuma observação registrada.</p>';
   }
   function chStageDates(t,phases,today){
     return phases.flatMap((_,i)=>{const s=t.stages?.[i]||{};return [chAgreementCell(s),chSlaCell(s,today),i===10?carteiraCollectionCell(t,chPickEvidence(t,today).actual,today,'Sem registro real'):s.r?dt(s.r):'Sem registro real'];});
@@ -1038,12 +1056,19 @@
     el('parallel').innerHTML=[7,8,9].map(k=>'<div class="ch-card"><small>'+esc(values[k].label)+'</small><b>'+num(values[k].v)+'</b><small>'+num(qty?Math.round(1000*values[k].v/qty)/10:0)+'% · '+num(values[k].n)+' chamados</small></div>').join('');
     const destinationRows=rows.flatMap(t=>chDestinationRows(t).map(r=>({...r,deadlineBucket:chDeadlineBucket(r,today),deadlineLabel:chDeadlineLabel(r,today)})));
     const maxPage=Math.max(1,Math.ceil(destinationRows.length/30));state.page=Math.min(state.page,maxPage);
-    const portfolio=chPortfolioTotals(rows,state.data.phases.length),commercial=chCommercial(rows),fixedTotals=Array(20).fill('—');
+    const portfolio=chPortfolioTotals(rows,state.data.phases.length),commercial=chCommercial(rows),fixedTotals=Array(21).fill('—');
     const financialCells=t=>{const c=chCommercial([t]),o=chTotalOC([t]),ids=[...new Set((t.ocValues||[]).flatMap(x=>[x.oc,...(x.ocRefs||[])]).filter(Boolean))];
       return [cell(ids.join(' / ')),esc(chOKROCLabel(o)),chPaginationCell(c)];};
-    fixedTotals[0]='TOTAL GERAL<small>'+num(portfolio.tickets)+' chamados</small>';fixedTotals[9]=num(destinationRows.length)+'<small>destinos</small>';fixedTotals[11]=num(portfolio.qty);fixedTotals[12]=num(oc.orderCount)+'<small>OCs únicas</small>';fixedTotals[13]=esc(chOKROCLabel(oc));fixedTotals[14]=chPaginationCell(commercial);fixedTotals[15]=num(portfolio.picked)+'<small>un. coletadas</small>';fixedTotals[16]=num(portfolio.delivered)+'<small>un. entregues</small>';
-    el('table').innerHTML=chStageTable(['Chamado','Data de abertura','Categoria','Envio','Marca','Série','Prioridade','Responsável PG','Gráfica','CD','Status de produção','Tiragem','OC','Custo','Paginação','Data de coleta','Data de entrega','Prazo final (25 dias)','Situação do prazo','Próxima etapa'],state.data.phases,destinationRows.slice((state.page-1)*30,state.page*30).map(t=>[
-      '<button class="ch-link" data-ticket="'+esc(t.id)+'">#'+esc(t.n)+'</button>',dt(t.created),cell(t.cat),cell(t.shipment),cell(t.brand),cell(chSeries(t).join(' | ')),cell(chPriority(t)),cell(chResponsible(t)),cell([...new Set((t.groups||[]).map(g=>g.printer).filter(Boolean))].join(' | ')),cell([...new Set((t.groups||[]).map(g=>cdLabel(g.cd)).filter(Boolean))].join(' | ')),productionCell(t),num(t.totals.qty),...financialCells(t),carteiraCollectionCell(t,chPickEvidence(t,today).actual,today),dt(chDeliveryDate(t,today)),dt(t.target?.deadline),'<span class="ch-deadline-chip" data-deadline="'+esc(t.deadlineBucket)+'">'+esc(t.deadlineLabel)+'</span>',cell(state.data.phases[chNextStage(t)]),...chStageDates(t,state.data.phases,today)]),'Nenhum chamado corresponde aos filtros.',{fixed:fixedTotals,phases:portfolio.coverage});
+    fixedTotals[0]='';fixedTotals[1]='TOTAL GERAL<small>'+num(portfolio.tickets)+' chamados</small>';fixedTotals[10]=num(destinationRows.length)+'<small>destinos</small>';fixedTotals[12]=num(portfolio.qty);fixedTotals[13]=num(oc.orderCount)+'<small>OCs únicas</small>';fixedTotals[14]=esc(chOKROCLabel(oc));fixedTotals[15]=chPaginationCell(commercial);fixedTotals[16]=num(portfolio.picked)+'<small>un. coletadas</small>';fixedTotals[17]=num(portfolio.delivered)+'<small>un. entregues</small>';
+    const obsAtiva=document.activeElement?.dataset?.pgObsTipo==='CHAMADO'?document.activeElement:null;
+    if(obsAtiva&&obsAtiva.value!==obsAtiva.dataset.pgObsSalva)chObsRascunhos.set(obsAtiva.dataset.pgObsChave,obsAtiva.value);
+    el('table').innerHTML=chStageTable(['OBS','Chamado','Data de abertura','Categoria','Envio','Marca','Série','Prioridade','Responsável PG','Gráfica','CD','Status de produção','Tiragem','OC','Custo','Paginação','Data de coleta','Data de entrega','Prazo final (25 dias)','Situação do prazo','Próxima etapa'],state.data.phases,destinationRows.slice((state.page-1)*30,state.page*30).map(t=>[
+      chObsCell(t),'<button class="ch-link" data-ticket="'+esc(t.id)+'">#'+esc(t.n)+'</button>',dt(t.created),cell(t.cat),cell(t.shipment),cell(t.brand),cell(chSeries(t).join(' | ')),cell(chPriority(t)),cell(chResponsible(t)),cell([...new Set((t.groups||[]).map(g=>g.printer).filter(Boolean))].join(' | ')),cell([...new Set((t.groups||[]).map(g=>cdLabel(g.cd)).filter(Boolean))].join(' | ')),productionCell(t),num(t.totals.qty),...financialCells(t),carteiraCollectionCell(t,chPickEvidence(t,today).actual,today),dt(chDeliveryDate(t,today)),dt(t.target?.deadline),'<span class="ch-deadline-chip" data-deadline="'+esc(t.deadlineBucket)+'">'+esc(t.deadlineLabel)+'</span>',cell(state.data.phases[chNextStage(t)]),...chStageDates(t,state.data.phases,today)]),'Nenhum chamado corresponde aos filtros.',{fixed:fixedTotals,phases:portfolio.coverage});
+    window.pgChObsTabela?.(el('table'));
+    if(obsAtiva){
+      const nova=Array.from(el('table').querySelectorAll('[data-pg-obs-tipo="CHAMADO"]')).find(input=>input.dataset.pgObsChave===obsAtiva.dataset.pgObsChave);
+      if(nova){nova.focus({preventScroll:true});nova.setSelectionRange(obsAtiva.selectionStart,obsAtiva.selectionEnd);}
+    }
     el('count').textContent=num(rows.length)+' chamados · '+num(destinationRows.length)+' destinos';pager(el('pages'),state.page,destinationRows.length,30,'page');chBindTableDrag();
   }
   // Arraste horizontal diretamente na tabela, preservando cliques e rolagem nativa.
@@ -1137,8 +1162,20 @@
       else{msg.textContent='Tratativa salva.';el('note').value='';el('manual-state').value=last.state;}
     }catch(err){if(state.detail===ticket)msg.textContent='Falha ao salvar. '+(err.message||err);}finally{if(state.detail===ticket)el('save').disabled=false;}
   }
+  root.addEventListener('keydown',e=>{
+    if(e.target.dataset?.pgObsTipo==='CHAMADO'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();e.target.blur();}
+  });
+  root.addEventListener('change',e=>{
+    const input=e.target;if(input.dataset?.pgObsTipo!=='CHAMADO')return;
+    const key=input.dataset.pgObsChave;chObsRascunhos.delete(key);
+    if(window.pgGiroSalvarObs)window.pgGiroSalvarObs('CHAMADO',key,input);
+  });
+  window.addEventListener?.('pgportal-obs-chamados-atualizadas',()=>{
+    const dialog=el('obs-log');if(dialog?.open)chObsHistorico(dialog.dataset.obsKey);
+  });
   root.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.chObsLog){const dialog=el('obs-log');dialog.dataset.obsKey=b.dataset.chObsLog;chObsHistorico(b.dataset.chObsLog);dialog.showModal();return;}
     if(b.hasAttribute('data-pagination')){el('pagination-full').textContent=b.dataset.pagination;el('pagination-dialog').showModal();return;}
     if(b.hasAttribute('data-deadline')){state.deadline=state.deadline===b.dataset.deadline?'':b.dataset.deadline;state.page=1;render();return;}
     if(b.id==='ch-okr-export'){exportOKR();return;}

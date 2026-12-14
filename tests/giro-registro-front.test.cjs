@@ -268,3 +268,19 @@ test('recuperação atualiza filtros por observação mesmo após primeira sincr
   assert.equal(a.renders(),2,'o filtro da tabela deve refletir as observações recuperadas');
   assert.equal(a.window.HISTORICO_OBS_GIRO.master[k][0].obs,'Voltou');
 });
+
+test('fila CHAMADO usa o mesmo reenvio e confirma sem aparecer no histórico do Giro',()=>{
+  const a=app(),i=a.input('Nota do chamado'),key=a.window.pgChObsChave('SPG-1234','CD JDI');
+  a.window.pgGiroSalvarObs('CHAMADO',key,i);
+  const req=a.chamadas[0];
+  assert.equal(req.nome,'salvarObsChamadoPortal');assert.equal(req.args.length,3);
+  assert.equal(a.window.pgGiroHistoricoParaChave('CHAMADO',key)[0].obs,'Nota do chamado');
+  assert.equal(a.window.pgGiroHistoricoParaChave('MASTER',key).length,0);
+  assert.equal(a.window.pgGiroHistoricoParaChave('CHAMADO','SPG-1234|CD FOR').length,0);
+  req.fail({message:'sem rede'});
+  i.parentElement.querySelector('[data-pg-registro-status]').children.at(-1).onclick();
+  assert.equal(a.chamadas[1].args[2],req.args[2]);
+  a.chamadas[1].ok({success:true,id:req.args[2],chave:key,obs:'Nota do chamado',data:'27/10/2026 12:00:00'});
+  assert.equal(a.window.pgGiroHistoricoCompletoParaChave('CHAMADO',key).length,1);
+  assert.equal(a.window.pgGiroRegistroEstado.pendentes.size,0);
+});

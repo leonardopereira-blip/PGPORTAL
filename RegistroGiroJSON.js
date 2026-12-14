@@ -67,22 +67,24 @@ function obterJSONGiroV41() {
 // O histórico permanece append-only na PCPs. Um ID por intenção torna o retry
 // seguro e impede que uma resposta atrasada substitua a nota de outra pessoa.
 var PG_GIRO_REVISAO_CHAVE = 'PG_GIRO_REVISAO_V2';
-function pgGiroRevisao_() {
+function pgGiroRevisao_(chave) {
+  chave=chave||PG_GIRO_REVISAO_CHAVE;
   var cache = typeof CacheService !== 'undefined' ? CacheService.getScriptCache() : null;
-  var valor = cache ? cache.get(PG_GIRO_REVISAO_CHAVE) : null;
+  var valor = cache ? cache.get(chave) : null;
   if (!valor) {
     valor = typeof PropertiesService !== 'undefined'
-      ? PropertiesService.getScriptProperties().getProperty(PG_GIRO_REVISAO_CHAVE) || '0' : '0';
-    if (cache) cache.put(PG_GIRO_REVISAO_CHAVE, valor, 21600);
+      ? PropertiesService.getScriptProperties().getProperty(chave) || '0' : '0';
+    if (cache) cache.put(chave, valor, 21600);
   }
   return valor;
 }
-function pgGiroInvalidarRevisao_() {
+function pgGiroInvalidarRevisao_(chave) {
+  chave=chave||PG_GIRO_REVISAO_CHAVE;
   var valor = new Date().getTime() + ':' + Utilities.getUuid();
   if (typeof PropertiesService !== 'undefined') {
-    PropertiesService.getScriptProperties().setProperty(PG_GIRO_REVISAO_CHAVE, valor);
+    PropertiesService.getScriptProperties().setProperty(chave, valor);
   }
-  if (typeof CacheService !== 'undefined') CacheService.getScriptCache().put(PG_GIRO_REVISAO_CHAVE, valor, 21600);
+  if (typeof CacheService !== 'undefined') CacheService.getScriptCache().put(chave, valor, 21600);
   return valor;
 }
 function pgGiroEventoId_(id) {
@@ -260,10 +262,11 @@ function buscarHistoricoObsGiroLeve() {
   });
   return {success:true,historico:saida,totais:totais,origens:origens,avisos:avisos};
 }
-function pgSalvarObsGiroPortal_(tipo, chave, obs, contextoStr, eventoId) {
+const PG_CH_OBS_ABA='Obs_Chamados', PG_CH_OBS_REVISAO='PG_CH_OBS_REVISAO_V1', PG_CH_OBS_ESCOPO=Object.freeze({});
+function pgSalvarObsGiroPortal_(tipo, chave, obs, contextoStr, eventoId, escopo) {
   var lock, bloqueado = false;
   try {
-    if (tipo !== 'MASTER' && tipo !== 'SKU') throw new Error('Tipo de observação inválido.');
+    if (tipo !== 'MASTER' && tipo !== 'SKU' && !(tipo === 'CHAMADO' && escopo === PG_CH_OBS_ESCOPO)) throw new Error('Tipo de observação inválido.');
     chave = pgGiroNormalizarChave_(tipo, chave);
     obs = String(obs == null ? '' : obs).trim();
     if (!chave || !obs) throw new Error('Chave e observação são obrigatórias.');
@@ -272,7 +275,7 @@ function pgSalvarObsGiroPortal_(tipo, chave, obs, contextoStr, eventoId) {
     lock = LockService.getScriptLock();
     lock.waitLock(20000); bloqueado = true;
     var ss = pgArquivoObservacoesGiro_();
-    var nome = tipo === 'SKU' ? 'Obs_Cockpit_sku' : 'Obs_Cockpit';
+    var nome = tipo === 'CHAMADO' ? PG_CH_OBS_ABA : tipo === 'SKU' ? 'Obs_Cockpit_sku' : 'Obs_Cockpit';
     var sheet = ss.getSheetByName(nome);
     if (!sheet) {
       sheet = ss.insertSheet(nome);
@@ -283,28 +286,29 @@ function pgSalvarObsGiroPortal_(tipo, chave, obs, contextoStr, eventoId) {
     if (typeof sheet.getMaxColumns === 'function' && sheet.getMaxColumns() < 6) {
       sheet.insertColumnsAfter(sheet.getMaxColumns(), 6 - sheet.getMaxColumns());
     }
+    var email = 'Anônimo';
+    try { email = String(Session.getActiveUser().getEmail() || '').trim() || 'Anônimo'; } catch (e) {}
+    if(tipo==='CHAMADO' && email==='Anônimo')throw new Error('Entre com sua conta para registrar a observação.');
     var ultima = sheet.getLastRow();
     // Procura só a coluna de IDs; não relê centenas de observações a cada tecla.
     if (ultima > 0 && eventoId) {
       var encontrada = sheet.getRange(1, 6, ultima, 1).createTextFinder(id).matchEntireCell(true).findNext();
       if (encontrada) {
         var existente = pgGiroEventoLinha_(sheet.getRange(encontrada.getRow(), 1, 1, 6).getValues()[0], tipo, encontrada.getRow());
-        if (existente.chave !== chave || existente.obs !== obs || JSON.stringify(existente.contexto) !== contexto.texto) {
+        if (existente.chave !== chave || existente.obs !== obs || (tipo==='CHAMADO' && existente.user!==email) || JSON.stringify(existente.contexto) !== contexto.texto) {
           throw new Error('Este identificador já foi usado para outra observação.');
         }
         existente.success = true; existente.duplicate = true;
         return existente;
       }
     }
-    var email = 'Anônimo';
-    try { email = String(Session.getActiveUser().getEmail() || '').trim() || 'Anônimo'; } catch (e) {}
     var agora = new Date();
     // As cinco primeiras colunas e as chaves antigas continuam compatíveis.
     var proteger = function(texto) { return /^[=+@-]/.test(texto) ? "'" + texto : texto; };
     sheet.appendRow([agora, proteger(email), chave, proteger(obs), contexto.texto, id]);
     SpreadsheetApp.flush();
     var sequencia = sheet.getLastRow();
-    pgGiroInvalidarRevisao_();
+    pgGiroInvalidarRevisao_(tipo==='CHAMADO'?PG_CH_OBS_REVISAO:undefined);
     return {success: true, duplicate: false, id: id, tipo: tipo, chave: chave, sequencia: sequencia,
       data: Utilities.formatDate(agora, 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm:ss'),
       user: email, obs: obs, contexto: contexto.objeto};
@@ -313,6 +317,7 @@ function pgSalvarObsGiroPortal_(tipo, chave, obs, contextoStr, eventoId) {
   } finally { if (bloqueado) lock.releaseLock(); }
 }
 function salvarObsGiroPortal(tipo, chave, obs, contextoStr, eventoId) {
+  if(tipo!=='MASTER'&&tipo!=='SKU')return {success:false,error:'Tipo de observação inválido.'};
   return pgSalvarObsGiroPortal_(tipo, chave, obs, contextoStr, eventoId);
 }
 function buscarAtualizacoesGiroPortal(revisao) {

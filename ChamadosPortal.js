@@ -296,6 +296,35 @@ function getChamadosPortal(atualizar) {
 function pgChValidaId_(id) {
   if(typeof id!=='string' || !/^(?:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}|(?:SPG|PAINEL)-\d+)$/.test(id)) throw new Error('Chamado inválido.');
 }
+// OBS de chamados usa o gravador auditado do Giro, com namespace e aba próprios.
+function pgChObsChave_(id,cd){
+  return pgGiroNormalizarChave_('CHAMADO',String(id)+'|'+String(cd||''));
+}
+function salvarObsChamadoPortal(chave,obs,evento){
+  try{
+    if(!Session.getActiveUser().getEmail())throw new Error('Entre com sua conta para registrar a observação.');
+    if(typeof chave!=='string'||chave.length>240||chave.split('|').length!==2||!evento)throw new Error('Observação inválida.');
+    const [id,cd]=chave.split('|'), ticketId=/^(SPG|PAINEL)-/i.test(id)?id.toUpperCase():id.toLowerCase();
+    pgChValidaId_(ticketId);pgGiroEventoId_(evento);
+    const ticket=pgChSnapshot_().rows.find(t=>t.id===ticketId);
+    if(!ticket)throw new Error('Chamado não localizado.');
+    const destinos=ticket.groups?.length?ticket.groups.map(g=>g.cd||''):[''];
+    const destino=destinos.find(d=>pgChObsChave_(ticketId,d)===pgChObsChave_(ticketId,cd));
+    if(destino===undefined)throw new Error('Destino não vinculado a este chamado.');
+    return pgSalvarObsGiroPortal_('CHAMADO',pgChObsChave_(ticketId,destino),obs,{chamado:ticket.n,cd:destino},evento,PG_CH_OBS_ESCOPO);
+  }catch(e){return {success:false,error:String(e.message||e)};}
+}
+function buscarObsChamadosPortal(revisao){
+  if(!Session.getActiveUser().getEmail())return {success:false,error:'Entre com sua conta para acessar as observações.'};
+  const id=pgGiroRevisao_(PG_CH_OBS_REVISAO), agora=Date.now();
+  const parcial=revisao&&Number.isFinite(revisao.conferidoEm)&&agora-revisao.conferidoEm<60000;
+  if(parcial&&id===revisao.id)return {success:true,alterado:false,revisao};
+  const sheet=pgArquivoObservacoesGiro_().getSheetByName(PG_CH_OBS_ABA);
+  const ultima=sheet?sheet.getLastRow():0;
+  const desde=parcial&&Number.isInteger(revisao.ultima)&&revisao.ultima>=0&&revisao.ultima<=ultima?revisao.ultima:0;
+  const leitura=pgGiroLerAba_(sheet,'CHAMADO',desde);
+  return {success:true,alterado:true,historico:leitura.historico,revisao:{id,ultima:leitura.ultima,conferidoEm:desde?revisao.conferidoEm:agora}};
+}
 function getDetalheChamadoPortal(id,gen) {
   pgChValidaId_(id);
   if(typeof gen!=='string' || !/^[a-f0-9-]{36}$/.test(gen))throw new Error('Atualize a lista de chamados.');
