@@ -239,3 +239,50 @@ test('Somente o quadro corrige Real e Plan. por SKU, sem compensar materiais nem
   assert.equal(fonteFunil.esperadoHoje,100);
   assert.equal(celulas('enttp')[1],Math.round(fonteFunil.esperadoHoje/fonteFunil.total*100));
 });
+
+test('V2: Report usa os prazos próprios do Funil para kit e entrega, sem puxar pela coleta',()=>{
+  const v2={ENVIO:'V2',_PG_V2_FONTE_DIRETA:true};
+  const coletaHoje=row(2,{...v2});
+  const kitNoLimite=row(3,{...v2,SKU_REAL:'SKU-B',SKU:'SKU-B'});
+  const entregaHoje=row(4,{...v2,SKU_REAL:'SKU-C',SKU:'SKU-C'});
+  const semRota=row(5,{...v2,SKU_REAL:'SKU-D',SKU:'SKU-D'});
+  const base=[coletaHoje,kitNoLimite,entregaHoje,semRota];
+  const w=portal(base);
+  const dataPlano=w.pgDataPlanoFaseFunil;
+  w.pgDataPlanoFaseFunil=(l,f,ref)=> f.id==='kit' ? (l===kitNoLimite?'2026-11-06':null)
+    : dataPlano(l,f,ref);
+  w.pgDataPlanoColetaLinha=()=>corte;
+  w.pgDataPlanoEntregaSLA=l=>l===entregaHoje?corte:l===semRota?null:'2026-11-12';
+
+  const table={querySelector(){return null;},querySelectorAll(){return [];}};
+  const tbody={innerHTML:'',closest:()=>table};
+  const grupos={querySelectorAll(){return [];}};
+  const seletor={querySelectorAll(){return [];},querySelector(){return {textContent:''};}};
+  const painel={querySelector(sel){
+    if(sel==='[data-pg-re-grupos-v58]')return grupos;
+    if(sel==='[data-pg-re-corte-v57]')return seletor;
+    if(sel.includes('data-re-coluna'))return {checked:sel.includes('marca')};
+    return null;
+  }};
+  w.document.getElementById=id=>({
+    reTabelaMarcas:tbody,pgReSeletoresV42:painel,filtroReferencia:{value:'replan'}
+  })[id]||null;
+  w.document.querySelector=()=>table;
+  w.pgREFixarAgrupamento=()=>{};
+  w.reAtivarCliquesTabela=()=>{};
+  w.renderReportExecutivaCurvaSemanal=()=>{};
+  w.pgBaseGeralReportExecutiva=base;
+  w.processarReportExecutiva();
+
+  const linha=tbody.innerHTML.match(/<tr class="re-total" data-re-chave="TOTAL%20GERAL">([\s\S]*?)<\/tr>/)?.[1];
+  assert.ok(linha);
+  const plano=grupo=>[...linha.matchAll(new RegExp(`<td class="re-group-${grupo}">(\\d+)%<\\/td>`, 'g'))]
+    .map(m=>Number(m[1]))[1];
+  assert.equal(plano('entcd'),100);
+  for(const [fase,coluna] of [['kit','kit'],['ent_tp','enttp']]){
+    const f=vm.runInContext(`FASES.find(f=>f.id==='${fase}')`,w);
+    const planejadoFunil=base.reduce((s,l)=>s+w.pgVolumePlanejadoEtapaV2(l,f,'replan',corte,l.TIRAGEM),0);
+    assert.equal(planejadoFunil,100);
+    assert.equal(plano(coluna),25);
+  }
+});

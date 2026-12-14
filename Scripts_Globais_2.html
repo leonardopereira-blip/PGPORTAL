@@ -605,6 +605,15 @@ window.getVolFase = function(linha, fObj, tBase) {
         return window.pgNormalizarDataColeta(valor, dtHojeISO);
     };
 
+    // V2: o quadro executivo e o Funil usam o mesmo prazo, corte e volume
+    // por etapa. Coleta programada não substitui entrega nem formação de kit.
+    window.pgVolumePlanejadoEtapaV2 = function(linha, fase, referencia, corte, volume) {
+        const prazo = window.pgDataPlanoFaseFunil(linha, fase, referencia);
+        const dias = pgDiffPrazoDiaFunil(prazo, corte);
+        const transporte = ['col_mapa', 'col_tp', 'ent_tp', 'ent_cd'].includes(fase.id);
+        return dias !== null && -dias >= (transporte ? 0 : 3) ? volume : 0;
+    };
+
     // Prazo futuro é positivo; prazo vencido é negativo; sem prazo válido é nulo.
     function pgDiffPrazoDiaFunil(plano, corte) {
         if (!plano) return null;
@@ -3826,6 +3835,9 @@ let tRef = document.getElementById('filtroReferencia').value;
                 const planoTP = ['col_mapa', 'col_tp', 'ent_tp', 'ent_cd'].includes(f.id);
                 const tPlan = planoTP ? window.arredondar(l['TIRAGEM'] || 0) : tBase;
                 let isMetaVencida = diasParaPrazo !== null && -diasParaPrazo >= (planoTP ? 0 : 3);
+                if (l._PG_V2_FONTE_DIRETA && ['kit', 'ent_tp'].includes(f.id)) {
+                    isMetaVencida = window.pgVolumePlanejadoEtapaV2(l, f, tRef, dtHojeISO, tPlan) > 0;
+                }
                 if (f.id === 'kit') linhasKitAuditoriaPortal.push({ linha: l, volume: tBase,
                     dtPlan: dtP, dtReal: window.pgDataRealFaseFunil(l, f),
                     plan: isMetaVencida ? tPlan : 0, real: isReal ? tFaseReal : 0 });
@@ -10645,6 +10657,7 @@ window.processarReportExecutiva = function() {
     // parcial so comprova o seu proprio volume e nunca o de outro SKU/CD/rota.
     const faseAcabReport = FASES.find(f => f.id === 'acab');
     const faseKitReportV58 = FASES.find(f => f.id === 'kit');
+    const faseEntTPReport = FASES.find(f => f.id === 'ent_tp');
     if (!faseAcabReport || !faseKitReportV58) {
         throw new Error('Fases de acabamento ou formacao de kit ausentes.');
     }
@@ -10875,25 +10888,31 @@ window.processarReportExecutiva = function() {
             });
         });
 
-        // No Funil, Plan. Entrega TP e Plan. Coleta TP compartilham a MESMA
-        // previsao de coleta consolidada, com corte na data de referencia.
-        // Aplicar SLA aqui criava uma segunda regra e deixava o quadro abaixo
-        // dos 99% esperados no Funil, mesmo sem nenhuma mudanca nos dados.
+        // O V1 preserva o quadro legado. O V2 não propaga previsão da coleta
+        // para o plano de Entrega TP nem para o de Formação de Kit.
         const dataPlanoTP = window.pgDataPlanoColetaLinha(l);
-        const planEntTP = dataPlanoTP && dataPlanoTP <= hojeIso ? volume : 0;
+        const v2 = !!l._PG_V2_FONTE_DIRETA;
+        const planEntTPLegado = dataPlanoTP && dataPlanoTP <= hojeIso ? volume : 0;
+        const planEntTP = v2
+            ? window.pgVolumePlanejadoEtapaV2(l, faseEntTPReport, tRef, hojeIso,
+                window.arredondar(l.TIRAGEM || 0))
+            : planEntTPLegado;
         const planColeta = Math.max(
             planejadoQuadroRE(dataPlanoTP) ? volume : 0,
-            planEntTP
+            planEntTPLegado
         );
-        const planKit = Math.max(
+        const planKitLegado = Math.max(
             planejadoQuadroRE(window.pgDataPlanoFaseFunil(l, faseKitReportV58, tRef), 3)
                 ? volume : 0,
             planColeta
         );
+        const planKit = v2
+            ? window.pgVolumePlanejadoEtapaV2(l, faseKitReportV58, tRef, hojeIso, volume)
+            : planKitLegado;
         const planAcab = Math.max(
             planejadoQuadroRE(window.pgDataPlanoFaseFunil(l, faseAcabReport, tRef), 3)
                 ? volume : 0,
-            planKit
+            planKitLegado
         );
 
         conciliado.planos.acab += planAcab;

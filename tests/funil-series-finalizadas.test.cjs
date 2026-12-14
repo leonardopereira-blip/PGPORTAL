@@ -449,3 +449,37 @@ test('Farol: tooltip e extração aplicam a mesma marca, série corrigida, mater
   assert.equal(out.length,1);
   assert.match(p.w.pgTooltipAtrasosFunil(rec), /^Em atraso: 100\n/);
 });
+
+test('Principal V2: planejado de kit e entrega aparece igual no Report e no Funil', () => {
+  const v2 = {ENVIO:'V2', _PG_V2_FONTE_DIRETA:true, 'TIRAGEM AGENDADA':0};
+  const kitPlan = 'Formação de kit/Encaixotamento Final (re) plan';
+  const a = row('coleta-sem-entrega', {...v2, [plan]:hoje, [kitPlan]:'2026-10-13'});
+  const b = row('kit-e-entrega', {...v2, [plan]:'2026-10-11', [kitPlan]:'2026-10-11'});
+  const c = row('sem-rota', {...v2, GRAFICA_FINAL:'SEM ROTA','GRÁFICA':'SEM ROTA',[plan]:hoje});
+  const p = portal([a,b,c], ['acab','kit','col_tp','ent_tp'], {
+    destino:'CD', sla:[['Fornecedor','CD JDI'],['LOGPRINT',3]]
+  });
+  const {w,controles} = p;
+  const tab={querySelector(){return null;},querySelectorAll(){return [];}};
+  const corpo={innerHTML:'',closest:()=>tab};
+  const seletor={querySelectorAll(){return [];},querySelector(){return {textContent:''};}};
+  controles.set('reTabelaMarcas',corpo);
+  controles.set('pgReSeletoresV42',{querySelector(sel){
+    if (sel==='[data-pg-re-grupos-v58]' || sel==='[data-pg-re-corte-v57]') return seletor;
+    if (sel.includes('data-re-coluna')) return {checked:sel.includes('marca')};
+    return null;
+  }});
+  w.document.querySelector=()=>tab;
+  w.pgREFixarAgrupamento=()=>{};
+  w.reAtivarCliquesTabela=()=>{};
+  w.renderReportExecutivaCurvaSemanal=()=>{};
+  w.processarReportExecutiva();
+  const total=corpo.innerHTML.split('data-re-chave="TOTAL%20GERAL">')[1];
+  assert.ok(total);
+  for(const [id,fase] of [['kit','02 - Form. Kit'],['enttp','04 - Entrega TP']]){
+    const funil=linhaIndicador(p,'MarcaPct',fase).at(-1);
+    const report=[...total.matchAll(new RegExp(`<td class="re-group-${id}">(\\d+)%<\\/td>`, 'g'))][1]?.[1];
+    assert.match(funil,/PLAN: 33%/);
+    assert.equal(report,'33');
+  }
+});
