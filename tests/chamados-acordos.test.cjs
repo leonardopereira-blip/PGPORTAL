@@ -37,3 +37,14 @@ test('consulta Gmail restringe os assuntos aos números do lote',()=>{
  f({numbers:['3134','3140'],from:100,to:200},{deadline:Date.now()+10000});
  assert.match(q,/subject:"Chamado 3134"/);assert.match(q,/subject:"Chamado 3140"/);assert.match(q,/after:100 before:200/);
 });
+
+test('previsão e realização não escondem a formalização por e-mail, que não vira realizado',()=>{
+ const stages=Array.from({length:12},()=>({p:'2026-12-03',r:'2026-12-04'}));
+ const it={printer:'REPROSET',stages,spg:[{pickP:'2026-12-03'}]};
+ api.pgChAplicarAcordo_(it,{n:'3118',items:[it]},{
+  '3118|REPROSET':{file:{value:'2026-12-02',source:'Formalização'},pickup:{value:'2026-12-05',source:'Formalização'}}
+ });
+ assert.equal(stages[0].agreed,'2026-12-02');
+ assert.equal(stages[10].agreed,'2026-12-05');
+ assert.equal(stages[10].r,'2026-12-04');
+});

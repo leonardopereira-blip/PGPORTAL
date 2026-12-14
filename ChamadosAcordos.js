@@ -201,8 +201,8 @@ function pgChMailNeeds_(r){
  if(valid(r.delivery))return [];
  const fields=[];
  if(!valid(r.produced)&&!valid(r.pick))fields.push('file','proof','approval','machine','printEnd');
- if(!valid(r.pick)&&!pgChData_(r.formal)&&!pgChData_(r.pickPlan))fields.push('pickup');
- if(!pgChData_(r.deliveryPlan))fields.push('delivery');
+ if(!pgChData_(r.formal))fields.push('pickup');
+ fields.push('delivery');
  return fields;
 }
 // A cobertura é independente por chamado e escopo. A janela só avança
@@ -332,14 +332,12 @@ function pgChAplicarAcordo_(it,t,agreements){
  for(const [field,i] of Object.entries(stages)){
   const evidence=a[field];if(!evidence||!it.stages[i])continue;
   const s=it.stages[i],sp=it.spg||[];
-  if(s.agreed||s.r||s.p)continue;
-  if(field==='pickup'&&sp.some(r=>r.formal||r.pickP||r.pick))continue;
-  if(field==='delivery'&&sp.some(r=>r.deliveryP||r.delivery))continue;
-  if(field==='printEnd'&&sp.some(r=>r.produced||r.pick||r.delivery))continue;
+  if(s.agreed)continue;
+  if(field==='pickup'&&sp.some(r=>r.formal))continue;
   // Compromissos sem destino explícito não se propagam para vários CDs.
-  if((field==='pickup'||field==='delivery')&&pgChUnicos_(t.items.filter(x=>pgChGraf_(x.printer)===pgChGraf_(it.printer)).map(x=>pgChCD_(x.cd))).length>1)continue;
+  if((field==='pickup'||field==='delivery')&&pgChUnicos_((t.items||[it]).filter(x=>pgChGraf_(x.printer)===pgChGraf_(it.printer)).map(x=>pgChCD_(x.cd))).length>1)continue;
   if(evidence.value==='ACERVO')s.agreedStatus='ACERVO';else s.agreed=pgChData_(evidence.value);
   s.agreedSource=evidence.source;s.agreedThread=evidence.thread;
  }
- if(a.machine&&a.machine.value!=='ACERVO'&&!it.stages[3].r&&!it.spg.some(r=>r.produced||r.pick||r.delivery)){it.stages[3].agreedStart=pgChData_(a.machine.value);it.stages[3].agreedStartSource=a.machine.source;}
+ if(a.machine&&a.machine.value!=='ACERVO'&&it.stages[3]){it.stages[3].agreedStart=pgChData_(a.machine.value);it.stages[3].agreedStartSource=a.machine.source;}
 }

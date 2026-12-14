@@ -14,3 +14,43 @@ test('coleta formalizada ancora etapas anteriores e prevalece sobre previsão e 
 });
 
 test('formalização tardia não estende a janela proporcional além dos 25 dias menos SLA',()=>{const p=ctx.pgChLeadProfile_([]),t={created:'2026-11-01',brand:'SAS'},it={printer:'LOGPRINT',cd:'JDI',qty:1,coverage:Array(12).fill(0),spg:[{q:1,formal:'2026-12-10'}]};const x=ctx.pgChPrazoRota_(t,it,p,3);assert.equal(x.pickupAnchor,'2026-12-10');assert.equal(x.safePickup,'2026-11-23');assert.equal(x.deadline,'2026-11-26');assert.ok(x.dates.slice(0,10).every(d=>d>='2026-11-01'&&d<='2026-11-23'));});
+
+test('SLA separa D-7 dos custos, OC formalizada e rota com fim de semana',()=>{
+ const stages=Array.from({length:12},()=>({}));
+ stages[0]={p:'2026-12-04'}; stages[1]={agreed:'2026-12-08'}; stages[2]={agreed:'2026-12-07'};
+ stages[8]={agreed:'2026-12-16'}; stages[10]={agreed:'2026-12-18'};
+ const dates=ctx.pgChSlaEtapas_({created:'2026-12-01'},{stages},1);
+ assert.deepEqual([dates[0],dates[1],dates[2],dates[7],dates[8],dates[10],dates[11]],['','2026-12-08','','2026-12-11','2026-12-16','2026-12-18','2026-12-21']);
+ assert.equal(stages[2].agreedConflict,true);
+});
+
+test('OC não copia coleta, estoque sem cronograma não cria datas, data formalizada supre cálculo ausente',()=>{
+ const stages=Array.from({length:12},()=>({p:'2026-12-12',r:'2026-12-12'}));
+ stages[7].agreed='2026-12-10';stages[11].agreed='2026-12-20';
+ const dates=ctx.pgChSlaEtapas_({created:'2026-12-01'},{stages},undefined);
+ assert.equal(dates[7],'2026-12-10');assert.equal(dates[8],'2026-12-17');assert.equal(dates[10],'');assert.equal(dates[11],'2026-12-20');
+});
+
+test('OC usa D+5 da validação feita ou do SLA de custos, nunca data de coleta',()=>{
+ const stages=Array.from({length:12},()=>({}));
+ stages[8].agreed='2026-12-16';stages[10].agreed='2026-12-18';
+ const date=()=>ctx.pgChSlaEtapas_({created:'2026-12-01'},{stages},0);
+ assert.equal(date()[8],'2026-12-16');
+ stages[7].r='2026-12-10';assert.equal(date()[8],'2026-12-15');
+ stages[7].r='2026-12-17';
+ assert.equal(date()[8],'');
+ assert.equal(stages[8].agreedConflict,true);
+});
+
+test('OC sem validação comprovada nem SLA usa só a formalização',()=>{
+ const stages=Array.from({length:12},()=>({p:'2026-12-15'}));
+ stages[8].agreed='2026-12-17';
+ const dates=ctx.pgChSlaEtapas_({created:'2026-12-01'},{stages},0);
+ assert.equal(dates[7],'');assert.equal(dates[8],'2026-12-17');
+});
+
+test('SLAs diferentes por rota não fabricam SLA geral com rota sem dados',()=>{
+ const a={qty:10,stages:[{sla:'2026-12-10'}]},b={qty:20,stages:[{sla:'2026-12-12'}]};
+ assert.equal(ctx.pgChDatasEtapas_([a,b])[0].sla,'2026-12-12');
+ b.stages[0].sla='';assert.equal(ctx.pgChDatasEtapas_([a,b])[0].sla,'');
+});

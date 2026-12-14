@@ -84,11 +84,11 @@ function viewHarness(rows) {
   const elements = new Map();
   const events = [];
   function element(id) {
-    if (!elements.has(id)) elements.set(id, { id, value: '', innerHTML: '', textContent: '', tagName: 'SELECT',
+    if (!elements.has(id)) elements.set(id, { id, dataset: {gen: 'G'}, value: '', innerHTML: '', textContent: '', tagName: 'SELECT',
       selectedOptions: [{ text: 'Categoria' }], options: [], hidden: false,
       classList: { toggle() {}, add() {}, remove() {} },
       addEventListener(type, fn) { if (id === 'ch-central') events.push({ type, fn }); },
-      querySelectorAll() { return []; }, setAttribute() {} });
+      querySelector() { return null; }, querySelectorAll() { return []; }, setAttribute() {} });
     return elements.get(id);
   }
   element('ch-scope').value = 'ativos'; element('ch-by').value = 'cat'; element('ch-query').tagName = 'INPUT';
@@ -102,7 +102,7 @@ function viewHarness(rows) {
   return { ui, elements, click(button) { events.filter(e => e.type === 'click').forEach(e => e.fn({ target: { closest: name => name === 'button' ? button : null } })); } };
 }
 
-test('renderiza prazos sem Saldo/Tratativa, previsão final ao lado da entrega e filtra cards sem duplicar destinos', () => {
+test('renderiza prazos sem Saldo/Tratativa, SLA e acordo ao lado da realização e filtra cards sem duplicar destinos', () => {
   const a = ticket('101', '2026-11-24', { groups: [group('CD JDI', '2026-11-24'), group('CD FOR', '2026-11-24')],
     totals: { qty: 20, mapped: 0, picked: 0, delivered: 0, balance: 20, coverage: Array(12).fill(0) }, partial: true });
   const b = ticket('102', '2026-11-23');
@@ -113,15 +113,15 @@ test('renderiza prazos sem Saldo/Tratativa, previsão final ao lado da entrega e
   assert.match(h.elements.get('ch-deadline-selection').textContent, /24\/11\/2026/, 'usa o relógio atual, não a data do JSON');
   assert.match(h.elements.get('ch-count').textContent, /2 chamados · 3 destinos/);
   const table = h.elements.get('ch-table').innerHTML;
-  assert.match(table, /Data de entrega<\/th><th rowspan="2">Previsão final de entrega<\/th><th rowspan="2">Prazo final \(25 dias\)/);
-  assert.equal((table.match(/colspan="4"/g)||[]).length,12);
-  assert.equal((table.match(/>Data acordada \/ formalizada<\/th>/g)||[]).length,12);
-  assert.match(table, /Próxima etapa<\/th><th class="ch-date-head" colspan="4" scope="colgroup">Etapa 0/);
-  assert.equal((table.match(/class="ch-date-cell/g)||[]).length,3*48);
+  assert.match(table, /Data de entrega<\/th><th rowspan="2">Prazo final \(25 dias\)/);
+  assert.equal((table.match(/class="ch-date-head" colspan="3"/g)||[]).length,12);
+  assert.equal((table.match(/>Data acordada<\/th>/g)||[]).length,12);
+  assert.match(table, /Próxima etapa<\/th><th class="ch-date-head" colspan="3" scope="colgroup">Etapa 0/);
+  assert.equal((table.match(/class="ch-date-cell/g)||[]).length,3*36);
   assert.match(h.elements.get('ch-deadline-summary').innerHTML,/Backlog<\/td><td>1<\/td><td>50,0%<\/td><td>10<\/td><td>33,3%/);
   assert.doesNotMatch(table, /<th>Saldo<\/th>|<th>Tratativa<\/th>/);
   assert.doesNotMatch(h.elements.get('ch-kpis').innerHTML + h.elements.get('ch-dist').innerHTML, /Saldo/i);
-  assert.match(table, /27\/11\/2026/, 'previsão final operacional continua visível');
+  assert.doesNotMatch(table, /Previsão|Data segura/);
   const button = { dataset: { deadline: 'today' }, hasAttribute: key => key === 'data-deadline' };
   h.click(button);
   assert.equal(h.ui.state.deadline, 'today');
@@ -134,21 +134,20 @@ test('renderiza prazos sem Saldo/Tratativa, previsão final ao lado da entrega e
   assert.match(h.elements.get('ch-count').textContent, /2 chamados · 3 destinos/);
 });
 
-test('detalhe do SKU distingue metas, previsão e real sem inventar data nem exibir Saldo', () => {
+test('detalhe do SKU distingue SLA, acordo e real sem inventar data nem exibir Saldo', () => {
   const h = viewHarness([]), it = { sku: 'SKU', printer: 'Gráfica A', cd: 'CD JDI', qty: 10,
     mapped: 5, picked: 0, delivered: 0, desc: 'Livro', target: target('2026-11-24'),
     eta: '', etaPartial: true, stages: stages('2026-11-22', ''), spg: [], cal: [], pcp: [], maps: [] };
   const detail = h.ui.itemHtml(it);
-  assert.match(detail, /Data segura \(calculada\)<\/th><th>Data acordada \/ formalizada<\/th><th>Previsão da etapa<\/th><th>Real da etapa/);
-  assert.match(detail, /24\/11\/2026<\/td><td><span title="Estimativa: sem acordo identificado">22\/11\/2026<\/span><\/td><td>22\/11\/2026<\/td><td>Sem registro real<\/td>/);
-  assert.match(detail, /Previsão final de entrega<\/dt><dd>—<\/dd>/);
-  assert.match(detail, /previsão e real vêm das fontes/);
+  assert.match(detail, /Data acordada<\/th><th>SLA<\/th><th>Real/);
+  assert.match(detail, /Etapa 0<\/td><td><\/td><td><\/td><td>Sem registro real/);
+  assert.doesNotMatch(detail, /Previsão|Data segura|22\/11\/2026/);
   assert.doesNotMatch(detail, /Saldo/i);
   h.ui.state.detail = { items: [it] }; h.ui.renderItems();
   assert.doesNotMatch(h.elements.get('ch-items').innerHTML, /saldo/i);
 });
 
-test('detalhe do chamado deriva previsão dos itens pendentes e entrega real apenas quando todos comprovam', () => {
+test('detalhe do chamado mostra entrega real apenas quando todos comprovam', () => {
   const h = viewHarness([]);
   const item = (delivered, eta, real) => ({ qty: 10, delivered, eta, stages: stages('', real) });
   const model = { ...ticket('103', '2026-11-24'), items: [item(10, '2030-01-01', '2026-11-21'),
@@ -158,11 +157,11 @@ test('detalhe do chamado deriva previsão dos itens pendentes e entrega real ape
   assert.equal(rules.chDeliveryDate(model, '2026-11-24'), '');
   h.ui.state.detail = model; h.ui.renderDetail();
   assert.match(h.elements.get('ch-detail').innerHTML, /Data de entrega<\/dt><dd>—<\/dd>/);
-  assert.match(h.elements.get('ch-detail').innerHTML, /Previsão final de entrega<\/dt><dd>27\/11\/2026 · parcial<\/dd>/);
+  assert.doesNotMatch(h.elements.get('ch-detail').innerHTML, /Previsão final de entrega/);
   model.items = [item(10, '', '2026-11-21'), item(10, '', '2026-11-24')];
   h.ui.renderDetail();
   assert.match(h.elements.get('ch-detail').innerHTML, /Data de entrega<\/dt><dd>24\/11\/2026<\/dd>/);
-  assert.match(h.elements.get('ch-detail').innerHTML, /Previsão final de entrega<\/dt><dd>—<\/dd>/);
+  assert.doesNotMatch(h.elements.get('ch-detail').innerHTML, /Previsão final de entrega/);
   model.items[1].stages[11].r = '';
   assert.equal(rules.chDeliveryDate(model, '2026-11-24'), '', 'volume sem data real não inventa entrega');
 });

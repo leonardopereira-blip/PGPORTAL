@@ -36,8 +36,8 @@ function pgChDatasEtapas_(items) {
   return PG_CH_ETAPAS.map((_,k)=>{
     const stages=routes.map(it=>(it.stages||[])[k]||{});
     const real=stages.map(s=>pgChData_(s.r)),complete=real.length>0&&real.every(Boolean);
-    const agreed=stages.map(s=>pgChData_(s.agreed)),starts=stages.map(s=>pgChData_(s.agreedStart));
-    return {agreed:agreed.length&&agreed.every(Boolean)?pgChUltima_(agreed):'',agreedStart:starts.length&&starts.every(Boolean)?pgChUltima_(starts):'',agreedStatus:stages.length&&stages.every(s=>s.agreedStatus==='ACERVO')?'ACERVO':'',agreedSource:pgChUnicos_(stages.map(s=>s.agreedSource)).join(' + '),agreedStartSource:pgChUnicos_(stages.map(s=>s.agreedStartSource)).join(' + '),p:pgChUltima_(stages.map(s=>pgChData_(s.p))),r:complete?pgChUltima_(real):'',
+    const agreed=stages.map(s=>s.agreedConflict?'':pgChData_(s.agreed)),starts=stages.map(s=>pgChData_(s.agreedStart)),sla=stages.map(s=>pgChData_(s.sla));
+    return {sla:sla.length&&sla.every(Boolean)?pgChUltima_(sla):'',slaSource:pgChUnicos_(stages.map(s=>s.slaSource)).join(' + '),agreed:agreed.length&&agreed.every(Boolean)?pgChUltima_(agreed):'',agreedStart:starts.length&&starts.every(Boolean)?pgChUltima_(starts):'',agreedStatus:stages.length&&stages.every(s=>s.agreedStatus==='ACERVO')?'ACERVO':'',agreedSource:pgChUnicos_(stages.map(s=>s.agreedSource)).join(' + '),agreedStartSource:pgChUnicos_(stages.map(s=>s.agreedStartSource)).join(' + '),p:pgChUltima_(stages.map(s=>pgChData_(s.p))),r:complete?pgChUltima_(real):'',
       a:!complete&&real.some(Boolean)?'Parcial':pgChUnicos_(stages.map(s=>pgChTexto_(s.a))).join(' / '),
       f:pgChUnicos_(stages.flatMap(s=>pgChTexto_(s.f).split(/\s+\+\s+/))).join(' + ')};
   });
@@ -127,8 +127,60 @@ function pgChResumoStatus_(items){
   return Array.from(by,([label,qty])=>({label,qty})).sort((a,b)=>b.qty-a.qty);
 }
 
-function pgChLeadDays_(a,b){a=pgChData_(a);b=pgChData_(b);if(!a||!b)return null;const n=Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000);return n>=0&&n<=180?n:null;}
 function pgChLeadAdd_(a,n){return a?new Date(Date.parse(a+'T00:00:00Z')+n*86400000).toISOString().slice(0,10):'';}
+
+// Painel de Produção: BT usa D-7 como alerta de custos e D-10 como faixa verde.
+// BM soma o SLA da rota à coleta formalizada e leva sábado/domingo à segunda.
+function pgChSlaEtapas_(t,it,transit){
+ const stages=it.stages||[], created=pgChData_(t.created);
+ const agreed=k=>pgChData_(stages[k]?.agreed);
+ const valid=d=>d&&(!created||d>=created)?d:'';
+ const pickup=valid(agreed(10));
+ const parts=(it.spg||[]).filter(r=>!r.legacy&&r.q>0);
+ const allFormal=parts.length&&parts.every(r=>valid(pgChData_(r.formal)));
+ const costBase=allFormal?parts.map(r=>pgChData_(r.formal)).sort()[0]:pickup;
+ const dates=PG_CH_ETAPAS.map((_,k)=>valid(agreed(k)));
+ const origins=dates.map(d=>d?'Data formalizada':'');
+ const expense=valid(pgChLeadAdd_(costBase,-7));
+ if(expense){
+   dates[7]=expense;origins[7]='Painel de Produção · BT: D-7 da coleta formalizada';
+ }
+ // OC: cinco dias corridos após a validação. Para uma validação ainda
+ // pendente, calcula a partir do SLA de custos, não da data da coleta.
+ const validated=valid(pgChData_(stages[7]?.r)), ocBase=validated||dates[7];
+ if(ocBase){
+   dates[8]=pgChLeadAdd_(ocBase,5);
+   origins[8]='D+5 da '+(validated?'validação realizada':'data de SLA da validação');
+ }
+ if(pickup&&Number.isInteger(transit)&&transit>=0){
+   let d=pgChLeadAdd_(pickup,transit);
+   const day=new Date(d+'T00:00:00Z').getUTCDay();
+   if(day===0||day===6)d=pgChLeadAdd_(d,day===0?1:2);
+   dates[11]=d;origins[11]='Painel de Produção · BM: coleta formalizada + Matriz SLA';
+ }
+ const reject=k=>{dates[k]='';origins[k]='';};
+ // O financeiro corre em paralelo à produção, mas custo precede OC, e
+ // ambos precedem a coleta. Não desloca datas para fingir coerência.
+ if(dates[8]&&((pickup&&dates[8]>pickup)||(dates[7]&&dates[8]<dates[7]))){
+   const fallback=valid(agreed(8));
+   if(fallback&&(!pickup||fallback<=pickup)&&fallback>=ocBase&&(!dates[7]||fallback>=dates[7])){dates[8]=fallback;origins[8]='Data formalizada';}
+   else reject(8);
+ }
+ for(const chain of [[0,1,2,3,4,5,6,9],[7,8]]){
+   let prev='';
+   for(const k of chain){
+     if(dates[k]&&((pickup&&dates[k]>pickup)||(prev&&dates[k]<prev)))reject(k);
+     if(dates[k])prev=dates[k];
+   }
+ }
+ if(pickup&&dates[11]&&dates[11]<pickup)reject(11);
+ for(let k=0;k<stages.length;k++){
+   stages[k].sla=dates[k];stages[k].slaSource=origins[k];
+   stages[k].agreedConflict=!!agreed(k)&&(!valid(agreed(k))||(k!==7&&k!==8&&k!==11&&!dates[k])||(k===8&&((pickup&&agreed(k)>pickup)||(ocBase&&agreed(k)<ocBase)))||(k===11&&pickup&&agreed(k)<pickup)||(k===7&&((pickup&&agreed(k)>pickup)||(dates[8]&&agreed(k)>dates[8]))));
+ }
+ return dates;
+}
+function pgChLeadDays_(a,b){a=pgChData_(a);b=pgChData_(b);if(!a||!b)return null;const n=Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000);return n>=0&&n<=180?n:null;}
 function pgChLeadProfile_(rows){
  const by=new Map(),dedup=new Map(),base=[2,1,10,3,1,1,1];
  for(const r of rows||[]){

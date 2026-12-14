@@ -618,13 +618,16 @@ function pgChModelo_(dados) {
       if(it.collection.source)it.stages[10].f=it.collection.source;
       if(it.deliveryEvidence.source)it.stages[11].f=it.deliveryEvidence.source;
       const formal=pgChMarcoItens_(it.spg.filter(s=>s.q>0),'formal');
-      if(formal){it.stages[10].agreed=formal;it.stages[10].agreedSource=it.legacy?'Painel de produção':'SPG · Coleta formalizada';}
+      if(formal&&!it.legacy){it.stages[10].agreed=formal;it.stages[10].agreedSource='SPG · Coleta formalizada';}
       if(dados.agreements)pgChAplicarAcordo_(it,t,dados.agreements);
       totals.qty+=it.qty;totals.balance+=saldo;
       for(const k of ['mapped','picked','delivered']) totals[k]+=Math.min(it.qty,it[k]);
       it.coverage=it.stages.map((s,i)=>Math.max(0,Math.min(it.qty,i>=9?[it.mapped,it.picked,it.delivered][i-9]:s.units!=null?s.units:s.r?it.qty:0)));
       pgChValidarFunilRota_(t,it);
-      it.productionStatus=pgChStatusRota_(t,it,painel);it.target=pgChPrazoRota_(t,it,leadProfile,days);
+      it.productionStatus=pgChStatusRota_(t,it,painel);
+      // Mantém o formato consumido por implantações antigas; a interface atual só usa SLA.
+      it.target=pgChPrazoRota_(t,it,leadProfile,days);
+      pgChSlaEtapas_(t,it,days);
       it.coverage.forEach((v,i)=>{totals.coverage[i]+=v;});
       if(saldo){if(it.eta)pendingEtas.push(it.eta);if(!it.eta||it.etaPartial)missingEta=true;}
     }
