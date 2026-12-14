@@ -94,7 +94,7 @@ function viewHarness(rows) {
   element('ch-scope').value = 'ativos'; element('ch-by').value = 'cat'; element('ch-query').tagName = 'INPUT';
   const sandbox = vm.createContext({ Date: Clock, Intl, console, window: {},
     document: { getElementById: element }, google: { script: { run: {} } } });
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/\}\)\(\);\s*$/, 'window.testUI={state,render,renderDetail,renderItems,itemHtml,chSlaCell,chNextStage};})();');
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/\}\)\(\);\s*$/, 'window.testUI={state,render,renderDetail,renderItems,itemHtml,chSlaCell,chSlaDatasAntigas,chNextStage};})();');
   vm.runInContext(script, sandbox);
   const ui = sandbox.window.testUI;
   ui.state.data = { rows, now: '2026-01-01T00:00:00Z', phases: Array.from({ length: 12 }, (_, i) => 'Etapa ' + i),
@@ -143,7 +143,7 @@ test('detalhe do SKU distingue SLA, acordo e real sem inventar data nem exibir S
     eta: '', etaPartial: true, stages: stages('2026-11-22', ''), spg: [], cal: [], pcp: [], maps: [] };
   const detail = h.ui.itemHtml(it);
   assert.match(detail, /Etapa<\/th><th>SLA<\/th><th>Real/);
-  assert.match(detail, /Etapa 0<\/td><td><\/td><td>Sem registro real/);
+  assert.match(detail, /Etapa 0<\/td><td>24\/11\/2026<\/td><td>Sem registro real/);
   assert.doesNotMatch(detail, /Previsão|Data segura|22\/11\/2026/);
   assert.doesNotMatch(detail, /Saldo/i);
   h.ui.state.detail = { items: [it] }; h.ui.renderItems();
@@ -251,4 +251,24 @@ test('3217: data sem rótulo, etapas dispensadas sem falsa data e próxima etapa
  assert.match(h.ui.chSlaCell({agreed:'2027-01-11',agreedSource:'SPG · Coleta formalizada'},'2026-12-14'),/>11\/01\/2027<\/span>/);
  assert.match(h.ui.chSlaCell(stages[3],'2026-12-14'),/>24\/12\/2026<\/span>/);
  assert.equal(h.ui.chNextStage({stages,totals:{qty:10,coverage:Array(12).fill(0)}}),3);
+});
+test('3217: datas antigas só cobrem lacunas em ordem e sem rótulo',()=>{
+ const h=viewHarness([]);
+ const stages=Array.from({length:12},(_,k)=>k<3?{agreedStatus:'ACERVO'}:{});
+ stages[3].agreedStart='2026-12-24';
+ stages[7].sla='2027-01-04';
+ stages[8].sla='2027-01-09';
+ stages[10]={sla:'2027-01-11'};
+ const target={dates:['2026-12-12','2026-12-17','2026-12-21','2026-12-26','2026-12-23','2026-12-28','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03','2027-01-05']};
+ const d=h.ui.chSlaDatasAntigas({stages,target});
+ assert.equal(h.ui.chSlaCell(stages[0],'2026-12-14',d[0]),'12/12/2026');
+ assert.equal(h.ui.chSlaCell(stages[1],'2026-12-14',d[1]),'17/12/2026');
+ assert.equal(h.ui.chSlaCell(stages[2],'2026-12-14',d[2]),'21/12/2026');
+ assert.match(h.ui.chSlaCell(stages[3],'2026-12-14',d[3]),/>24\/12\/2026<\/span>/);
+ assert.equal(d[4],undefined,'não antecipa acabamento à impressão formalizada');
+ assert.equal(d[5],'2026-12-28');
+ assert.match(h.ui.chSlaCell(stages[7],'2026-12-14',d[7]),/>04\/01\/2027<\/span>/);
+ assert.equal(d[10],undefined);assert.equal(d[11],undefined);
+ const inversion=h.ui.chSlaDatasAntigas({stages,target:{dates:['2026-12-25']}});
+ assert.equal(inversion[0],undefined,'não usa cálculo que cai depois de uma etapa já formalizada');
 });
