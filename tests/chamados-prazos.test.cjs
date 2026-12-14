@@ -20,7 +20,7 @@ test('SLA separa D-7 dos custos, OC formalizada e rota com fim de semana',()=>{
  stages[0]={p:'2026-12-04'}; stages[1]={agreed:'2026-12-08'}; stages[2]={agreed:'2026-12-07'};
  stages[8]={agreed:'2026-12-16'}; stages[10]={agreed:'2026-12-18'};
  const dates=ctx.pgChSlaEtapas_({created:'2026-12-01'},{stages},1);
- assert.deepEqual([dates[0],dates[1],dates[2],dates[7],dates[8],dates[10],dates[11]],['','2026-12-08','','2026-12-11','2026-12-16','2026-12-18','2026-12-21']);
+ assert.deepEqual([dates[0],dates[1],dates[2],dates[7],dates[8],dates[10],dates[11]],['2026-12-04','2026-12-08','','2026-12-11','2026-12-16','2026-12-18','2026-12-21']);
  assert.equal(stages[2].agreedConflict,true);
 });
 

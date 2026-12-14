@@ -334,6 +334,7 @@ function getChamadosPortal(atualizar) {
   pgChAplicarColetasResumo_(s,pgChColetasManuais_());
   // Corrige também JSONs já publicados, sem exigir nova geração.
   for(const t of s.rows||[]){
+    if(typeof pgChSlaRecuperarSnapshot_==='function')pgChSlaRecuperarSnapshot_(t);
     const groups=t.groups||[];
     for(const g of groups)if(g.target&&g.qty>0&&g.coverage?.[10]>=g.qty)g.target=pgChProximaEtapa_(g.target,g.qty,g.coverage);
     if(groups.length&&groups.some(g=>g.target))t.target=pgChPrazoResumo_(groups);
@@ -383,6 +384,10 @@ function getDetalheChamadoPortal(id,gen) {
   const t=pgChJsonRead_(file)[id];
   if(!t || t.id!==id)throw new Error('Detalhe inválido. Atualize a lista.');
   pgChAplicarColetasDetalhe_(t,pgChColetasManuais_());
+  if(typeof pgChSlaArquivo_==='function')for(const it of t.items||[]){
+    const d=pgChSlaArquivo_(it.stages,pgChData_(t.evidenceStart||t.created));
+    if(d){it.stages[0].slaPartial=d;it.stages[0].slaSource=PG_CH_SLA_ARQUIVO;}
+  }
   for(const it of t.items||[])if(it.target&&it.qty>0&&it.coverage?.[10]>=it.qty)it.target=pgChProximaEtapa_(it.target,it.qty,it.coverage);
   if((t.items||[]).some(it=>it.target))t.target=pgChPrazoResumo_(t.items);
   const history=pgChEventos_(id);console.log('[CH JSON] detalhe ms='+(Date.now()-start));

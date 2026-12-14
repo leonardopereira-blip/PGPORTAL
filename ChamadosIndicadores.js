@@ -31,16 +31,60 @@ function pgChMarcoItens_(items,key) {
   return items.length && items.every(r=>r[key])?pgChUltima_(items.map(r=>r[key])):'';
 }
 // Datas consolidadas da própria etapa. Cobertura inferida não cria data real.
+function pgChCondensarEtapa_(stages){
+  const all=(key)=>stages.map(s=>pgChData_(s[key]));
+  const complete=values=>values.length>0&&values.every(Boolean);
+  const agreed=all('agreed'),starts=all('agreedStart'),sla=all('sla'),real=all('r');
+  const some=(values,key)=>pgChUltima_(values.concat(all(key)));
+  return {
+    agreed:complete(agreed)?pgChUltima_(agreed):'',
+    agreedPartial:!complete(agreed)?some(agreed,'agreedPartial'):'',
+    agreedStart:complete(starts)?pgChUltima_(starts):'',
+    agreedStartPartial:!complete(starts)?some(starts,'agreedStartPartial'):'',
+    agreedStatus:stages.length&&stages.every(s=>s.agreedStatus==='ACERVO')?'ACERVO':'',
+    agreedConflict:stages.some(s=>s.agreedConflict),
+    agreedSource:pgChUnicos_(stages.map(s=>s.agreedSource)).join(' + '),
+    agreedStartSource:pgChUnicos_(stages.map(s=>s.agreedStartSource)).join(' + '),
+    sla:complete(sla)?pgChUltima_(sla):'',
+    slaPartial:!complete(sla)?some(sla,'slaPartial'):'',
+    slaSource:pgChUnicos_(stages.map(s=>s.slaSource)).join(' + '),
+    p:pgChUltima_(all('p')),
+    r:complete(real)?pgChUltima_(real):'',
+    realPartial:!complete(real)?some(real,'realPartial'):'',
+    a:!complete(real)&&some(real,'realPartial')?'Parcial':pgChUnicos_(stages.map(s=>pgChTexto_(s.a))).join(' / '),
+    f:pgChUnicos_(stages.flatMap(s=>pgChTexto_(s.f).split(/\s+\+\s+/))).join(' + ')};
+}
 function pgChDatasEtapas_(items) {
   const routes=(items||[]).filter(it=>it.qty>0);
-  return PG_CH_ETAPAS.map((_,k)=>{
-    const stages=routes.map(it=>(it.stages||[])[k]||{});
-    const real=stages.map(s=>pgChData_(s.r)),complete=real.length>0&&real.every(Boolean);
-    const agreed=stages.map(s=>s.agreedConflict?'':pgChData_(s.agreed)),starts=stages.map(s=>pgChData_(s.agreedStart)),sla=stages.map(s=>pgChData_(s.sla));
-    return {sla:sla.length&&sla.every(Boolean)?pgChUltima_(sla):'',slaSource:pgChUnicos_(stages.map(s=>s.slaSource)).join(' + '),agreed:agreed.length&&agreed.every(Boolean)?pgChUltima_(agreed):'',agreedStart:starts.length&&starts.every(Boolean)?pgChUltima_(starts):'',agreedStatus:stages.length&&stages.every(s=>s.agreedStatus==='ACERVO')?'ACERVO':'',agreedSource:pgChUnicos_(stages.map(s=>s.agreedSource)).join(' + '),agreedStartSource:pgChUnicos_(stages.map(s=>s.agreedStartSource)).join(' + '),p:pgChUltima_(stages.map(s=>pgChData_(s.p))),r:complete?pgChUltima_(real):'',
-      a:!complete&&real.some(Boolean)?'Parcial':pgChUnicos_(stages.map(s=>pgChTexto_(s.a))).join(' / '),
-      f:pgChUnicos_(stages.flatMap(s=>pgChTexto_(s.f).split(/\s+\+\s+/))).join(' + ')};
-  });
+  return PG_CH_ETAPAS.map((_,k)=>pgChCondensarEtapa_(routes.map(it=>(it.stages||[])[k]||{})));
+}
+// Coluna CD do Painel de Produção: última data de envio de arquivo planejada
+// no Calendário do chamado. A origem é usada só no SLA desta etapa, não no acordo.
+const PG_CH_SLA_ARQUIVO='Painel de Produção · CD: último envio de arquivo do Calendário';
+function pgChSlaArquivo_(stages,created){
+ const s=stages?.[0],date=pgChData_(s?.p);
+ if(!s||s.sla||s.slaPartial||!date||created&&date<created)return '';
+ const anchors=[1,2,3,4,5,6,9,10].flatMap(k=>[pgChData_(stages[k]?.agreed),pgChData_(stages[k]?.agreedStart),pgChData_(stages[k]?.sla)]).filter(Boolean);
+ return anchors.some(x=>date>x)?'':date;
+}
+function pgChSlaRecuperarSnapshot_(t){
+ const created=pgChData_(t.evidenceStart||t.created), routes=(t.groups||[]).filter(g=>g.qty>0);
+ for(const g of routes){
+   const d=pgChSlaArquivo_(g.stages,created);
+   if(d){g.stages[0].slaPartial=d;g.stages[0].slaSource=PG_CH_SLA_ARQUIVO;}
+ }
+ if(routes.length&&t.stages){
+   t.stages=t.stages.map((s,k)=>{
+     const g=pgChCondensarEtapa_(routes.map(r=>r.stages?.[k]||{}));
+     return {...s,
+       agreedPartial:s.agreed?'':g.agreedPartial,
+       agreedStartPartial:s.agreedStart?'':g.agreedStartPartial,
+       agreedConflict:s.agreedConflict||g.agreedConflict,
+       slaPartial:s.sla?'':g.slaPartial,
+       slaSource:s.slaSource||g.slaSource,
+       realPartial:s.r?'':g.realPartial};
+   });
+ }
 }
 function pgChMetricaChamado_(t,idx,costHistory) {
   const groups=new Map(),routes=[];
@@ -132,7 +176,7 @@ function pgChLeadAdd_(a,n){return a?new Date(Date.parse(a+'T00:00:00Z')+n*864000
 // Painel de Produção: BT usa D-7 como alerta de custos e D-10 como faixa verde.
 // BM soma o SLA da rota à coleta formalizada e leva sábado/domingo à segunda.
 function pgChSlaEtapas_(t,it,transit){
- const stages=it.stages||[], created=pgChData_(t.created);
+ const stages=it.stages||[], created=pgChData_(t.evidenceStart||t.created);
  const agreed=k=>pgChData_(stages[k]?.agreed);
  const valid=d=>d&&(!created||d>=created)?d:'';
  const pickup=valid(agreed(10));
@@ -141,6 +185,8 @@ function pgChSlaEtapas_(t,it,transit){
  const costBase=allFormal?parts.map(r=>pgChData_(r.formal)).sort()[0]:pickup;
  const dates=PG_CH_ETAPAS.map((_,k)=>valid(agreed(k)));
  const origins=dates.map(d=>d?'Data formalizada':'');
+ const arquivo=pgChSlaArquivo_(stages,created);
+ if(!dates[0]&&arquivo){dates[0]=arquivo;origins[0]=PG_CH_SLA_ARQUIVO;}
  const expense=valid(pgChLeadAdd_(costBase,-7));
  if(expense){
    dates[7]=expense;origins[7]='Painel de Produção · BT: D-7 da coleta formalizada';

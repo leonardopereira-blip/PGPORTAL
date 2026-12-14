@@ -216,16 +216,24 @@
     return '<div class="ch-frame"><table style="width:'+tableWidth+'px"><colgroup>'+columns.map(w=>'<col style="width:'+w+'px">').join('')+'</colgroup><thead><tr>'+headers.map(x=>'<th rowspan="2"'+(chHeaderHelp[x]?' title="'+esc(chHeaderHelp[x])+'" tabindex="0"':'')+'>'+esc(x)+'</th>').join('')+phases.map((x,i)=>'<th class="ch-date-head" colspan="'+phaseLabels[i].length+'" scope="colgroup">'+esc(x)+'</th>').join('')+'</tr><tr>'+phaseLabels.map(ls=>ls.map((x,j)=>'<th'+(j===0?' class="ch-date-first"':'')+' title="'+esc(chHeaderHelp[x]||x)+'" tabindex="0">'+esc(x)+'</th>').join('')).join('')+'</tr></thead><tbody>'+(totals?'<tr class="ch-total-row">'+totals.fixed.map((c,i)=>'<td'+(i===0?' scope="row"':'')+'>'+c+'</td>').join('')+totals.phases.map((v,i)=>'<td colspan="'+phaseLabels[i].length+'" class="ch-total-phase" title="Tiragem com etapa coberta, conforme o funil">'+num(v)+' un.</td>').join('')+'</tr>':'')+rows.map(r=>'<tr>'+r.map((c,i)=>'<td'+(i>=headers.length?' class="ch-date-cell'+(firstColumns.has(i)?' ch-date-first':'')+'"':'')+'>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
   }
   function chAgreementCell(s){
-    if(s?.agreedConflict)return '';
-    if(s?.agreed&&s?.agreedSource!=='Painel de produção')return '<span title="'+esc(s.agreedSource||'Data formalizada')+'">'+dt(s.agreed)+'</span>';
-    if(s?.agreedStart)return '<span title="'+esc(s.agreedStartSource||'Cronograma da gráfica')+'">Início: '+dt(s.agreedStart)+'</span>';
+    if(s?.agreedStatus==='ACERVO')return '<span title="Etapa dispensada na formalização">Acervo</span>';
+    const conf=s?.agreedConflict?' · Divergência na sequência das etapas':'';
+    const agreed=s?.agreed||s?.agreedPartial,start=s?.agreedStart||s?.agreedStartPartial;
+    if(agreed&&s.agreedSource!=='Painel de produção')return '<span title="'+esc((s.agreedSource||'Data formalizada')+conf)+'">'+dt(agreed)+(s.agreed?'':' · parcial')+(conf?' ⚠':'')+'</span>';
+    if(start)return '<span title="'+esc(s.agreedStartSource||'Cronograma da gráfica')+'">Início: '+dt(start)+(s.agreedStart?'':' · parcial')+'</span>';
     return '';
   }
   function chSlaCell(s,today){
-    if(!s?.sla)return '';
-    const late=s.r?s.r>s.sla:today&&s.sla<today&&!s.a;
-    return '<span title="'+esc(s.slaSource||'SLA')+'"'+(late?' class="ch-overdue"':'')+'>'+dt(s.sla)+'</span>';
+    const sla=s?.sla||s?.slaPartial;
+    if(!sla){
+      const start=s?.agreedStart||s?.agreedStartPartial;
+      if(start&&!s?.agreedConflict)return '<span title="Somente o início foi formalizado">Início: '+dt(start)+(s.agreedStart?'':' · parcial')+'</span>';
+      return s?.agreedStatus==='ACERVO'?'<span title="Etapa dispensada na formalização">Acervo</span>':'';
+    }
+    const late=s.sla&&(s.r?s.r>s.sla:today&&s.sla<today&&!s.a);
+    return '<span title="'+esc(s.slaSource||'SLA')+'"'+(late?' class="ch-overdue"':'')+'>'+dt(sla)+(s.sla?'':' · parcial')+'</span>';
   }
+  const chRealEtapa=s=>s.r?dt(s.r):s.realPartial?dt(s.realPartial)+' · parcial':'Sem registro real';
   function chNextStage(t){
     const {qty,coverage}=t.totals||{};
     if(!(qty>0)||!Array.isArray(coverage)||coverage[11]>=qty)return -1;
@@ -244,7 +252,7 @@
     el('obs-log-body').innerHTML=hist.length?hist.map(h=>'<div><strong>'+esc(h.user)+'</strong> · '+esc(h.data)+'<p>'+esc(h.obs)+'</p></div>').join(''):'<p>Nenhuma observação registrada.</p>';
   }
   function chStageDates(t,phases,today){
-    return phases.flatMap((_,i)=>{const s=t.stages?.[i]||{};return [chAgreementCell(s),chSlaCell(s,today),i===10?carteiraCollectionCell(t,chPickEvidence(t,today).actual,today,'Sem registro real'):s.r?dt(s.r):'Sem registro real'];});
+    return phases.flatMap((_,i)=>{const s=t.stages?.[i]||{};return [chAgreementCell(s),chSlaCell(s,today),i===10?carteiraCollectionCell(t,chPickEvidence(t,today).actual,today,'Sem registro real'):chRealEtapa(s)];});
   }
   const table=(headers,rows,empty='Sem registros vinculados.')=>rows.length?'<div class="ch-frame"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="ch-muted">'+esc(empty)+'</p>';
   const rpc=(name,...args)=>new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[name](...args));
@@ -325,7 +333,7 @@
     }
     const by=new Map();groups.forEach(g=>(g.production||[]).forEach(p=>by.set(p.label,(by.get(p.label)||0)+p.qty)));
     const targets=groups.filter(g=>g.target).map(g=>g.target),pending=targets.filter(x=>x.next).sort((a,b)=>a.next.localeCompare(b.next));const target=targets.length?{dates:Array.from({length:12},(_,i)=>{const ds=targets.map(x=>x.dates?.[i]).filter(Boolean).sort();return (i<10?ds[0]:ds.pop())||'';}),deadline:targets.map(x=>x.deadline).filter(Boolean).sort().pop()||'',next:pending[0]?.next||'',nextStage:pending[0]?.nextStage??-1}:t.target;
-    const stages=Array.from({length:12},(_,i)=>{const ss=groups.filter(g=>g.qty>0).map(g=>g.stages?.[i]);return {sla:ss.length&&ss.every(s=>s?.sla)?ss.map(s=>s.sla).sort().pop():'',slaSource:[...new Set(ss.map(s=>s?.slaSource).filter(Boolean))].join(' + '),agreed:ss.length&&ss.every(s=>s?.agreed&&!s.agreedConflict&&s.agreedSource!=='Painel de produção')?ss.map(s=>s.agreed).sort().pop():'',agreedStart:ss.length&&ss.every(s=>s?.agreedStart)?ss.map(s=>s.agreedStart).sort().pop():'',agreedStatus:ss.length&&ss.every(s=>s?.agreedStatus==='ACERVO')?'ACERVO':'',agreedSource:[...new Set(ss.map(s=>s?.agreedSource).filter(Boolean))].join(' + '),agreedStartSource:[...new Set(ss.map(s=>s?.agreedStartSource).filter(Boolean))].join(' + '),p:ss.map(s=>s?.p).filter(Boolean).sort().pop()||'',r:ss.length&&ss.every(s=>s?.r)?ss.map(s=>s.r).sort().pop():'',a:[...new Set(ss.map(s=>s?.a).filter(Boolean))].join(' | '),f:[...new Set(ss.map(s=>s?.f).filter(Boolean))].join(' + ')};});
+    const stages=Array.from({length:12},(_,i)=>{const ss=groups.filter(g=>g.qty>0).map(g=>g.stages?.[i]);const part=(full,partial)=>ss.length&&ss.every(s=>s?.[full])?'':ss.flatMap(s=>[s?.[full],s?.[partial]]).filter(Boolean).sort().pop()||'';return {sla:ss.length&&ss.every(s=>s?.sla)?ss.map(s=>s.sla).sort().pop():'',slaPartial:part('sla','slaPartial'),agreedPartial:part('agreed','agreedPartial'),agreedStartPartial:part('agreedStart','agreedStartPartial'),realPartial:part('r','realPartial'),agreedConflict:ss.some(s=>s?.agreedConflict),slaSource:[...new Set(ss.map(s=>s?.slaSource).filter(Boolean))].join(' + '),agreed:ss.length&&ss.every(s=>s?.agreed&&s.agreedSource!=='Painel de produção')?ss.map(s=>s.agreed).sort().pop():'',agreedStart:ss.length&&ss.every(s=>s?.agreedStart)?ss.map(s=>s.agreedStart).sort().pop():'',agreedStatus:ss.length&&ss.every(s=>s?.agreedStatus==='ACERVO')?'ACERVO':'',agreedSource:[...new Set(ss.map(s=>s?.agreedSource).filter(Boolean))].join(' + '),agreedStartSource:[...new Set(ss.map(s=>s?.agreedStartSource).filter(Boolean))].join(' + '),p:ss.map(s=>s?.p).filter(Boolean).sort().pop()||'',r:ss.length&&ss.every(s=>s?.r)?ss.map(s=>s.r).sort().pop():'',a:[...new Set(ss.map(s=>s?.a).filter(Boolean))].join(' | '),f:[...new Set(ss.map(s=>s?.f).filter(Boolean))].join(' + ')};});
     const okrRoutes=(t.okrRoutes||[]).filter(r=>chDimensions.every(k=>chDimMatch(f[k],({...r,...r.dimensions})[k]))&&(!f.finishKey||chFinishKey(r.dimensions?.finish??r.finish)===f.finishKey));
     const ocValues=Array.isArray(t.ocValues)?t.ocValues.filter(o=>groups.some(g=>(g.printer||'')===(o.printer||'')&&(g.cd||'')===(o.cd||'')&&(!o.sku||(g.commercial||[]).some(c=>c.sku===o.sku)))):undefined;
     return {...t,groups,totals,target,stages,okrRoutes,ocValues,...(t.okrRoutes?.length&&!okrRoutes.length?{pickDone:'',pickDue:'',pickLate:false,pickUnverified:false,pickSource:'',pickMaps:[]}:{}),production:Array.from(by,([label,qty])=>({label,qty})).sort((a,b)=>b.qty-a.qty),eta:groups.map(g=>g.eta).filter(Boolean).sort().pop()||'',partial:groups.some(g=>g.partial)};
@@ -1142,7 +1150,7 @@
   }
   function itemHtml(it){
     return '<p>'+cell(it.desc)+'</p>'+fields({'Status de produção':it.productionStatus?.label,'Tiragem':num(it.qty),'Paginação':it.pages==null?'—':num(it.pages),'Valor unitário':it.commercial?.unitValue==null?(it.commercial?.priceConflict?'Divergente':'—'):new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:6}).format(it.commercial.unitValue),'OC':(it.commercial?.oc||[]).join(' / '),'Mapa solicitado':num(it.mapped),'Coletado':num(it.picked),'Origem da coleta':it.collection?.source,'Entregue no CD':num(it.delivered),'Data de entrega':dt(it.stages?.[11]?.r)})+
-      '<h3>Etapas do SKU</h3><p class="ch-muted">Data acordada vem de e-mail ou SPG. Sem fórmula no painel, o SLA usa a data formalizada da etapa. Início de máquina não equivale ao término da impressão.</p>'+table(['Etapa','Data acordada','SLA','Real','Andamento','Fonte'],it.stages.map((s,i)=>[esc(state.data.phases[i]),chAgreementCell(s),chSlaCell(s,dayNow()),i===10?carteiraCollectionCell({items:[it],created:state.detail?.created},s.r,dayNow(),'Sem registro real'):s.r?dt(s.r):'Sem registro real',cell(i===10&&!s.r&&chCarteiraColeta_({items:[it],created:state.detail?.created},'',dayNow()).confirmed?'Coletado':s.a||(s.r?'Realizado':'Sem registro real')),esc(i===10&&!s.r&&chCarteiraColeta_({items:[it],created:state.detail?.created},'',dayNow()).confirmed?'Entrega integral confirmada':s.f)]))+
+      '<h3>Etapas do SKU</h3><p class="ch-muted">Data acordada vem de e-mail ou SPG. Sem fórmula no painel, o SLA usa a data formalizada da etapa. Início de máquina não equivale ao término da impressão.</p>'+table(['Etapa','Data acordada','SLA','Real','Andamento','Fonte'],it.stages.map((s,i)=>[esc(state.data.phases[i]),chAgreementCell(s),chSlaCell(s,dayNow()),i===10?carteiraCollectionCell({items:[it],created:state.detail?.created},s.r,dayNow(),'Sem registro real'):chRealEtapa(s),cell(i===10&&!s.r&&chCarteiraColeta_({items:[it],created:state.detail?.created},'',dayNow()).confirmed?'Coletado':s.a||(s.r?'Realizado':'Sem registro real')),esc(i===10&&!s.r&&chCarteiraColeta_({items:[it],created:state.detail?.created},'',dayNow()).confirmed?'Entrega integral confirmada':s.f)]))+
       detailBox(it.legacy?'Registro no painel de produção':'Itens no SPG',table(['Kit','Tiragem','Estoque CD','Subcontratada','OC / NF','Mapa SPG','Coleta formalizada','Coleta real','Entrega real','Kit criado','Produto criado','Link do produto','Paginação conferida','Origem'],it.spg.map(s=>[cell(s.kit),num(s.q),num(s.stock),num(s.sub),cell(s.oc)+' / '+cell(s.nf),cell(s.map),dt(s.formal),dt(s.pick),dt(s.delivery),dt(s.kitCreated),dt(s.productCreated),dt(s.productLink),dt(s.paginationDate),source(s.legacy?'panel':'spg',s.row)])))+
       detailBox('Calendário e PCP',table(['Fonte','Kit / OP','Status','Observação','Origem'],it.cal.map(c=>['Calendário',cell(c.kit),cell(c.state),cell(c.note),source('cal',c.row)]).concat(it.pcp.map(p=>['PCP',cell(p.op),'—','—',source('pcp',p.row)]))))+
       '<h3>Mapas de saída</h3>'+table(['Mapa / NF','Kit','Vínculo','Tiragem','Agendamento','Coleta real','Chegada CD','Qtd. entregue','Origem'],it.maps.map(m=>[cell(m.map)+' / '+cell(m.nf),cell(m.kit),cell(m.method),num(m.qty),dt(m.book),transportDate(m.pick,m.tpPickRow,'G'),transportDate(m.delivery,m.tpDeliveryRow,'Z'),num(m.delivered),source('map',m.row)]));

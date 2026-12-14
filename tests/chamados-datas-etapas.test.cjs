@@ -67,3 +67,25 @@ test('andamento sem realização mantém indicação da etapa e não se torna da
   assert.equal(stages[0].p,'2026-10-07');assert.equal(stages[0].r,'');
   assert.equal(stages[0].a,'Em andamento');assert.equal(stages[0].f,'Painel de produção + PCP');
 });
+
+test('data conhecida em parte dos itens é exibível como parcial sem contaminar a rota inteira',()=>{
+ const a={qty:1,stages:[{agreed:'2026-12-12',agreedSource:'Formalização',sla:'2026-12-12',r:'2026-12-13'}]};
+ const b={qty:2,stages:[{}]};
+ const s=ctx.pgChDatasEtapas_([a,b])[0];
+ assert.equal(s.agreed,'');assert.equal(s.agreedPartial,'2026-12-12');
+ assert.equal(s.sla,'');assert.equal(s.slaPartial,'2026-12-12');
+ assert.equal(s.r,'');assert.equal(s.realPartial,'2026-12-13');
+ assert.equal(s.agreedSource,'Formalização');
+});
+
+test('só prazo de arquivo da coluna CD é recomposto do Calendário, sem virar acordo ou extrapolar outros prazos',()=>{
+ const mk=(file,proof)=>Array.from({length:12},(_,k)=>k===0?{p:file}:k===1?{p:'2026-12-17',agreed:proof}:{});
+ const a={qty:1,stages:mk('2026-12-12','2026-12-13')},b={qty:1,stages:mk('2026-12-15','2026-12-13')};
+ const t={created:'2026-12-08',groups:[a,b],stages:mk('2026-12-15','2026-12-13')};
+ ctx.pgChSlaRecuperarSnapshot_(t);
+ assert.equal(a.stages[0].slaPartial,'2026-12-12');
+ assert.equal(b.stages[0].slaPartial,undefined,'prazo incoerente não ganha foco');
+ assert.equal(t.stages[0].slaPartial,'2026-12-12');
+ assert.equal(t.stages[0].agreed,undefined);
+ assert.equal(t.stages[1].slaPartial,'','planejamento de boneco não vira SLA');
+});
