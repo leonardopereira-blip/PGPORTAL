@@ -1,0 +1,48 @@
+name: Conferir HEAD Google dos chamados (somente leitura)
+on:
+  push:
+    branches: ['wip/conferencia-head-chamados-obs-20261214']
+permissions:
+  contents: read
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Conferir HEAD do ambiente de testes sem alterar Apps Script
+        env:
+          TEST_SCRIPT_ID: ${{ vars.PGPORTAL_TESTES_SCRIPT_ID }}
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          npm install -g @google/clasp@3.4.1 --ignore-scripts --no-audit --no-fund
+          test "$TEST_SCRIPT_ID" = "$(node -p 'require("./.github/pgportal-base-google.json").scriptId')"
+          umask 077
+          trap 'rm -f "$HOME/.clasprc.json"' EXIT
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {pathToFileURL} from 'node:url';
+          import {execFileSync} from 'node:child_process';
+          const root=execFileSync('npm',['root','-g'],{encoding:'utf8'}).trim();
+          const {initAuth}=await import(pathToFileURL(root+'/@google/clasp/build/src/auth/auth.js')); const {initClaspInstance}=await import(pathToFileURL(root+'/@google/clasp/build/src/core/clasp.js'));
+          const base=JSON.parse(fs.readFileSync('.github/pgportal-base-google.json','utf8'));
+          if(base.scriptId!==process.env.TEST_SCRIPT_ID)throw Error('Destino não confere');
+          const {credentials}=await initAuth({});
+          const clasp=await initClaspInstance({credentials});
+          if(clasp.options.project.scriptId!==base.scriptId)throw Error('Projeto não confere');
+          const keys=new Set(['HTML:abaCentralChamados','HTML:Scripts_Giro_Registro','SERVER_JS:RegistroGiroJSON','SERVER_JS:ChamadosPortal']);
+          const hash=s=>createHash('sha256').update(String(s||'').replace(/\r\n/g,'\n')).digest('hex');
+          const remote=await clasp.files.fetchRemote();
+          const files=Object.fromEntries(remote.map(f=>[f.type+':'+f.remotePath,hash(f.source)]));
+          for(const k of keys) if(!files[k])throw Error('Arquivo ausente: '+k);
+          const check={scriptId:base.scriptId,lido_em:new Date().toISOString(),files};
+          console.log('HEAD_HASHES '+JSON.stringify(check));
+          for(const k of keys){const [type,n]=k.split(':');const local=hash(fs.readFileSync(n+(type==='HTML'?'.html':'.js'),'utf8'));console.log(k,files[k]===local?'igual ao GitHub':files[k]===base.files[k]?'igual à base anterior, mudança local não publicada':'divergência');}
+          NODE
