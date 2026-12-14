@@ -94,7 +94,7 @@ function viewHarness(rows) {
   element('ch-scope').value = 'ativos'; element('ch-by').value = 'cat'; element('ch-query').tagName = 'INPUT';
   const sandbox = vm.createContext({ Date: Clock, Intl, console, window: {},
     document: { getElementById: element }, google: { script: { run: {} } } });
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/\}\)\(\);\s*$/, 'window.testUI={state,render,renderDetail,renderItems,itemHtml};})();');
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/\}\)\(\);\s*$/, 'window.testUI={state,render,renderDetail,renderItems,itemHtml,chAgreementCell,chSlaCell,chNextStage};})();');
   vm.runInContext(script, sandbox);
   const ui = sandbox.window.testUI;
   ui.state.data = { rows, now: '2026-01-01T00:00:00Z', phases: Array.from({ length: 12 }, (_, i) => 'Etapa ' + i),
@@ -241,4 +241,14 @@ test('V2 usa o novo organograma pelo envio, não pela data do chamado',()=>{
  const casos=[['ATHOS','Elisandra Ramos'],['FELK','Elisandra Ramos'],['MARGRAF','Amanda Esquivel'],['FTD','Amanda Esquivel'],['WALPRINT','Klayton Matos']];
  for(const [g,d] of casos)assert.equal(rules.chOwnerForPrinter(g,'2026-10-01','REENTRADA','V2'),d);
  assert.equal(rules.chOwnerForPrinter('WALPRINT','2026-10-01','REENTRADA','V1'),'João Alberti');
+});
+
+test('3217: data sem rótulo, etapas dispensadas sem falsa data e próxima etapa de impressão',()=>{
+ const h=viewHarness([]);
+ const stages=Array.from({length:12},(_,k)=>k<3?{agreedStatus:'ACERVO',p:'2026-12-12'}:{});
+ stages[3]={agreedStart:'2026-12-24',agreedStartSource:'Formalização'};
+ for(const s of stages.slice(0,3)){assert.equal(h.ui.chAgreementCell(s),'');assert.equal(h.ui.chSlaCell(s,'2026-12-14'),'');}
+ assert.match(h.ui.chAgreementCell(stages[3]),/>24\/12\/2026<\/span>/);
+ assert.match(h.ui.chSlaCell(stages[3],'2026-12-14'),/>24\/12\/2026<\/span>/);
+ assert.equal(h.ui.chNextStage({stages,totals:{qty:10,coverage:Array(12).fill(0)}}),3);
 });

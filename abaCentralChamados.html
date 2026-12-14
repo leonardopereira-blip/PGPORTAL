@@ -216,19 +216,20 @@
     return '<div class="ch-frame"><table style="width:'+tableWidth+'px"><colgroup>'+columns.map(w=>'<col style="width:'+w+'px">').join('')+'</colgroup><thead><tr>'+headers.map(x=>'<th rowspan="2"'+(chHeaderHelp[x]?' title="'+esc(chHeaderHelp[x])+'" tabindex="0"':'')+'>'+esc(x)+'</th>').join('')+phases.map((x,i)=>'<th class="ch-date-head" colspan="'+phaseLabels[i].length+'" scope="colgroup">'+esc(x)+'</th>').join('')+'</tr><tr>'+phaseLabels.map(ls=>ls.map((x,j)=>'<th'+(j===0?' class="ch-date-first"':'')+' title="'+esc(chHeaderHelp[x]||x)+'" tabindex="0">'+esc(x)+'</th>').join('')).join('')+'</tr></thead><tbody>'+(totals?'<tr class="ch-total-row">'+totals.fixed.map((c,i)=>'<td'+(i===0?' scope="row"':'')+'>'+c+'</td>').join('')+totals.phases.map((v,i)=>'<td colspan="'+phaseLabels[i].length+'" class="ch-total-phase" title="Tiragem com etapa coberta, conforme o funil">'+num(v)+' un.</td>').join('')+'</tr>':'')+rows.map(r=>'<tr>'+r.map((c,i)=>'<td'+(i>=headers.length?' class="ch-date-cell'+(firstColumns.has(i)?' ch-date-first':'')+'"':'')+'>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
   }
   function chAgreementCell(s){
-    if(s?.agreedStatus==='ACERVO')return '<span title="Etapa dispensada na formalização">Acervo</span>';
+    if(s?.agreedStatus==='ACERVO')return '';
     const conf=s?.agreedConflict?' · Divergência na sequência das etapas':'';
     const agreed=s?.agreed||s?.agreedPartial,start=s?.agreedStart||s?.agreedStartPartial;
     if(agreed&&s.agreedSource!=='Painel de produção')return '<span title="'+esc((s.agreedSource||'Data formalizada')+conf)+'">'+dt(agreed)+(s.agreed?'':' · parcial')+(conf?' ⚠':'')+'</span>';
-    if(start)return '<span title="'+esc(s.agreedStartSource||'Cronograma da gráfica')+'">Início: '+dt(start)+(s.agreedStart?'':' · parcial')+'</span>';
+    if(start)return '<span title="'+esc((s.agreedStartSource||'Cronograma da gráfica')+' · Entrada em máquina; não é fim de impressão')+'">'+dt(start)+(s.agreedStart?'':' · parcial')+'</span>';
     return '';
   }
   function chSlaCell(s,today){
+    if(s?.agreedStatus==='ACERVO')return '';
     const sla=s?.sla||s?.slaPartial;
     if(!sla){
       const start=s?.agreedStart||s?.agreedStartPartial;
-      if(start&&!s?.agreedConflict)return '<span title="Somente o início foi formalizado">Início: '+dt(start)+(s.agreedStart?'':' · parcial')+'</span>';
-      return s?.agreedStatus==='ACERVO'?'<span title="Etapa dispensada na formalização">Acervo</span>':'';
+      if(start&&!s?.agreedConflict)return '<span title="Prazo formalizado de entrada em máquina; não é fim de impressão">'+dt(start)+(s.agreedStart?'':' · parcial')+'</span>';
+      return '';
     }
     const late=s.sla&&(s.r?s.r>s.sla:today&&s.sla<today&&!s.a);
     return '<span title="'+esc(s.slaSource||'SLA')+'"'+(late?' class="ch-overdue"':'')+'>'+dt(sla)+(s.sla?'':' · parcial')+'</span>';
@@ -237,7 +238,7 @@
   function chNextStage(t){
     const {qty,coverage}=t.totals||{};
     if(!(qty>0)||!Array.isArray(coverage)||coverage[11]>=qty)return -1;
-    return coverage[10]>=qty?11:coverage.findIndex((v,k)=>k<=10&&v<qty);
+    return coverage[10]>=qty?11:coverage.findIndex((v,k)=>k<=10&&v<qty&&t.stages?.[k]?.agreedStatus!=='ACERVO');
   }
   const chObsRascunhos=new Map();
   function chObsCell(t){
