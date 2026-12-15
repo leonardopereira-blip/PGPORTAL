@@ -800,33 +800,35 @@
         esc(chR27Money(r.real)),esc(chR27Money(r.estimate)),esc(chR27Money(r.real??r.estimate)),esc(r.source||''),r.pending?'Custo não confirmado':''];
     }))+'</details>';
   }
-  function chR27RenderCard(d,tickets){
+  function chR27RenderCard(d,tickets,filtered){
     const host=el('r27-cost-panel');
     if(!d.available){host.innerHTML='<h2>Custos de Reentradas V1-27</h2><p class="ch-muted">A base conferida não pôde ser lida ('+esc(d.reason||'BASE_LEITURA')+').</p>';return;}
-    if(Array.isArray(d.byCall)){
+    if(!Array.isArray(d.byCall)){host.innerHTML='<h2>Custos de Reentradas V1-27</h2><p class="ch-muted">Totais por chamado indisponíveis para este recorte.</p>';return;}
+    if(filtered){
       const ids=new Set((tickets||[]).map(t=>chR27CostFor(t)?.n).filter(Boolean));
       const scoped=d.byCall.filter(r=>ids.has(r.n));
       const sums=chR27CostSet(tickets);
       d={...d,byCall:scoped,real:sums.real,estimate:scoped.some(r=>r.estimate!=null)?sums.estimate:null,total:sums.total,pendingCalls:sums.pending};
-    }else{host.innerHTML='<h2>Custos de Reentradas V1-27</h2><p class="ch-muted">Totais por chamado indisponíveis para este recorte.</p>';return;}
+    }
 
       const money=x=>chOKRMoney.format(x/100);
       const partial=Boolean(d.pendingCalls||d.spgUnavailable);
       const cards=[['Custo real',money(d.real)],['Estimativa',d.estimate==null||(d.estimate===0&&partial)?'—':money(d.estimate)],[partial?'Total parcial':'Total',money(d.total)]];
       const note=[d.spgUnavailable?'SPG indisponível; custos confirmados preservados':'',d.pendingCalls?num(d.pendingCalls)+' chamados sem custo completo':'',d.stale?'Última apuração válida (a atualização mais recente não concluiu)':''].filter(Boolean).join(' · ');
       host.innerHTML='<div class="ch-between"><h2>Custos de Reentradas V1-27</h2><button type="button" class="ch-btn">Extrair consolidado XLSX</button></div>'+
-        '<p class="ch-muted">Recorte dos filtros · um valor por chamado, sem duplicar destinos. A extração XLSX mantém o consolidado do ciclo.</p><div class="ch-grid">'+cards.map(([k,v])=>'<div class="ch-card"><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>'+
+        '<p class="ch-muted">'+(filtered?'Recorte dos filtros.':'Ciclo completo.')+' Um valor por chamado, sem duplicar destinos. A extração XLSX mantém o consolidado do ciclo.</p><div class="ch-grid">'+cards.map(([k,v])=>'<div class="ch-card"><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>'+
         '<p class="ch-muted" role="status">'+esc(note)+'</p>'+chR27Breakdown(d);
       const button=host.querySelector('button'),notice=host.querySelector('[role=status]');
       button.addEventListener('click',()=>chR27Export(d.gen,button,notice));
       host.querySelectorAll('[data-r27-ticket]').forEach(link=>link.addEventListener('click',()=>openTicket(link.dataset.r27Ticket)));
   }
-  async function chR27CostCard(tickets){
+  async function chR27CostCard(tickets,filtered){
     const host=el('r27-cost-panel'),gen=state.data?.gen;
     if(!host||!gen)return;
     state.r27Tickets=tickets;
+    state.r27Filtered=filtered;
     if(host.dataset.gen===gen){
-      if(state.r27CardData?.gen===gen)chR27RenderCard(state.r27CardData.data,tickets);
+      if(state.r27CardData?.gen===gen)chR27RenderCard(state.r27CardData.data,tickets,filtered);
       return;
     }
     host.dataset.gen=gen;
@@ -840,7 +842,7 @@
       legacy.hidden=true;host.hidden=false;
       chR27SetMode(Array.isArray(d.byCall)?'ready':'unavailable',Array.isArray(d.byCall)?new Map(d.byCall.map(r=>[r.n,r])):null);
       state.r27CardData={gen,data:d};
-      chR27RenderCard(d,state.r27Tickets);
+      chR27RenderCard(d,state.r27Tickets,state.r27Filtered);
     }catch(_e){
       if(!host.isConnected||host.dataset.gen!==gen)return;
       delete host.dataset.gen;
@@ -1106,7 +1108,9 @@
     el('central-stage-summary').innerHTML=chStageComparisonTable(centralD,rows,centralF);
     const oc=chTotalOC(rows),money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
     el('oc-total').innerHTML='<div class="ch-between"><h2>Custo total</h2><strong style="font-size:1.35rem;color:var(--ch-navy,#0C2340)">'+esc(chOKROCLabel(oc))+'</strong></div><p class="ch-muted">'+(oc.unavailable?'O JSON atual ainda não contém os valores consolidados.':num(oc.known-oc.estimated)+' custos identificados · '+num(oc.estimated)+' estimados ('+money.format(oc.estimatedCents/100)+') · '+num(oc.missing)+' sem referência'+(oc.conflicts?' · '+num(oc.conflicts)+' divergentes':'')+' · Cada OC é contada uma única vez.')+'</p>';
-    chR27CostCard(rows);
+    const costFilters=['query','cat','shipment','brand','priority','production',...filterKeys.map(k=>'route-'+k)];
+    const filtered=Boolean(state.deadline)||el('scope').value!=='ativos'||costFilters.some(k=>Boolean(filterVal(el(k))));
+    chR27CostCard(rows,filtered);
     const priorityRows=chPrioritySummary(rows);
     el('priority-summary').innerHTML=table(['Prioridade','Chamados','Tiragem','Coletado','Entregue no CD'],priorityRows.map(g=>['<button class="ch-link" data-priority="'+esc(g.label)+'">'+esc(g.label)+'</button>',num(g.tickets),num(g.qty),num(g.picked),num(g.delivered)]).concat(priorityRows.length?[['<b>Total</b>',num(rows.length),num(total('qty')),num(total('picked')),num(total('delivered'))]]:[]),'Nenhum chamado corresponde aos filtros.');
     const groups=new Map();rows.forEach(t=>{const k=by==='priority'?chPriority(t):t[by]||'Sem informação',g=groups.get(k)||[0,0];g[0]++;g[1]+=t.totals.qty;groups.set(k,g);});

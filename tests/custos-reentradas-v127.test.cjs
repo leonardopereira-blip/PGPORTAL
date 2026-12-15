@@ -77,7 +77,7 @@ test('Central mostra a base conferida enquanto as projeções ainda não foram p
  assert.ok(html.indexOf('id="ch-kpis"')<html.indexOf('id="ch-r27-cost-panel"'));
  assert.ok(html.indexOf('id="ch-r27-cost-panel"')<html.indexOf('async function chR27CostCard'));
  const render=html.slice(html.indexOf('function render(){'),html.indexOf('const priorityRows=chPrioritySummary(rows);'));
- assert.ok(render.includes('chR27CostCard(rows);'));
+ assert.ok(render.includes('chR27CostCard(rows,filtered);'));
  const btn={addEventListener(){}},notice={};
  const host={dataset:{},hidden:true,isConnected:true,querySelector:s=>s==='button'?btn:notice,querySelectorAll:()=>[]},legacy={hidden:false};
  Object.assign(c,{el:id=>id==='r27-cost-panel'?host:legacy,state:{data:{gen:'teste',rows:summary.byCall.map(r=>({n:r.n,id:'SPG-'+r.n,cat:'REENTRADA',shipment:'V1'}))}},chOKRMoney:{format:String},
@@ -87,7 +87,7 @@ test('Central mostra a base conferida enquanto as projeções ainda não foram p
  assert.equal(host.hidden,false);
  assert.equal(legacy.hidden,true);
  assert.match(host.innerHTML,/Custos por chamado/);
- await c.chR27CostCard(c.state.data.rows.slice(0,1));
+ await c.chR27CostCard(c.state.data.rows.slice(0,1),true);
  assert.match(host.innerHTML,/Custos por chamado \(1\)/);
  assert.match(host.innerHTML,/Custo real[\s\S]*Estimativa<\/small><b>—<\/b>[\s\S]*Total/);
 });
@@ -198,4 +198,18 @@ test('se já houver uma calculadora validada do chamado, não soma OC do mesmo c
  assert.equal(r.real,55000);
  assert.equal(r.ocCalls,0);
  assert.equal(r.byCall.find(x=>x.n==='1001').source,'Calculadora');
+});
+
+test('projeções SPG não alteram o real, não somam destino e não promovem OC',()=>{
+ const c=vm.createContext({pgChData_:()=>'',pgChOCCentavos_:x=>x==null?null:Math.round(x*100)});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'..','CustosReentradasV127.js'),'utf8'),c);
+ const settled={n:'2902',real:192328078,estimate:null,source:'OC do SPG',oc:['12345'],pending:false};
+ const mk=(n,ocValue,ocStatus)=>({n,cat:'REENTRADA',edition:'V1-27-SAS-REENTRADA',shipment:'V1',ocValue,ocStatus});
+ const result=c.pgR27SomenteSPGPendentes_({real:settled.real,ocCalls:1,byCall:[settled,{n:'3110',real:null,estimate:9000}]},[mk(2902,1),mk(3193,14434.60),mk(3193,14434.60),mk(3204,47044,'CONCLUIDA')]);
+ assert.equal(result.real,settled.real);
+ assert.equal(result.ocCalls,1);
+ assert.equal(JSON.stringify(result.byCall.find(r=>r.n==='2902')),JSON.stringify(settled));
+ assert.equal(result.byCall.find(r=>r.n==='3204').real,null);
+ assert.equal(result.byCall.find(r=>r.n==='3110').estimate,null);
+ assert.equal(result.estimate,1443460);
 });

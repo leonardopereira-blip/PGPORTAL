@@ -217,15 +217,13 @@ function pgR27LerCalc_(f){
  return result;
 }
 function pgR27Preparar_(datasets,tickets){
- const base=pgR27Basico_(pgR27Modelo_()),prior=pgR27PublicData_();
- // Conservar as calculadoras já incorporadas, sem adotar fontes novas para pendências.
- const seed=base.rows.concat(prior?.added||[]);
- const sum=pgR27Compose_(seed,[],[],()=>null);
+ const base=pgR27Basico_(pgR27Modelo_()),valid=pgR27Validadas_(datasets,tickets,base.rows);
+ // Uma validação identificada mas sem XLSX íntegro não é custo real nem projeção.
+ const ts=[...tickets.values()].map(t=>valid.callsComVal.has(pgR27OperationalId_(t.n))?
+   {...t,steps:{...t.steps,'Validação de custo':{r:true}}}:t);
+ const sum=pgR27Compose_(base.rows,valid.rows,ts,()=>null,pgR27OCSPG_(datasets.spg));
  const {rows,...values}=sum;
- const previous=new Map((prior?.values?.byCall||[]).filter(r=>r.real!=null).map(r=>[r.n,r]));
- for(const r of values.byCall)if(r.real!=null&&!previous.has(r.n))previous.set(r.n,r);
- return {values:pgR27SomenteSPGPendentes_({...values,byCall:[...previous.values()]},datasets.spg),added:prior?.added||[]};
-
+ return {values:pgR27SomenteSPGPendentes_({...values,pendingFiles:valid.pending},datasets.spg),added:rows.slice(base.rows.length)};
 }
 function pgR27Admin_(){
  // Não usar o usuário efetivo do deploy para autorizar acesso pela interface.
@@ -392,7 +390,7 @@ function pgR27ProjecoesExistentes_(snapshot,spg,seed,control){
  return {cents,estimatedCalls,pendingCalls,eligible,projected,pending};
 }
 function pgR27SomenteSPGPendentes_(values,spg){
- const source=new Map(),seen=new Set();
+ const source=new Map();
  for(const r of spg||[]){
    if(!pgR27Scope_(r)||pgChData_(r.canceled))continue;
    const n=pgR27OperationalId_(r.n);
@@ -400,25 +398,20 @@ function pgR27SomenteSPGPendentes_(values,spg){
    if(!source.has(n))source.set(n,[]);
    source.get(n).push(r);
  }
- const accepted=pgR27OCSPG_(spg).accepted, byCall=[];
- for(const prior of values.byCall||[]){
-   if(prior.real!=null){byCall.push({...prior});seen.add(prior.n);}
- }
- // Só os chamados sem custo real mudam. Valor de OC repetido por SKU é um valor por chamado.
+ const settled=new Map((values.byCall||[]).filter(r=>r.real!=null).map(r=>[r.n,{...r}]));
+ const unresolved=new Map((values.byCall||[]).filter(r=>r.real==null).map(r=>[r.n,{...r,estimate:null,pending:true}]));
  for(const [n,rs] of source){
-   if(seen.has(n))continue;
-   const confirmed=accepted.get(n);
-   if(confirmed){byCall.push({n,real:confirmed.cents,estimate:null,pending:false,source:'OC do SPG',oc:confirmed.refs});continue;}
+   if(settled.has(n))continue;
+   // OC concluída é apurada apenas pelo fluxo de custo real já existente.
+   const closed=rs.some(r=>/^CONCLUID[OA]$/.test(pgR27Norm_(r.ocStatus)));
    const amounts=new Set(rs.map(r=>pgChOCCentavos_(r.ocValue)).filter(v=>v>0));
-   const estimate=amounts.size===1?[...amounts][0]:null;
-   byCall.push({n,real:null,estimate,pending:true});
+   const estimate=!closed&&amounts.size===1?[...amounts][0]:null;
+   unresolved.set(n,{n,real:null,estimate,pending:true});
  }
- byCall.sort((a,b)=>Number(a.n)-Number(b.n));
- const real=byCall.reduce((n,r)=>n+(r.real||0),0),estimate=byCall.reduce((n,r)=>n+(r.estimate||0),0);
- const spgReal=byCall.filter(r=>r.real!=null&&r.source==='OC do SPG');
- return {...values,real,estimate,total:real+estimate,byCall,validatedCalls:byCall.filter(r=>r.real!=null).length,
-   estimatedCalls:byCall.filter(r=>r.estimate!=null).length,pendingCalls:byCall.filter(r=>r.pending).length,
-   ocCalls:spgReal.length,ocCents:spgReal.reduce((n,r)=>n+r.real,0)};
+ const byCall=[...settled.values(),...unresolved.values()].sort((a,b)=>Number(a.n)-Number(b.n));
+ const estimate=byCall.reduce((n,r)=>n+(r.estimate||0),0);
+ return {...values,estimate,total:values.real+estimate,byCall,
+   estimatedCalls:byCall.filter(r=>r.estimate!=null).length,pendingCalls:byCall.filter(r=>r.pending).length};
 }
 function pgR27ResumoSPG_(values){
  try{
@@ -433,16 +426,27 @@ function pgR27ResumoSPG_(values){
 }
 function getResumoReentradasV127(){
  try{pgR27Admin_();}catch(_e){return {allowed:false};}
- // A base aprovada já pode ser consultada sem aguardar a primeira execução.
  let d=null;
  try{d=pgR27PublicData_();}catch(e){console.warn('[REENTRADA V1-27] leitura do cache: '+String(e.message||e));}
- if(d&&Array.isArray(d.values.byCall))return {allowed:true,available:true,stale:d.stale,gen:d.gen,at:d.at,...pgR27ResumoSPG_(d.values)};
+ if(d&&d.values.ocRev===PG_R27_OC_REV&&Array.isArray(d.values.byCall))
+   return {allowed:true,available:true,stale:d.stale,gen:d.gen,at:d.at,...pgR27ResumoSPG_(d.values)};
  try{
    const base=pgR27Basico_(pgR27Modelo_()).rows;
    const result=pgR27Compose_(base.concat(d?.added||[]),[],[],()=>null);
+   let oc=pgR27AplicarOCSPG_(result.rows,{accepted:new Map(),rejected:new Set()});
+   let spg=null;
+   try{
+     const source=pgChLerFonte_('spg');
+     if(!source.rows.length)throw Error('SPG sem registros.');
+     spg=source.rows;
+     oc=pgR27AplicarOCSPG_(result.rows,pgR27OCSPG_(spg));
+   }catch(e){console.warn('[REENTRADA V1-27] custos da base inicial: '+String(e.message||e));}
+   const real=result.real+oc.addCents;
+   const byCall=pgR27PorChamado_(oc.moneyRows,null,oc.rejected,real);
+   const values={real,estimate:0,total:real,byCall,validatedCalls:byCall.filter(r=>r.real!=null).length,
+     estimatedCalls:0,pendingCalls:byCall.filter(r=>r.pending).length,ocCalls:oc.applied.size,ocCents:oc.addCents};
    return {allowed:true,available:true,initial:true,gen:d?.gen||PG_R27_BASE_GEN,
-     ...pgR27ResumoSPG_({...result,byCall:result.byCall})};
-
+     ...(spg?pgR27SomenteSPGPendentes_(values,spg):{...values,spgUnavailable:true})};
  }catch(e){
    console.warn('[REENTRADA V1-27] leitura da base inicial: '+String(e.message||e));
    return {allowed:true,available:false,reason:e.pgR27Code||'BASE_LEITURA'};
