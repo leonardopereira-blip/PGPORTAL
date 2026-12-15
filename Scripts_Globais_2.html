@@ -8577,6 +8577,24 @@ window.exportarPendenciasGiroVisiveis = function() {
 // PG_GIRO_PRAZOS_V41
 // TIRAGEM VENCIDA / A_Vencer com o volume efetivamente coletado no PCP.
 window.pgGiroSaldoPrazosV41 = function(linha, hoje, coletada) {
+    // V2 direto não traz as parcelas de backlog da base legada.
+    if (linha._PG_V2_FONTE_DIRETA && String(linha.ENVIO || '').trim().toUpperCase() === 'V2') {
+        const total = window.pgNumeroPrazoV35(window.pgCampoColeta(linha, 'TIRAGEM TOTAL'));
+        const saldo = Math.max(0, total - window.pgNumeroPrazoV35(coletada));
+        const data = window.pgNormalizarDataColeta(window.pgValorPlanoColetaLinha(linha), hoje);
+        const dias = data ? Math.round(
+            (Date.parse(hoje + 'T00:00:00Z') - Date.parse(data + 'T00:00:00Z')) / 86400000
+        ) : null;
+        const vencido = dias !== null && dias >= 0 ? saldo : 0;
+        const futuro = dias !== null && dias < 0 ? saldo : 0;
+        const semData = dias === null ? saldo : 0;
+        return {temCampos:true, eventos: saldo ? [{
+            categoria: dias === null ? 'Saldo de coleta sem data' : dias < 0 ? 'A vencer' :
+                dias === 0 ? 'Prazo de coleta' : 'Tiragem vencida',
+            volume:saldo, data:data || '', dias
+        }] : [], vencido, futuro, semData, totalPendente:saldo,
+            coletaTP:window.pgNormalizarDataColeta(window.pgCampoColeta(linha, 'Coleta_TP'), hoje) || ''};
+    }
     const p = window.pgPrazoLinhaV35(linha, hoje);
     // A previsão manual pertence ao calendário de entrega, não ao atraso de produção.
     // Etapa pendente e aging usam exclusivamente as datas originais do PCP.

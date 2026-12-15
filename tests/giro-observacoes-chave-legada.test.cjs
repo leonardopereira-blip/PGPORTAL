@@ -21,6 +21,8 @@ function ambiente(master = {}, sku = {}) {
   const inicioBackend = backend.indexOf('function pgGiroNormalizarChave_(tipo, chave)');
   const fimBackend = backend.indexOf('\nfunction pgGiroTextoComparavel_',inicioBackend);
   assert(inicioBackend >= 0 && fimBackend > inicioBackend,'normalização do backend encontrada');
+  const canonIni = backend.indexOf('function pgCanonFornecedorTratto_(');
+  if (canonIni >= 0) vm.runInContext(backend.slice(canonIni, backend.indexOf('\n}', canonIni) + 2),ctx);
   vm.runInContext(backend.slice(inicioBackend,fimBackend),ctx);
   vm.runInContext(registro,ctx);
   return {window,normalizarServidor:ctx.pgGiroNormalizarChave_};
@@ -87,4 +89,19 @@ test('SKU legado com tiragem na chave não muda de destino e não duplica evento
   const hist=window.pgGiroHistoricoParaChave('SKU','META|COC|CCP26PP32312005|V1|KN');
   assert.equal(hist.length,1,'um mesmo evento não pode aparecer duas vezes');
   assert.equal(window.pgGiroHistoricoParaChave('SKU','META|COC|CCP26PP32312005|V1|OUTRO').length,0);
+});
+
+test('Principal V2 não usa observações legadas ou de V1, nem no campo nem no histórico',()=>{
+ const {window}=ambiente({
+  'HR|SAS|PRE-UNI':[evento('legada','01/12/2026 10:00:00')],
+  'HR|SAS|PRE-UNI|V1|CD FOR':[evento('V1','02/12/2026 10:00:00')],
+  'HR|SAS|PRE-UNI|V2|CD JDI':[evento('V2 JDI','03/12/2026 10:00:00')]
+ },{'HR|SAS|SKU-01|V1|CD FOR':[evento('sku V1','02/12/2026 10:00:00')]});
+ const ativos=(tipo,chave)=>Array.from(window.pgGiroHistoricoParaChave(tipo,chave),e=>e.id);
+ const todos=(tipo,chave)=>Array.from(window.pgGiroHistoricoCompletoParaChave(tipo,chave),e=>e.id);
+ assert.deepEqual(ativos('MASTER','HR|SAS|PRE-UNI|V2|CD FOR'),[]);
+ assert.deepEqual(todos('MASTER','HR|SAS|PRE-UNI|V2|CD FOR'),[]);
+ assert.deepEqual(todos('MASTER','HR|SAS|PRE-UNI|V2|CD JDI'),['V2 JDI']);
+ assert.deepEqual(todos('MASTER','HR|SAS|PRE-UNI|V1|CD FOR'),['V1','legada']);
+ assert.deepEqual(todos('SKU','HR|SAS|SKU-01|V2|CD FOR'),[]);
 });

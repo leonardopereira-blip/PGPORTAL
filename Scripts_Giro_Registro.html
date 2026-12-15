@@ -48,13 +48,16 @@
         });
         return indiceHistorico[nome] = {dados,versao:versaoHistorico,exatos,antigos};
     }
+    // A chave antiga não tem envio nem CD; nunca é evidência de uma OBS de V2.
+    const admiteObsLegada = (tipo, partes) =>
+        tipo === 'MASTER' && !(partes.length >= 5 && /^V\s*2\b/.test(partes[partes.length-2]));
     window.pgGiroHistoricoCompletoParaChave = (tipo,chave) => {
         const indice = indiceObservacoes(tipo);
         const nova = chaveObsNormalizada(tipo,chave);
         const partes = nova.split('|');
         const antiga = partes.length >= 5 ? partes.slice(0,-2).join('|') : nova;
-        const eventos = (indice.exatos.get(nova) || []).concat((tipo === 'SKU' || tipo === 'CHAMADO') ? [] :
-            (indice.antigos.get(antiga) || []));
+        const eventos = (indice.exatos.get(nova) || []).concat(admiteObsLegada(tipo, partes)
+            ? (indice.antigos.get(antiga) || []) : []);
         const ids = new Set();
         return eventos.filter(e => {
             const id = e.id ? 'id:' + e.id : 'sem-id:' + [e.data,e.user,e.obs].join('\u0001');
@@ -79,8 +82,8 @@
             }).sort((a,b) => ordem(b)-ordem(a) ||
                 Number(b.sequencia || 0)-Number(a.sequencia || 0));
         }
-        if (tipo === 'SKU' || tipo === 'CHAMADO') return [];
         const partes = nova.split('|');
+        if (!admiteObsLegada(tipo, partes)) return [];
         const antiga = partes.length >= 5 ? partes.slice(0,-2).join('|') : nova;
         const eventosAntigos = indice.antigos.get(antiga) || [];
         const ids = new Set();
