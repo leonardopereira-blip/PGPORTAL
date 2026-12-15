@@ -8,6 +8,8 @@ const html=fs.readFileSync(path.join(__dirname,'..','abaCentralChamados.html'),'
 const pure=html.split('// CH_OKR_PURE_BEGIN')[1].split('// CH_OKR_PURE_END')[0];
 const ui=html.slice(html.indexOf('const chOKRCriteria='),html.indexOf('const chStageNumber='));
 const ctx=vm.createContext({
+  state:{r27Mode:'legacy',view:'okr'},
+  chR27OKRCost:()=> '—',
   num:value=>new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1}).format(value),
   esc:value=>String(value==null?'':value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 });
