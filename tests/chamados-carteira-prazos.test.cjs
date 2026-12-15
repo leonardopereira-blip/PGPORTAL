@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'abaCentralChamados.html'), 'utf8');
 const pure = html.split('// CH_OKR_PURE_BEGIN')[1].split('// CH_OKR_PURE_END')[0];
 const ctx = vm.createContext({ Intl, Date });
-vm.runInContext(pure + ';this.rules={chDeadlineBucket,chDeadlineCounts,chDeadlineLabel,chDeliveryDate,chCarteiraColeta_,chFinalForecast,chTodaySP,chFilteredTotals,chDestinationRows,chDeadlineSummary,chOwnerForPrinter,chResponsible};', ctx);
+vm.runInContext(pure + ';this.rules={chDeadlineBucket,chDeadlineCounts,chDeadlineLabel,chDeadlinePortfolio,chCarteiraDias,chDeliveryDate,chCarteiraColeta_,chFinalForecast,chTodaySP,chFilteredTotals,chDestinationRows,chDeadlineSummary,chOwnerForPrinter,chResponsible};', ctx);
 const rules = ctx.rules;
 const stages = (p = '', r = '') => Array.from({ length: 12 }, () => ({ p, r, a: '', f: 'PCP' }));
 const target = deadline => ({ deadline, dates: Array(12).fill(deadline), next: deadline, nextStage: 3 });
@@ -24,7 +24,7 @@ test('faixas de prazo de coleta usam 25 dias, hoje SP e semanas de segunda a dom
   const today = '2026-11-24';
   for (const [deadline, expected] of [['2026-11-23', 'backlog'], ['2026-11-24', 'today'],
     ['2026-11-25', 'week'], ['2026-11-29', 'week'], ['2026-11-30', 'next'],
-    ['2026-12-06', 'next'], ['2026-12-07', '']]) {
+    ['2026-12-06', 'next'], ['2026-12-07', 'later']]) {
     const t = ticket('A', deadline, { eta: '2030-01-01', target: { ...target(deadline), next: '2026-11-01' } });
     assert.equal(rules.chDeadlineBucket(t, today), expected);
   }
@@ -39,24 +39,24 @@ test('faixas de prazo de coleta usam 25 dias, hoje SP e semanas de segunda a dom
 
 test('cancelamento ou coleta integral comprovada retiram o chamado das faixas, mesmo em trânsito', () => {
   const base = ticket('A', '2026-11-20');
-  assert.equal(rules.chDeadlineBucket({ ...base, status: 'CONCLUÍDO', closed: '2026-11-21' }, '2026-11-24'), 'backlog');
-  assert.equal(rules.chDeadlineBucket({ ...base, status: 'CANCELADO' }, '2026-11-24'), '');
-  assert.equal(rules.chDeadlineBucket({ ...base, canceled: '2026-11-23' }, '2026-11-24'), '');
+  assert.equal(rules.chDeadlineBucket({ ...base, status: 'CONCLUÍDO', closed: '2026-11-21' }, '2026-11-24'), 'closed');
+  assert.equal(rules.chDeadlineBucket({ ...base, status: 'CANCELADO' }, '2026-11-24'), 'canceled');
+  assert.equal(rules.chDeadlineBucket({ ...base, canceled: '2026-11-23' }, '2026-11-24'), 'canceled');
   assert.equal(rules.chDeadlineBucket({ ...base, delivered: '2026-11-23', totals: { ...base.totals, delivered: 5 } }, '2026-11-24'), 'backlog');
-  assert.equal(rules.chDeadlineBucket({ ...base, delivered: '2026-11-23', totals: { ...base.totals, delivered: 10 } }, '2026-11-24'), '');
-  assert.equal(rules.chDeadlineBucket({ ...base, pickDone: '2026-11-21' }, '2026-11-24'), '');
+  assert.equal(rules.chDeadlineBucket({ ...base, delivered: '2026-11-23', totals: { ...base.totals, delivered: 10 } }, '2026-11-24'), 'collected');
+  assert.equal(rules.chDeadlineBucket({ ...base, pickDone: '2026-11-21' }, '2026-11-24'), 'collected');
   assert.equal(rules.chDeadlineLabel({ ...base, pickDone: '2026-11-21' }, '2026-11-24'), 'Coletado');
   assert.equal(rules.chDeadlineBucket({ ...base, pickDone: '2026-11-25' }, '2026-11-24'), 'backlog');
-  assert.equal(rules.chDeadlineBucket({ ...base, evidenceStart:'2026-10-01', pickDone:'2026-10-20' }, '2026-11-24'), '');
+  assert.equal(rules.chDeadlineBucket({ ...base, evidenceStart:'2026-10-01', pickDone:'2026-10-20' }, '2026-11-24'), 'collected');
   assert.equal(rules.chDeadlineBucket({ ...base, okrRoutes:[{qty:5,pick:'2026-11-21'},{qty:5,pick:''}] }, '2026-11-24'), 'backlog');
-  assert.equal(rules.chDeadlineBucket({ ...base, okrRoutes:[{qty:5,pick:'2026-11-21'},{qty:5,pick:'2026-11-22'}] }, '2026-11-24'), '');
-  assert.equal(rules.chDeadlineBucket({ ...base, items:[{qty:10,collection:{date:'2026-11-21'}}] }, '2026-11-24'), '');
+  assert.equal(rules.chDeadlineBucket({ ...base, okrRoutes:[{qty:5,pick:'2026-11-21'},{qty:5,pick:'2026-11-22'}] }, '2026-11-24'), 'collected');
+  assert.equal(rules.chDeadlineBucket({ ...base, items:[{qty:10,collection:{date:'2026-11-21'}}] }, '2026-11-24'), 'collected');
   const routes = [{ qty: 5, delivery: '2026-11-21' }, { qty: 5, delivery: '' }];
   assert.equal(rules.chDeadlineBucket({ ...base, okrRoutes: routes }, '2026-11-24'), 'backlog');
-  assert.equal(rules.chDeadlineBucket({ ...base, okrRoutes: [routes[0], { qty: 5, delivery: '2026-11-23' }] }, '2026-11-24'), '');
+  assert.equal(rules.chDeadlineBucket({ ...base, okrRoutes: [routes[0], { qty: 5, delivery: '2026-11-23' }] }, '2026-11-24'), 'collected');
   assert.equal(rules.chDeliveryDate({ ...base, okrRoutes: [{ qty: 10, delivery: '2026-11-25' }] }, '2026-11-24'), '');
   assert.equal(rules.chDeliveryDate({ ...base, okrRoutes: [{ qty: 10, delivery: '2026-10-01' }] }, '2026-11-24'), '');
-  assert.equal(rules.chDeadlineBucket({ ...base, target: null }, '2026-11-24'), '');
+  assert.equal(rules.chDeadlineBucket({ ...base, target: null }, '2026-11-24'), 'noDue');
   assert.equal(rules.chDeadlineLabel({ ...base, target: null }, '2026-11-24'), 'Sem prazo');
 });
 
@@ -283,4 +283,12 @@ test('SLA e Real mostram apenas a data, inclusive em registros parciais',()=>{
  for(const s of cases)assert.match(h.ui.chSlaCell(s,'2026-12-14'),/>14\/12\/2026<\/span>/);
  assert.equal(h.ui.chRealEtapa({realPartial:'2026-12-14'}),'14/12/2026');
  assert.equal(h.ui.chRealEtapa({}),'');
+});
+test('prazo, sinal e filtro usam a coleta prevista por destino sem duplicar chamado',()=>{
+ const today='2026-11-24',g1=group('CD JDI','2026-11-23'),g2=group('CD FOR','2026-11-25');
+ const t=ticket('A','2026-11-25',{groups:[g1,g2],totals:{qty:20,coverage:Array(12).fill(0)}});
+ const p=rules.chDeadlinePortfolio([t],today);
+ assert.equal(p.counts.backlog,1);assert.equal(p.counts.week,1);
+ for(const row of p.all)assert.equal(rules.chCarteiraDias(row,today),row.cd==='CD JDI'?-1:1);
+ assert.equal(rules.chCarteiraDias({...t,closed:'2026-11-24'},'2026-12-03'),1);
 });
