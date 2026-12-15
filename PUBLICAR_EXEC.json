@@ -1,12 +1,12 @@
 {
-  "solicitado_em": "2026-12-11T13:40:36.353Z",
+  "solicitado_em": "2026-12-15T12:27:54.193Z",
   "autorizado": true,
   "commit_validado": "ba9201d6a929f29a640fc24a70f60e8d06f52f77",
   "versao_ativa_esperada": 208,
   "descricao_ativa_esperada": "Versão 208 - Auditoria filtrada no Sheets (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Autorizado por Leonardo: publicar somente a correção de prazos inválidos e do recorte de atraso no Funil, sem promover custos, OC ou qualquer outra mudança do DEV.",
-  "somente_inspecao": false,
+  "motivo": "Inspecionar a versão de produção antes de publicar as correções isoladas de Principal V2 autorizadas por Leonardo.",
+  "somente_inspecao": true,
   "titulo_versao": "Prazos e atrasos do Funil (Nardo)",
   "base_do_patch": "b7517e9fa8633fa893073ad6c37ab173ca98d574",
   "arquivos_do_patch": [
