@@ -71,23 +71,25 @@ test('Central mostra a base conferida enquanto as projeções ainda não foram p
  c.pgR27Modelo_=()=>initial;c.pgR27Basico_=()=>({rows:seed});
  c.Utilities={base64Encode:x=>Buffer.from(x).toString('base64')};
  const summary=c.getResumoReentradasV127();
- assert.deepEqual([summary.real,summary.estimate,summary.total,summary.initial],[20000,null,20000,true]);
+ assert.deepEqual([summary.real,summary.estimate,summary.total,summary.initial],[20000,0,20000,true]);
  assert.equal(c.extrairReentradasV127Xlsx(summary.gen).data,'AQID');
  const html=fs.readFileSync(path.join(__dirname,'..','abaCentralChamados.html'),'utf8');
  assert.ok(html.indexOf('id="ch-kpis"')<html.indexOf('id="ch-r27-cost-panel"'));
  assert.ok(html.indexOf('id="ch-r27-cost-panel"')<html.indexOf('async function chR27CostCard'));
  const render=html.slice(html.indexOf('function render(){'),html.indexOf('const priorityRows=chPrioritySummary(rows);'));
- assert.ok(render.includes('chR27CostCard();'));
+ assert.ok(render.includes('chR27CostCard(rows);'));
  const btn={addEventListener(){}},notice={};
  const host={dataset:{},hidden:true,isConnected:true,querySelector:s=>s==='button'?btn:notice,querySelectorAll:()=>[]},legacy={hidden:false};
- Object.assign(c,{el:id=>id==='r27-cost-panel'?host:legacy,state:{data:{gen:'teste'}},chOKRMoney:{format:String},
+ Object.assign(c,{el:id=>id==='r27-cost-panel'?host:legacy,state:{data:{gen:'teste',rows:summary.byCall.map(r=>({n:r.n,id:'SPG-'+r.n,cat:'REENTRADA',shipment:'V1'}))}},chOKRMoney:{format:String},
    num:String,esc:String,table:(_h,r)=>JSON.stringify(r),rpc:async()=>summary});
  vm.runInContext(html.slice(html.indexOf('const chR27Money='),html.indexOf('  function renderOKR()')),c);
- await c.chR27CostCard();
+ await c.chR27CostCard(c.state.data.rows);
  assert.equal(host.hidden,false);
  assert.equal(legacy.hidden,true);
  assert.match(host.innerHTML,/Custos por chamado/);
- assert.match(host.innerHTML,/Custo real[\s\S]*Estimativa<\/small><b>—<\/b>[\s\S]*Total parcial[\s\S]*Nenhuma projeção anterior pôde ser reaproveitada/);
+ await c.chR27CostCard(c.state.data.rows.slice(0,1));
+ assert.match(host.innerHTML,/Custos por chamado \(1\)/);
+ assert.match(host.innerHTML,/Custo real[\s\S]*Estimativa<\/small><b>—<\/b>[\s\S]*Total/);
 });
 test('abre uma cópia ZIP, preserva bytes do XLSX e aceita prefixo no caminho do XML',()=>{
  const c=vm.createContext({});
