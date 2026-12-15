@@ -1,12 +1,12 @@
 {
-  "solicitado_em": "2026-12-15T12:28:32.674Z",
+  "solicitado_em": "2026-12-15T20:58:17.438Z",
   "autorizado": true,
-  "commit_validado": "9cd5f32207d810e8b9ea5a3f328c319f8baf5094",
-  "versao_ativa_esperada": 211,
-  "descricao_ativa_esperada": "Versão 211 - Prazos e atrasos do Funil (Nardo)",
+  "commit_validado": "b99df8da377e03b69fd0634f343516ad13d57064",
+  "versao_ativa_esperada": 213,
+  "descricao_ativa_esperada": "Versão 213",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Leonardo autorizou publicar no /exec as correções do Principal V2: prazo de coleta do PCP no Giro, isolamento das OBS legadas e paridade do planejado de kit e Entrega TP. Nenhuma outra alteração, sem editar PCP nem observações.",
-  "somente_inspecao": false,
+  "motivo": "Conferência da implantação existente antes da publicação solicitada da coluna Dias.",
+  "somente_inspecao": true,
   "titulo_versao": "Coleta e observações do Principal V2 (Nardo)",
   "base_do_patch": "f71e26aa078e70a1bc9e9bbb42eb439846bfc308",
   "arquivos_do_patch": [
