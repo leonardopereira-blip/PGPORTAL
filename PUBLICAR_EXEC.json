@@ -1,16 +1,17 @@
 {
-  "solicitado_em": "2026-12-15T20:59:15.246Z",
+  "solicitado_em": "2026-12-15T21:10:00.986Z",
   "autorizado": true,
-  "commit_validado": "b99df8da377e03b69fd0634f343516ad13d57064",
-  "versao_ativa_esperada": 213,
-  "descricao_ativa_esperada": "Versão 213 - Coleta e observações do Principal V2 (Nardo)",
+  "commit_validado": "df9299484bb9f75973be5ffeedf522bc20f0b936",
+  "versao_ativa_esperada": 214,
+  "descricao_ativa_esperada": "Versão 214 - Situação e dias na carteira de Chamados (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Leonardo pediu publicar agora no /exec existente apenas as colunas Situação do prazo e Dias da carteira de Chamados. Sem regenerar os dados nem criar implantação.",
+  "motivo": "Leonardo pediu /exec: corrigir filtros, prazos e custos pendentes SPG de Reentradas, sem atualizar JSON nem criar link.",
   "somente_inspecao": false,
-  "titulo_versao": "Situação e dias na carteira de Chamados (Nardo)",
-  "base_do_patch": "5f8216974cdb050ed14d12ffcf4373e8cc175b90",
+  "titulo_versao": "Filtros e custos de Reentradas (Nardo)",
+  "base_do_patch": "282e4ee0e059c3fb409d2c163207939c16af5680",
   "arquivos_do_patch": [
-    "HTML:abaCentralChamados"
+    "HTML:abaCentralChamados",
+    "SERVER_JS:CustosReentradasV127"
   ],
   "testes_direcionados": 9,
   "modulos_exclusivos_dev": []
