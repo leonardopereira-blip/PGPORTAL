@@ -1,5 +1,5 @@
 {
-  "solicitado_em": "2026-12-15T20:58:47.372Z",
+  "solicitado_em": "2026-12-15T20:59:15.246Z",
   "autorizado": true,
   "commit_validado": "b99df8da377e03b69fd0634f343516ad13d57064",
   "versao_ativa_esperada": 213,
@@ -12,6 +12,6 @@
   "arquivos_do_patch": [
     "HTML:abaCentralChamados"
   ],
-  "testes_direcionados": 4,
+  "testes_direcionados": 9,
   "modulos_exclusivos_dev": []
 }
