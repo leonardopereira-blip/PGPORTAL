@@ -1,19 +1,18 @@
 {
-  "solicitado_em": "2026-12-15T12:27:54.193Z",
+  "solicitado_em": "2026-12-15T12:28:32.674Z",
   "autorizado": true,
-  "commit_validado": "ba9201d6a929f29a640fc24a70f60e8d06f52f77",
-  "versao_ativa_esperada": 208,
-  "descricao_ativa_esperada": "Versão 208 - Auditoria filtrada no Sheets (Nardo)",
+  "commit_validado": "9cd5f32207d810e8b9ea5a3f328c319f8baf5094",
+  "versao_ativa_esperada": 211,
+  "descricao_ativa_esperada": "Versão 211 - Prazos e atrasos do Funil (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Inspecionar a versão de produção antes de publicar as correções isoladas de Principal V2 autorizadas por Leonardo.",
-  "somente_inspecao": true,
-  "titulo_versao": "Prazos e atrasos do Funil (Nardo)",
-  "base_do_patch": "b7517e9fa8633fa893073ad6c37ab173ca98d574",
+  "motivo": "Leonardo autorizou publicar no /exec as correções do Principal V2: prazo de coleta do PCP no Giro, isolamento das OBS legadas e paridade do planejado de kit e Entrega TP. Nenhuma outra alteração, sem editar PCP nem observações.",
+  "somente_inspecao": false,
+  "titulo_versao": "Coleta e observações do Principal V2 (Nardo)",
+  "base_do_patch": "f71e26aa078e70a1bc9e9bbb42eb439846bfc308",
   "arquivos_do_patch": [
-    "HTML:Scripts_Globais_2"
+    "HTML:Scripts_Globais_2",
+    "HTML:Scripts_Giro_Registro"
   ],
   "testes_direcionados": 9,
-  "modulos_exclusivos_dev": [
-    "SERVER_JS:CustosReentradasV127"
-  ]
+  "modulos_exclusivos_dev": []
 }
