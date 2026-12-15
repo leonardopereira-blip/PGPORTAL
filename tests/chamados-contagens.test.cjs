@@ -10,6 +10,7 @@ const ui=html.slice(html.indexOf('const chOKRCriteria='),html.indexOf('const chS
 const ctx=vm.createContext({
   state:{r27Mode:'legacy',view:'okr'},
   chR27OKRCost:()=> '—',
+  chR27CostSet:()=>({valued:0}),
   num:value=>new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1}).format(value),
   esc:value=>String(value==null?'':value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 });
