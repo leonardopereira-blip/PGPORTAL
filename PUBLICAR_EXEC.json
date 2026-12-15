@@ -1,18 +1,17 @@
 {
-  "solicitado_em": "2026-12-15T20:58:17.438Z",
+  "solicitado_em": "2026-12-15T20:58:47.372Z",
   "autorizado": true,
   "commit_validado": "b99df8da377e03b69fd0634f343516ad13d57064",
   "versao_ativa_esperada": 213,
-  "descricao_ativa_esperada": "Versão 213",
+  "descricao_ativa_esperada": "Versão 213 - Coleta e observações do Principal V2 (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Conferência da implantação existente antes da publicação solicitada da coluna Dias.",
-  "somente_inspecao": true,
-  "titulo_versao": "Coleta e observações do Principal V2 (Nardo)",
-  "base_do_patch": "f71e26aa078e70a1bc9e9bbb42eb439846bfc308",
+  "motivo": "Leonardo pediu publicar agora no /exec existente apenas as colunas Situação do prazo e Dias da carteira de Chamados. Sem regenerar os dados nem criar implantação.",
+  "somente_inspecao": false,
+  "titulo_versao": "Situação e dias na carteira de Chamados (Nardo)",
+  "base_do_patch": "5f8216974cdb050ed14d12ffcf4373e8cc175b90",
   "arquivos_do_patch": [
-    "HTML:Scripts_Globais_2",
-    "HTML:Scripts_Giro_Registro"
+    "HTML:abaCentralChamados"
   ],
-  "testes_direcionados": 9,
+  "testes_direcionados": 4,
   "modulos_exclusivos_dev": []
 }
