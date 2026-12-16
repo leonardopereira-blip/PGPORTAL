@@ -706,4 +706,3 @@ function pgR27Compose_(seed, approved, tickets, estimate, ocSpg={accepted:new Ma
  if(real===null||!Number.isSafeInteger(real+est))throw Error('Total fora da faixa monetária.');
  return {rows,real,estimate:est,total:real+est,ocRev:PG_R27_OC_REV,ocCalls:oc.applied.size,ocCents:oc.addCents,byCall:pgR27PorChamado_(oc.moneyRows,byEstimate,pending,real),validatedCalls:includedCalls.size,estimatedCalls:projected,pendingCalls:pending.size,adopted};
 }
-

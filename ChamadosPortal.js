@@ -513,7 +513,8 @@ function getDetalheChamadoPortal(id,gen) {
   if(!file)throw new Error('Chamado não localizado nesta geração.');
   const t=pgChJsonRead_(file)[id];
   if(!t || t.id!==id)throw new Error('Detalhe inválido. Atualize a lista.');
-  pgChAplicarColetasDetalhe_(t,pgChColetasManuais_());
+  try{pgChAplicarColetasDetalhe_(t,pgChColetasManuais_());}
+  catch(e){console.warn('[CH JSON] coletas manuais do detalhe indisponíveis: '+String(e.message||e));}
   if(typeof pgChSlaArquivo_==='function')for(const it of t.items||[]){
     const d=pgChSlaArquivo_(it.stages,pgChData_(t.evidenceStart||t.created));
     if(d){it.stages[0].slaPartial=d;it.stages[0].slaSource=PG_CH_SLA_ARQUIVO;}
@@ -524,7 +525,10 @@ function getDetalheChamadoPortal(id,gen) {
   if(t.legacy&&(!t.brand||!t.shipment||!t.cat||t.cat==='SEM CATEGORIA'))pgChCompletarIdentidadePainel_(t,pgChIdentidadeSPG_(pgChSpgParaLeitura_()));
   if(cached&&!t.legacy)pgChAplicarCustoTotalConfirmado_(t,pgChCustosTotaisConfirmados_());
   if(!t.graficasPainel&&t.panel?.length)pgChCompletarGraficasPainel_(t,pgChIndiceGraficasPainel_(t.panel.map(r=>({...r,n:t.n}))));
-  const history=pgChEventos_(id);console.log('[CH JSON] detalhe ms='+(Date.now()-start));
+  let history=[];
+  try{history=pgChEventos_(id);}
+  catch(e){console.warn('[CH JSON] histórico do detalhe indisponível: '+String(e.message||e));}
+  console.log('[CH JSON] detalhe ms='+(Date.now()-start));
   return {ticket:t,history};
 }
 function salvarTratativaChamadoPortal(id,state,note,base,event) {
