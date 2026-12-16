@@ -60,10 +60,8 @@ function pgChLerCadastroPorLinha_(id,tab,def,key){
  let reason='';
  for(let attempt=0;attempt<3;attempt++){
   const before=file.getLastUpdated().getTime();
-  const cap=Sheets.Spreadsheets.get(id,{fields:'sheets(properties(sheetId,gridProperties(rowCount,columnCount))'}),
-    grid=(cap.sheets||[]).find(s=>s.properties?.sheetId===def.gid)?.properties?.gridProperties;
-  if(!grid?.rowCount||!grid?.columnCount)throw Error('Dimensões ausentes em '+def.sheet);
-  const result=Sheets.Spreadsheets.Values.get(id,tab+'A'+def.header+':'+pgChLetra_(grid.columnCount)+grid.rowCount,
+  // Linha inicial até o fim da aba. A resposta contém os limites reais com dados.
+  const result=Sheets.Spreadsheets.Values.get(id,tab+'A'+def.header+':'+(key==='spg'?'BQ':'DD'),
     {majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
   const data=result.values||[],head=data[0]||[],after=file.getLastUpdated().getTime();
   if(before!==after){reason='versão da fonte mudou durante a leitura';continue;}
