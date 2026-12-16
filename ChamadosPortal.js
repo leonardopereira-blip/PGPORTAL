@@ -374,7 +374,13 @@ function getChamadosPortal(atualizar) {
   pgChAplicarColetasResumo_(s,pgChColetasManuais_());
   // Corrige também JSONs já publicados, sem exigir nova geração.
   const spg=pgChSpgParaLeitura_(),confirmed=pgChCustosTotaisConfirmados_(spg),identidades=pgChIdentidadeSPG_(spg);
+  let graficas=new Map();
+  if((s.rows||[]).some(t=>(t.groups||[]).some(g=>!g.printer)&&!t.graficasPainel)){
+    try{graficas=pgChIndiceGraficasPainel_(pgChLerFonte_('panel').rows);}
+    catch(e){console.warn('[CH GRAFICAS] Painel indisponível: '+String(e.message||e));}
+  }
   for(const t of s.rows||[]){
+    pgChCompletarGraficasPainel_(t,graficas);
     pgChCompletarIdentidadePainel_(t,identidades);
     pgChAplicarCustoTotalConfirmado_(t,confirmed);
     if(typeof pgChSlaRecuperarSnapshot_==='function')pgChSlaRecuperarSnapshot_(t);
@@ -436,6 +442,7 @@ function getDetalheChamadoPortal(id,gen) {
   const cached=Array.isArray(t.ocValues)&&(!t.ocValues.some(o=>!o.estimated&&o.centavos>0)||t.ocValues.some(o=>o.estimated));
   if(t.legacy&&(!t.brand||!t.shipment||!t.cat||t.cat==='SEM CATEGORIA'))pgChCompletarIdentidadePainel_(t,pgChIdentidadeSPG_(pgChSpgParaLeitura_()));
   if(cached&&!t.legacy)pgChAplicarCustoTotalConfirmado_(t,pgChCustosTotaisConfirmados_());
+  if(!t.graficasPainel&&t.panel?.length)pgChCompletarGraficasPainel_(t,pgChIndiceGraficasPainel_(t.panel.map(r=>({...r,n:t.n}))));
   const history=pgChEventos_(id);console.log('[CH JSON] detalhe ms='+(Date.now()-start));
   return {ticket:t,history};
 }

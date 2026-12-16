@@ -325,6 +325,33 @@ function pgChCompletarIdentidadePainel_(t,identidades){
  if(!cat||cat==='SEM CATEGORIA')t.cat=v.cat;
  return t;
 }
+function pgChIndiceGraficasPainel_(rows){
+ const out=new Map();
+ for(const r of rows||[]){
+  const n=pgChNumero_(r.n),cd=pgChCDNome_(r.cd),printer=pgChGrafNome_(r.printer);
+  if(!/^\d+$/.test(n)||!cd||!printer||/^(?:-|A DEFINIR|SEM GRAFICA|N\/A)$/.test(pgChNormal_(printer))||/CANCEL/.test(pgChNormal_(r.status)))continue;
+  if(!out.has(n))out.set(n,new Map());
+  const byCD=out.get(n);
+  if(!byCD.has(cd))byCD.set(cd,[]);
+  const names=byCD.get(cd);
+  if(!names.some(v=>pgChGraf_(v)===pgChGraf_(printer)))names.push(printer);
+ }
+ return out;
+}
+function pgChCompletarGraficasPainel_(t,indice,previous){
+ const routes=(t.groups||t.items||[]),byCD=indice.get(pgChNumero_(t.n));
+ const confirmed=new Set(routes.filter(g=>pgChTexto_(g.printer)).map(g=>pgChCDNome_(g.cd)));
+ const rec={};
+ for(const g of routes){
+  const cd=pgChCDNome_(g.cd);
+  if(!cd||confirmed.has(cd))continue;
+  const recorded=previous?.graficasPainel?.[cd]||t.graficasPainel?.[cd],fallback=byCD?.get(cd);
+  const names=recorded?.length?recorded:fallback;
+  if(names?.length)rec[cd]=names;
+ }
+ if(Object.keys(rec).length)t.graficasPainel=rec;else delete t.graficasPainel;
+ return t;
+}
 function pgChSelecionarFontes_(spg,panel){
  const original=spg||[],historical=pgChImportarPainelSetembro_(original,panel);
  const bySpg=new Map(),byPanel=new Map(),selected=[];
