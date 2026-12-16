@@ -1,8 +1,8 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-16T11:03:53.627Z",
+  "lido_em": "2026-12-16T11:04:23.172Z",
   "files": {
-    "HTML:abaCentralChamados": "42e0eea3cd0886f41c4ecce36b26a5f240a9cdeaab7563524fca0375a7b3b0f9",
+    "HTML:abaCentralChamados": "87a2d39c7bbb0d05c95f46c773a57ee087d010aeb71dc429229791ece76445b0",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
     "HTML:abaEficiencia": "a5df9b99b8e577f4a2d6e1cef61c2cdeec41dc4e4a6e24e88337103a3795ad95",
     "HTML:abaEntregasCD": "206136bbbca698c81af3a6fff65687fa3cbc2513f8ccbc80770535819601e623",
@@ -40,8 +40,8 @@
     "SERVER_JS:ChamadosFinanceiro": "3fef140f7cbcde041176c5b691e06db44fdcb9516448c013b54f52d21a8bdc7e",
     "SERVER_JS:ChamadosFontes": "277f32ebd3bd293bc2ac937a36c247d3a698de755a2c8b4990ca361fbc1cc7f6",
     "SERVER_JS:ChamadosIndicadores": "57cad191243a81418eb4efb0e4eaf646d7f3e2afeb544df86e898a54fce8e4c0",
-    "SERVER_JS:ChamadosModelo": "ba91ac8a446f303d75b875267762dd2fbe8c52d4d8d8256895b4598e4b7c8d1a",
-    "SERVER_JS:ChamadosPortal": "541b57d60fde06040295979ad844d615b4cb677cedeb755f72479b85c917c38f",
+    "SERVER_JS:ChamadosModelo": "edb8e968ed1a06902f4d46c6907d7def6736f5c1d9ae9584ac0d897a5f0cc0f0",
+    "SERVER_JS:ChamadosPortal": "6755bae8221df28437a0c269d6b12e7df7034b85518a74f0e1e15ad853104e08",
     "HTML:Cockpit": "a65c8dfabf5de840075f985dabae4b3096b8fc4e1ecec6f92c2e7ce676063f12",
     "SERVER_JS:Code": "09ea6c0c6577a06eb15886493e3885174a3f61e1ac32a9ae2fd1495933117e4e",
     "SERVER_JS:Código": "74cbcdb7ae26466a909fa5fa6deba2d3c41a24bb9a5972f71d5f46afa67fb0f8",
