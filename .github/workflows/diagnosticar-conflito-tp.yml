@@ -40,7 +40,7 @@ jobs:
           NODE
       - name: Ler Google e produzir comparacao sem gravar no Apps Script
         env:
-          SNAPSHOT: ${{ runner.temp }}/Scripts_Eventos_TP.Google.html
+          SNAPSHOT: ${{ runner.temp }}/ChamadosPortal.Google.js
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
@@ -80,10 +80,10 @@ jobs:
             }
           }
           const remotos=await clasp.files.fetchRemote();
-          const remote=remotos.find(f=>f.type==='HTML'&&f.remotePath==='Scripts_Eventos_TP');
+          const remote=remotos.find(f=>f.type==='SERVER_JS'&&f.remotePath==='ChamadosPortal');
           if(!remote)throw Error('Arquivo nao encontrado no Google');
           const normal=s=>String(s||'').replace(/\r\n/g,'\n');
-          const local=normal(fs.readFileSync('Scripts_Eventos_TP.html','utf8'));
+          const local=normal(fs.readFileSync('ChamadosPortal.js','utf8'));
           const google=normal(remote.source);
           fs.writeFileSync(process.env.SNAPSHOT,google,'utf8');
           const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -100,7 +100,7 @@ jobs:
           NODE
       - uses: actions/upload-artifact@v4
         with:
-          name: snapshot-google-scripts-eventos-tp
+          name: snapshot-google-chamados-portal
           path: ${{ runner.temp }}/Scripts_Eventos_TP.Google.html
           retention-days: 3
       - name: Remover credencial
