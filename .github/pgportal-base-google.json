@@ -1,6 +1,6 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-16T11:46:08.293Z",
+  "lido_em": "2026-12-16T11:46:26.993Z",
   "files": {
     "HTML:abaCentralChamados": "e95fad61f0b365090f628ed657417f12e05fae0318f40b4029394d7176f75930",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
@@ -41,7 +41,7 @@
     "SERVER_JS:ChamadosFontes": "277f32ebd3bd293bc2ac937a36c247d3a698de755a2c8b4990ca361fbc1cc7f6",
     "SERVER_JS:ChamadosIndicadores": "57cad191243a81418eb4efb0e4eaf646d7f3e2afeb544df86e898a54fce8e4c0",
     "SERVER_JS:ChamadosModelo": "edb8e968ed1a06902f4d46c6907d7def6736f5c1d9ae9584ac0d897a5f0cc0f0",
-    "SERVER_JS:ChamadosPortal": "fcccb601369af26e491046098b331d03c1e0051ac85319ad574313e2de0fe355",
+    "SERVER_JS:ChamadosPortal": "3cca23d21b60bf9ba9d893a309215c2f87c3c99e32ad7c2a250fc1eb63ed701a",
     "HTML:Cockpit": "a65c8dfabf5de840075f985dabae4b3096b8fc4e1ecec6f92c2e7ce676063f12",
     "SERVER_JS:Code": "09ea6c0c6577a06eb15886493e3885174a3f61e1ac32a9ae2fd1495933117e4e",
     "SERVER_JS:Código": "74cbcdb7ae26466a909fa5fa6deba2d3c41a24bb9a5972f71d5f46afa67fb0f8",
