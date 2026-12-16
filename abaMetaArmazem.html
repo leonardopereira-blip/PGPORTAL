@@ -169,6 +169,7 @@
     </div>
   </div>
   <div id="maAviso" class="hidden text-xs bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-900"></div>
+  <div id="maMetasV2" hidden class="ma-card px-4 py-3 text-xs font-semibold"></div>
   <div id="maKPIs" class="grid grid-cols-2 xl:grid-cols-4 gap-3"></div>
 
   <div class="ma-card p-5 overflow-hidden" id="maGraficoAderenciaWrap">
@@ -356,6 +357,26 @@
   var META_WAYS = '2026-11-30';
   var META_GEE = '2026-11-12';
   var META_SAS_BRADESCO = '2026-10-26';
+  var PUPV='SAS PUPV';
+  var METAS_V2={pupv:'2027-01-27',ways:'2027-03-19',demais:'2027-02-22'};
+  function ehV2(l){return normal(l.ENVIO||l.Envio)==='V2';}
+  function seriePUPV(l){
+    var bruto=l.serie_corrigida||(typeof window.pgSerieCorrigidaFunil==='function'?window.pgSerieCorrigidaFunil(l):
+      l['SÉRIE']||l['Série']||l.SERIE||l['SÉRIES']);
+    var partes=Array.from(new Set(normal(bruto).split(/[;|]/).map(function(v){
+      return v.trim().replace(/^PRE[\s–—-]+/,'PRE-').replace(/^PRE-VESTIBULAR$/,'PRE-VEST');
+    }).filter(Boolean)));
+    return partes.length>0&&partes.every(function(v){return v==='PRE-UNI'||v==='PRE-VEST';})?
+      ['PRE-UNI','PRE-VEST'].filter(function(v){return partes.includes(v);}).join('; '):'';
+  }
+  function sasPUPV(l,marca){return ehV2(l)&&marca==='SAS'?seriePUPV(l):'';}
+  window.pgMAMetaV2DaLinha=function(l){
+    if(!l||!ehV2(l))return null;
+    var marca=normal(l.MARCA_FINAL||l.UNIDADE||l.MARCA);
+    var pupv=sasPUPV(l,marca);
+    return {prazo:pupv?METAS_V2.pupv:marca==='WAYS'?METAS_V2.ways:METAS_V2.demais,
+      marca:pupv?PUPV:marca,seriePUPV:pupv};
+  };
   function metaOriginal(marca){
     if(marca==='GEE'||marca==='GEEKIE')return META_GEE;
     if(/^SAS[\s_-]*BRADESCO$/.test(marca))return META_SAS_BRADESCO;
@@ -491,6 +512,7 @@
     return Math.min(1,uteis/rateio.dias);
   }
   function posiRegra(l) {
+    if(ehV2(l))return null; // combinados históricos não se aplicam ao novo envio
     var marca=normal(l.MARCA_FINAL || l.UNIDADE || l.MARCA);
     if(l._PG_MA&&l._PG_MA.agrupado){
       var regrasGrupo=l._PG_MA.linhas.flatMap(function(r){return posiRegra(r)||[];});
@@ -709,7 +731,10 @@
     }
     var marca=normal(l.MARCA_FINAL||l.UNIDADE||l.MARCA),grafica=normal(l.GRAFICA_FINAL||l['GRÁFICA']||l.GRAFICA);
     var avaliacaoSim=normal(l.AVALIACAO||l.Avaliacao)==='SIM';
-    var alvo=avaliacaoSim?META_AVALIACAO:metaOriginal(marca),cd=normal(l.CD_FINAL||l['CD DESTINO']);
+    var v2=window.pgMAMetaV2DaLinha(l),cd=normal(l.CD_FINAL||l['CD DESTINO']);
+    if(v2)return {avaliacaoSim:avaliacaoSim,alvo:v2.prazo,posiPropria:grafica==='POSIGRAF'&&cd==='POSIGRAF',
+      dataAcordada:'',elegivel:false,metaAplicada:v2.prazo};
+    var alvo=avaliacaoSim?META_AVALIACAO:metaOriginal(marca);
     if(!avaliacaoSim&&alvo===META&&grafica==='LEOGRAF'&&normal(l.UNIDADE)==='EI')alvo=META_LEOGRAF_EI;
     var posiPropria=grafica==='POSIGRAF'&&cd==='POSIGRAF',regras=posiPropria?posiRegra(l):null;
     var dataAcordada=(regras||[]).reduce(function(ultima,r){return r.datas.reduce(function(a,d){return d>a?d:a;},ultima);},'');
@@ -774,7 +799,8 @@
       var total=volume(l.TIRAGEM),marca=normal(l.MARCA_FINAL||l.UNIDADE||l.MARCA);
       if(!total||!marca)return null;
       var grafica=normal(l.GRAFICA_FINAL||l['GRÁFICA']||l.GRAFICA)||'NÃO INFORMADA';
-      var s=serieDaLinha(l),conciliacao=l._PG_MA;
+      var v2=window.pgMAMetaV2DaLinha(l);
+      var s=v2&&v2.seriePUPV||serieDaLinha(l),conciliacao=l._PG_MA;
       var campo=function(n){return window.pgCampoColeta?window.pgCampoColeta(l,n):l[n];};
       var linhasOrigem=conciliacao?conciliacao.linhas:[l];
       var prazosOrigem=linhasOrigem.map(function(r){return prazoDaLinha(r,cenario);});
@@ -904,7 +930,7 @@
         realizadoTem?(pendentePlanejado>0?'Entrega TP + (re)plan':'Entrega TP'):
         (pendentePlanejado>0&&rateioAplicado?'(re)plan':'Sem previsão');
       return {
-        marca:marca,serie:s,grafica:grafica,segmento:normal(l.SEGMENTO),tipo:normal(l.TIPO),avaliacao:avaliacaoSim?'Sim':'Não',
+        marca:v2?v2.marca:marca,serie:s,grafica:grafica,envio:ehV2(l)?'V2':normal(l.ENVIO||l.Envio),segmento:normal(l.SEGMENTO),tipo:normal(l.TIPO),avaliacao:avaliacaoSim?'Sim':'Não',
         total:total,previsto:previsto,pos:pos,semData:semData,real:real,realTem:realTem,
         realCD:realizado,realCDTem:realizadoTem,dtRealCD:dtEntregaTP,
         realizado:realizado,realizadoTem:realizadoTem,coletadaBruta:coletadaBruta,dtEntregaTP:dtEntregaTP,eventosReal:eventosReal,
@@ -1494,7 +1520,7 @@
   function barras(s,label,items){
     if(!s.total)return '<p class="text-sm text-slate-400">Sem volume para esta seleção.</p>';
     var ok=100*s.previsto/s.total,depois=100*s.pos/s.total;
-    var ways=(items||[]).some(function(l){return l.marca==='WAYS';});
+    var ways=(items||[]).filter(function(l){return l.marca==='WAYS';});
     return '<div><div class="flex items-center justify-between gap-2 text-[11px] mb-2">'+
       '<b class="ma-dist-name" title="'+escapeHTML(label)+'">'+escapeHTML(label)+'</b>'+
       '<b class="shrink-0" title="'+escapeHTML(detalhePercentualMeta(Object.assign({itens:items},s)))+'">'+pct(s.previsto,s.total)+'</b></div>'+
@@ -1504,7 +1530,7 @@
       '<div class="text-[10px] mt-1 leading-relaxed" style="color:#61738d">'+
       'Dentro da meta: <b>'+fmt(s.previsto,true)+'</b> · Fora: <b>'+fmt(s.pos,true)+'</b>'+
       (s.semData?' · Sem data planejada: <b>'+fmt(s.semData,true)+'</b>':'')+'</div>'+
-      (ways?'<div class="ma-dist-dates">WAYS: meta original 30/11/2026.</div>':'')+
+      (ways.length?'<div class="ma-dist-dates">WAYS: '+escapeHTML(textoDatas(ways))+'.</div>':'')+
       (estado.cenario==='com'&&s.excecao>0?'<div class="ma-dist-dates">Dentro do prazo combinado: <b>'+fmt(s.excecao,true)+'</b></div>':'')+'</div>';
   }
   function distribuicao(items,campo,destino){
@@ -2158,7 +2184,7 @@
       ctx.fillText((coletas?'Coletas':realizado?'Entregas':'Previsão Armazém')+' · '+m.nomeModo,16,29);
       ctx.font='11px Poppins, sans-serif';
       ctx.fillText((coletas?'Coleta TP até hoje / tiragem total CD':realizado?'Entrega TP até hoje / tiragem total CD':'Real + previsão')+'  |  '+(estado.cenario==='com'?'Combinado Posi não fere a meta':'Combinado Posi Fere a Meta')+
-        '  |  15/10 · SAS Bradesco 26/10 · GEE 12/11 · WAYS 30/11',16,51);
+        '  |  '+textoDatas(window.pgMAUltimosItens||[]),16,51);
       ctx.fillStyle=headerBg;ctx.fillRect(0,top,w,head);
       ctx.fillStyle=headerText;ctx.font='bold 12px Poppins, sans-serif';ctx.fillText(m.rotuloLinha,5,top+27,first-9);
       function corta(v,max){var chars=Array.from(String(v));return chars.length>max?chars.slice(0,max-1).join('')+'…':chars.join('');}
@@ -2221,7 +2247,7 @@
   function grupos(items, agrupar, cenario) {
     var por={};
     items.forEach(function(l){
-      var nome=agrupar==='serie'?l.serie:agrupar==='grafica'?l.grafica:
+      var nome=agrupar==='serie'?(l.marca===PUPV?PUPV+' · '+l.serie:l.serie):agrupar==='grafica'?l.grafica:
         agrupar==='marcaSerie'?l.marca+' · '+l.serie:agrupar==='graficaMarca'?l.grafica+' · '+l.marca:l.marca;
       var grupo=cenario==='com'?(l.posi?'Posigraf — prazo combinado':'Demais itens — meta original'):'';
       var key=grupo+'|'+nome;
@@ -2241,8 +2267,9 @@
     var aviso=document.getElementById('maAviso'),resultado;
     if(!aviso)return;
     try{resultado=obterVisaoMetaArmazem(null,atualizarFiltroTipoMaterial);}catch(erro){
+      var metasV2Erro=document.getElementById('maMetasV2');if(metasV2Erro)metasV2Erro.hidden=true;
       window.pgMAVisaoAtual=null;window.pgMAUltimosItens=[];window.pgMAMatrizSnapshot=null;window.pgMAMatrizesSnapshot=null;
-      ['maKPIs','maGraficoAderencia','maMatriz','maMatrizRealizado','maMatrizColetas','maTabela','maComparativo',
+      ['maMetasV2','maKPIs','maGraficoAderencia','maMatriz','maMatrizRealizado','maMatrizColetas','maTabela','maComparativo',
         'maBarrasGrafica','maBarrasMarca','maBarrasSerie','maLegendaPrazos','maComparativoNota','maContagem']
         .forEach(function(id){var e=document.getElementById(id);if(e)e.innerHTML='';});
       aviso.classList.remove('hidden');aviso.textContent='Não foi possível conciliar a visão: '+erro.message;return;
@@ -2268,6 +2295,12 @@
     window.pgMAUltimosItens=resultado.itens;
     items=resultado.itens;
     var total=resultado.total;
+    var metasV2=document.getElementById('maMetasV2');
+    if(metasV2){
+      metasV2.hidden=!items.some(function(i){return i.envio==='V2';});
+      metasV2.textContent=metasV2.hidden?'':'Metas do V2: SAS PUPV '+fmtPrazo(METAS_V2.pupv)+
+        ' · WAYS '+fmtPrazo(METAS_V2.ways)+' · Demais materiais '+fmtPrazo(METAS_V2.demais);
+    }
     var missing=items.filter(function(l){return l.semData>0;}).length;
     aviso.classList.toggle('hidden',!missing);
     var parcial=items.filter(function(l){return l.conciliacao&&l.conciliacao.filtroParcial;}).length;

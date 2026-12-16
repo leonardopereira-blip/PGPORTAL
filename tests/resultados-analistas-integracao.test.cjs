@@ -174,3 +174,43 @@ test('Planilha analítica usa as linhas V1 exatas, fecha por analista e não exp
   assert.deepEqual(server.pgRAChecarExportacaoMeta_(recorte),recorte);
   assert.equal(exportar({time:'OUTRO TIME'}).linhas.length,0);
 });
+
+test('Meta Armazém V2 separa SAS PUPV por série sem mudar WAYS ou SAS de V1',()=>{
+  const casos=[
+    ['SAS','PRE-UNI','V2','2027-01-27','SAS PUPV','PRE-UNI'],
+    ['SAS','PRE-UNI; PRE-VEST','V2','2027-01-27','SAS PUPV','PRE-UNI; PRE-VEST'],
+    ['SAS','PRE-VEST','V2','2027-01-27','SAS PUPV','PRE-VEST'],
+    ['SAS',' Pré-vest | Pré-uni ','V2','2027-01-27','SAS PUPV','PRE-UNI; PRE-VEST'],
+    ['SAS','PRE-VEST; 9º ANO','V2','2027-02-22','SAS','VARIOS'],
+    ['SAS','3ª SERIE','V2','2027-02-22','SAS','3ª SERIE'],
+    ['WAYS','PRE-VEST','V2','2027-03-19','WAYS','PRE-VEST'],
+    ['COC','PRE-UNI','V2','2027-02-22','COC','PRE-UNI'],
+    ['SAS BRADESCO','PRE-UNI','V2','2027-02-22','SAS BRADESCO','PRE-UNI'],
+    ['SAS','PRE-VEST','V1','2026-10-15','SAS','PRE-VEST'],
+    ['WAYS','1º ANO','V1','2026-11-30','WAYS','1º ANO']];
+  const rows=casos.map(([marca,serie,envio],i)=>row(800+i,{
+    MARCA_FINAL:marca,UNIDADE:marca,SKU:'META-'+i,SKU_REAL:'META-'+i,
+    ENVIO:envio,'SÉRIE':serie,serie_corrigida:serie,AVALIACAO:envio==='V2'?'SIM':'NAO',
+    TIRAGEM:100,'TIRAGEM COLETADA':0,Entrega_TP:'',[REPLAN]:envio==='V2'?'2027-02-01':'2026-10-22'
+  }));
+  const {w}=portal(rows,[],{today:'2026-12-16'});
+  const itens=w.pgMAObterItens({cenario:'com'});
+  const alternativo=w.pgMAObterItens({cenario:'sem'});
+  assert.equal(itens.length,casos.length);
+  casos.forEach(([, ,envio,prazo,marca,serie],i)=>{
+    const item=itens.find(x=>x.linha.SKU==='META-'+i);
+    assert.equal(item.metaAplicada,prazo);
+    assert.equal(item.marca,marca);
+    assert.equal(item.serie,serie);
+    assert.equal(w.pgMAMetaAplicadaDaLinha(rows[i]),prazo);
+    assert.equal(w.pgValorFiltroProducao(rows[i],'Marca'),marca);
+    assert.deepEqual(plain(w.pgMAMetasPossiveisDaLinha(rows[i])),[prazo]);
+    if(envio==='V2'){
+      const sem=alternativo.find(x=>x.linha.SKU==='META-'+i);
+      assert.equal(sem.metaAplicada,prazo);
+      assert.equal(item.previsto,marca==='SAS PUPV'?0:100);
+    }
+  });
+  assert.equal(w.pgMAObterVisaoV1().total.total,200);
+  assert.equal(rows[0].MARCA_FINAL,'SAS','separação sem editar a fonte');
+});

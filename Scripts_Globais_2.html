@@ -937,6 +937,10 @@ window.pgAnexarDadosDashboard = function(fatia) {
         if (categoria === 'Meta Aplicada') return typeof window.pgMAMetaAplicadaDaLinha === 'function'
             ? window.pgMAMetaAplicadaDaLinha(l) : '';
         if (categoria === 'Gráfica') { const v=l.GRAFICA_FINAL || l['GRÁFICA'] || l.GRAFICA || ''; return /^(?:ACABADORA)?(?:FEL[KC](?:MANUSEIOLTDA|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS)?|TRATTO(?:FEL[KC])?)$/.test(String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,''))?'TRATTO':v; }
+        if (categoria === 'Marca' && typeof window.pgMAMetaV2DaLinha === 'function') {
+            const marcaV2 = window.pgMAMetaV2DaLinha(l);
+            if (marcaV2 && marcaV2.seriePUPV) return marcaV2.marca;
+        }
         if (categoria === 'Tipo') return window.pgTipoMaterialProducao(l);
         if (categoria === 'Série') return typeof window.pgSerieCorrigidaFunil === 'function'
             ? window.pgSerieCorrigidaFunil(l) : (l.serie_corrigida || l['SÉRIE'] || l.SERIE || '');
@@ -5067,8 +5071,10 @@ function processarMetaCD() {
             let isAcabadora = window.pgEhFonteAcabadora(l);
             
             let metaStr = "";
+            const metaV2 = tipoMeta === "ARMAZEM" && typeof window.pgMAMetaV2DaLinha === 'function' &&
+                window.pgMAMetaV2DaLinha(l);
             if (tipoMeta === "ARMAZEM") {
-                metaStr = isAcabadora ? (l[7] || l["META ARMAZÉM"]) : (l[46] || l["META DE ENTREGA NO CD"]);
+                metaStr = metaV2 ? metaV2.prazo : isAcabadora ? (l[7] || l["META ARMAZÉM"]) : (l[46] || l["META DE ENTREGA NO CD"]);
             } else {
                 metaStr = isAcabadora ? (l[49] || l["DATA LIMITE DE COLETA"]) : (l[90] || l["DATA LIMITE DE COLETA"]);
             }
@@ -5078,7 +5084,7 @@ function processarMetaCD() {
 
             // Extrair Gráfica e CD
             let g = l["GRÁFICA"]||"N/A"; 
-            let m = l["UNIDADE"]||"N/A"; 
+            let m = metaV2 && metaV2.marca === 'SAS PUPV' ? metaV2.marca : l["UNIDADE"]||"N/A";
             let cd = l["CD DESTINO"]||l[9]||"N/A";
             let sku = l["SKU"]||"-"; 
             let op = l["OP"]||"-"; 
