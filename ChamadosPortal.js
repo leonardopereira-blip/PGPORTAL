@@ -327,13 +327,51 @@ function pgChEventos_(id) {
   return sheet.getRange(2,1,sheet.getLastRow()-1,7).getDisplayValues()
     .filter(r=>!id || r[0]===id).map(r=>({ticket:r[0],event:r[1],at:r[2],user:r[3],state:r[4],note:r[5],base:r[6]}));
 }
+// Um total concluído no SPG pertence ao chamado inteiro, não a cada destino.
+function pgChCustosTotaisConfirmados_(rows){
+  const out=new Map(), grouped=new Map(), owners=new Map();
+  try{
+    if(!rows)rows=pgChLerFonte_('spg').rows;
+    for(const r of rows){
+      const n=pgR27OperationalId_(r.n),id=String(r.id||'').trim().toLowerCase();
+      if(!n||pgChData_(r.canceled)||/CANCEL/.test(pgR27Norm_(r.status)))continue;
+      const refs=[...new Set(String(r.oc||'').match(/\b\d{4,}\b/g)||[])].sort();
+      for(const ref of refs){
+        if(!owners.has(ref))owners.set(ref,new Set());
+        owners.get(ref).add(n+'|'+id+'|'+pgR27Norm_(r.edition)+'|'+pgR27Norm_(r.cat));
+      }
+      if(!grouped.has(n))grouped.set(n,[]);
+      grouped.get(n).push({id,refs,cents:pgChOCCentavos_(r.ocValue),status:pgR27Norm_(r.ocStatus),
+        edition:pgR27Norm_(r.edition),cat:pgR27Norm_(r.cat),shipment:pgR27Norm_(r.shipment)});
+    }
+    for(const [n,entries] of grouped){
+      const first=entries[0],{id,refs,edition,cat,shipment}=first,signature=refs.join('|');
+      if(!id||!cat||!edition||!refs.length||refs.some(ref=>owners.get(ref).size!==1))continue;
+      if(entries.some(r=>r.id!==id||r.edition!==edition||r.cat!==cat||r.shipment!==shipment||
+        !/^CONCLUID[OA]$/.test(r.status)||r.refs.join('|')!==signature))continue;
+      const amounts=new Set(entries.map(r=>r.cents).filter(v=>v>0));
+      if(amounts.size===1)out.set(id,{n,refs,cents:[...amounts][0],cat,shipment});
+    }
+  }catch(e){console.warn('[CH CUSTO] confirmação SPG indisponível: '+String(e.message||e));}
+  return out;
+}
+function pgChAplicarCustoTotalConfirmado_(t,values){
+  const v=values.get(String(t.id||'').toLowerCase());
+  if(!v||v.n!==pgR27OperationalId_(t.n)||t.legacy||pgR27Norm_(t.cat)!==v.cat||
+    pgR27Norm_(t.shipment)!==v.shipment||/CANCEL/.test(pgR27Norm_(t.status))||!Array.isArray(t.ocValues))return;
+  if(t.ocValues.some(o=>!o.estimated&&o.centavos>0)&&!t.ocValues.some(o=>o.estimated))return;
+  t.ocValues=[{key:'SPG-TOTAL|'+t.id,oc:'',ocRefs:v.refs,centavos:v.cents,
+    priority:3,source:'OC concluída do SPG · total do chamado',estimated:false,wholeTicket:true}];
+}
 function getChamadosPortal(atualizar) {
   const start=Date.now(),s=pgChSnapshot_(), latest={};
   pgChEventos_().forEach(e=>{latest[e.ticket]=e.state;});
   console.log('[CH JSON] resumo + tratativas ms='+(Date.now()-start));
   pgChAplicarColetasResumo_(s,pgChColetasManuais_());
   // Corrige também JSONs já publicados, sem exigir nova geração.
+  const confirmed=pgChCustosTotaisConfirmados_();
   for(const t of s.rows||[]){
+    pgChAplicarCustoTotalConfirmado_(t,confirmed);
     if(typeof pgChSlaRecuperarSnapshot_==='function')pgChSlaRecuperarSnapshot_(t);
     const groups=t.groups||[];
     for(const g of groups)if(g.target&&g.qty>0&&g.coverage?.[10]>=g.qty)g.target=pgChProximaEtapa_(g.target,g.qty,g.coverage);
@@ -390,6 +428,8 @@ function getDetalheChamadoPortal(id,gen) {
   }
   for(const it of t.items||[])if(it.target&&it.qty>0&&it.coverage?.[10]>=it.qty)it.target=pgChProximaEtapa_(it.target,it.qty,it.coverage);
   if((t.items||[]).some(it=>it.target))t.target=pgChPrazoResumo_(t.items);
+  const cached=Array.isArray(t.ocValues)&&(!t.ocValues.some(o=>!o.estimated&&o.centavos>0)||t.ocValues.some(o=>o.estimated));
+  if(cached&&!t.legacy)pgChAplicarCustoTotalConfirmado_(t,pgChCustosTotaisConfirmados_());
   const history=pgChEventos_(id);console.log('[CH JSON] detalhe ms='+(Date.now()-start));
   return {ticket:t,history};
 }
