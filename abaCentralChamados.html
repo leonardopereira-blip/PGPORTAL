@@ -170,6 +170,7 @@
       <label>Categoria<select id="ch-cat"></select></label><label>Prioridade<select id="ch-priority"><option value="">Todos</option></select></label><label>Envio<select id="ch-shipment"></select></label>
       <label>Marca<select id="ch-brand"></select></label><label>Status de produção<select id="ch-production"><option value="">Todos</option></select></label><label>Situação<select id="ch-scope"><option value="ativos">Exceto cancelados</option><option value="abertos">Em aberto</option><option value="concluidos">Concluídos</option><option value="cancelados">Cancelados</option><option value="todos">Todos</option></select></label>
       <label>Situação do prazo<select id="ch-deadline-filter"><option value="">Todas</option><option value="backlog">Backlog</option><option value="today">Vence hoje</option><option value="week">Restante da semana</option><option value="next">Próxima semana</option><option value="later">Após próxima semana</option><option value="noDue">Sem prazo</option><option value="collected">Coletado</option><option value="closed">Concluído</option><option value="canceled">Cancelado</option></select></label>
+      <label>Custo<select id="ch-cost-filter"><option value="">Todos</option><option value="estimate">Só estimativa</option></select></label>
       <button id="ch-clear" class="ch-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 16 10-10 6 6-8 8H8zM10 10l6 6M12 20h8"/></svg> Limpar</button><div id="ch-routefilters" class="contents"></div></div></div>
     <div id="ch-kpis" class="ch-grid"></div>
     <section class="ch-box" id="ch-oc-total" aria-live="polite" hidden></section>
@@ -837,15 +838,16 @@
     try{
       const d=await rpc('getResumoReentradasV127');
       if(!host.isConnected||host.dataset.gen!==gen)return;
-      if(d?.allowed===false){chR27SetMode('legacy');host.hidden=true;legacy.hidden=false;return;}
+      if(d?.allowed===false){chR27SetMode('legacy');host.hidden=true;legacy.hidden=false;if(el('cost-filter').value==='estimate')render();return;}
       if(!d?.allowed)throw Error('Resumo indisponível.');
       legacy.hidden=true;host.hidden=false;
       chR27SetMode(Array.isArray(d.byCall)?'ready':'unavailable',Array.isArray(d.byCall)?new Map(d.byCall.map(r=>[r.n,r])):null);
       state.r27CardData={gen,data:d};
+      if(el('cost-filter').value==='estimate'){render();return;}
       chR27RenderCard(d,state.r27Tickets,state.r27Filtered);
     }catch(_e){
       if(!host.isConnected||host.dataset.gen!==gen)return;
-      delete host.dataset.gen;
+      if(el('cost-filter').value!=='estimate')delete host.dataset.gen;
       chR27SetMode('unavailable');
       host.hidden=false;legacy.hidden=true;
       host.innerHTML='<h2>Custos de Reentradas V1-27</h2><p class="ch-muted">Não foi possível consultar os custos. Use Recarregar dados para tentar novamente.</p>';
@@ -1071,6 +1073,13 @@
     }catch(err){message('Falha ao atualizar. '+(err.message||err),true);}finally{state.loading=false;el('refresh').disabled=false;}
   }
   window.pgAbrirChamados=function(view){if(state.view!==view){state.detail=null;state.detailLoad++;}state.view=view;show();if(!state.data && !state.loading )load(false);};
+  function chOnlyEstimateRow(t,mode,fin){
+    if(fin?.real!=null||t.ocValues?.some(o=>!o.estimated&&o.centavos>0))return null;
+    if(fin?.estimate>0)return {...t,ocValues:[{key:'SPG-EST|'+t.id,oc:'',centavos:fin.estimate,
+      priority:0,source:'Estimativa do SPG',estimated:true,wholeTicket:true}]};
+    if(!t.legacy&&t.cat==='REENTRADA'&&t.shipment==='V1'&&mode!=='legacy')return null;
+    return t.ocValues?.some(o=>o.estimated&&o.centavos>0)?t:null;
+  }
   function selected(){
     const scope=el('scope').value;
     const f={...readFilters('route-'),query:el('query').value,cat:filterVal(el('cat')),shipment:filterVal(el('shipment')),brand:filterVal(el('brand')),priority:filterVal(el('priority'))};
@@ -1086,7 +1095,11 @@
   }
   function render(){
     if(!state.data)return;
-    const baseRows=selected(),today=dayNow(),portfolioPrazos=chDeadlinePortfolio(baseRows,today),counts=portfolioPrazos.counts;
+    const onlyEstimate=el('cost-filter').value==='estimate',gen=state.data.gen;
+    const estimateMode=state.r27CardData?.gen===gen?state.r27Mode:(el('r27-cost-panel').dataset.gen===gen&&['legacy','unavailable'].includes(state.r27Mode)?state.r27Mode:'loading');
+    const selectedRows=selected();
+    const baseRows=onlyEstimate?selectedRows.map(t=>chOnlyEstimateRow(t,estimateMode,estimateMode==='ready'?chR27CostFor(t):null)).filter(Boolean):selectedRows;
+    const today=dayNow(),portfolioPrazos=chDeadlinePortfolio(baseRows,today),counts=portfolioPrazos.counts;
     const destinationRows=state.deadline?portfolioPrazos.all.filter(r=>r.deadlineBucket===state.deadline):portfolioPrazos.all;
     const allowed=new Map();
     if(state.deadline)for(const r of destinationRows){const key=r.id||String(r.n);if(!allowed.has(key))allowed.set(key,[]);allowed.get(key).push(r.cd||'');}
@@ -1098,7 +1111,7 @@
     el('deadline-cards').innerHTML=Object.entries(chDeadlineLabels).map(([key,label])=>'<button type="button" class="ch-card ch-deadline-card" data-deadline="'+key+'" data-tone="'+(key==='backlog'?'orange':'navy')+'" aria-pressed="'+(state.deadline===key)+'"><small>'+esc(label)+'</small><b>'+num(counts[key])+'</b></button>').join('');
     const pct=new Intl.NumberFormat('pt-BR',{style:'percent',minimumFractionDigits:1,maximumFractionDigits:1});
     el('deadline-summary').innerHTML=table(['Faixa de prazo','Chamados','% chamados','Tiragem','% tiragem'],chDeadlineSummary(baseRows,today).map(r=>[r.label==='Total'?'<b>Total</b>':esc(r.label),num(r.tickets),pct.format(r.ticketPct),num(r.qty),pct.format(r.qtyPct)]));
-    el('deadline-selection').textContent=(state.deadline?'Filtro: '+(chDeadlineLabels[state.deadline]||chDeadlineExtra[state.deadline])+'. ':'Todos os prazos. ')+'Hoje: '+dt(today)+'.';
+    el('deadline-selection').textContent=(onlyEstimate&&estimateMode==='loading'?'Conferindo as estimativas. ':'')+(state.deadline?'Filtro: '+(chDeadlineLabels[state.deadline]||chDeadlineExtra[state.deadline])+'. ':'Todos os prazos. ')+'Hoje: '+dt(today)+'.';
     const centralCounts=chCentralKpiCounts(rows);
     el('kpis').innerHTML=[['Chamados',rows.length],['Tiragem',total('qty')],['Mapa solicitado',total('mapped')],['Coletado',total('picked')],['Entregue no CD',total('delivered')],['Aging médio de coleta',agingMarkup(rows,today)]].map(([k,v])=>'<div class="ch-card" data-tone="'+(k==='Chamados'||k==='Tiragem'?'navy':'blue')+'"><small>'+esc(k)+'</small><b>'+(typeof v==='string'?esc(v):num(v))+'</b>'+(centralCounts[k]!=null?'<span class="ch-ticket-note">'+num(centralCounts[k])+' chamados'+(k==='Tiragem'?'':' com etapa integral')+'</span>':'')+'</div>').join('');
     const centralF={central:true,rule:el('central-rule').value||'standard',basis:'due',start:'',end:'',asof:today,scope:'ativos',unit:state.funnelMode};
@@ -1109,7 +1122,7 @@
     const oc=chTotalOC(rows),money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
     el('oc-total').innerHTML='<div class="ch-between"><h2>Custo total</h2><strong style="font-size:1.35rem;color:var(--ch-navy,#0C2340)">'+esc(chOKROCLabel(oc))+'</strong></div><p class="ch-muted">'+(oc.unavailable?'O JSON atual ainda não contém os valores consolidados.':num(oc.known-oc.estimated)+' custos identificados · '+num(oc.estimated)+' estimados ('+money.format(oc.estimatedCents/100)+') · '+num(oc.missing)+' sem referência'+(oc.conflicts?' · '+num(oc.conflicts)+' divergentes':'')+' · Cada OC é contada uma única vez.')+'</p>';
     const costFilters=['query','cat','shipment','brand','priority','production',...filterKeys.map(k=>'route-'+k)];
-    const filtered=Boolean(state.deadline)||el('scope').value!=='ativos'||costFilters.some(k=>Boolean(filterVal(el(k))));
+    const filtered=onlyEstimate||Boolean(state.deadline)||el('scope').value!=='ativos'||costFilters.some(k=>Boolean(filterVal(el(k))));
     chR27CostCard(rows,filtered);
     const priorityRows=chPrioritySummary(rows);
     el('priority-summary').innerHTML=table(['Prioridade','Chamados','Tiragem','Coletado','Entregue no CD'],priorityRows.map(g=>['<button class="ch-link" data-priority="'+esc(g.label)+'">'+esc(g.label)+'</button>',num(g.tickets),num(g.qty),num(g.picked),num(g.delivered)]).concat(priorityRows.length?[['<b>Total</b>',num(rows.length),num(total('qty')),num(total('picked')),num(total('delivered'))]]:[]),'Nenhum chamado corresponde aos filtros.');
@@ -1256,7 +1269,7 @@
     if(b.dataset.filter){setFilterValue(el(el('by').value),b.dataset.filter);state.page=1;render();styleFilters();return;}
     if(b.dataset.page){state.page+=Number(b.dataset.page);render();return;}
     if(b.dataset.itempage){state.itemPage+=Number(b.dataset.itempage);renderItems();return;}
-    if(b.id==='ch-clear'){['query','cat','shipment','brand','priority','production',...filterKeys.map(k=>'route-'+k)].forEach(k=>setFilterValue(el(k),''));el('scope').value='ativos';el('central-rule').value='standard';state.deadline='';state.page=1;render();styleFilters();}
+    if(b.id==='ch-clear'){['query','cat','shipment','brand','priority','production',...filterKeys.map(k=>'route-'+k)].forEach(k=>setFilterValue(el(k),''));el('scope').value='ativos';el('central-rule').value='standard';el('cost-filter').value='';state.deadline='';state.page=1;render();styleFilters();}
   });
   el('routefilters').innerHTML=filterMarkup('route-');
   filterKeys.forEach(k=>el('route-'+k).addEventListener('change',()=>{state.page=1;render();}));
@@ -1271,6 +1284,7 @@
     });
   }
   el('deadline-filter').addEventListener('change',e=>{state.deadline=e.target.value;state.page=1;render();});
+  el('cost-filter').addEventListener('change',()=>{state.page=1;render();});
   chBindQuery(el('query'),()=>{state.page=1;render();});
   ['cat','brand','shipment','priority','scope','production','by','central-rule'].forEach(k=>el(k).addEventListener('change',()=>{state.page=1;render();}));
 })();
