@@ -158,10 +158,16 @@ function pgChCargaParcial_(detail){
 function pgChSnapshot_(){
   const start=Date.now(), refs=pgChJsonRefs_();
   if(!refs.length)throw new Error('A Central ainda não tem JSON publicado. Execute a primeira carga no Apps Script.');
-  const s=pgChJsonRead_(refs[0].summary);
-  if(s.gen!==refs[0].gen || !Array.isArray(s.rows))throw new Error('Índice de chamados inválido.');
+  let s=null, first=-1;
+  for(let i=0;i<Math.min(refs.length,4);i++){
+    try{
+      const candidate=pgChJsonRead_(refs[i].summary);
+      if(candidate.gen===refs[i].gen&&Array.isArray(candidate.rows)){s=candidate;first=i;break;}
+    }catch(e){console.warn('[CH JSON] geração não acessível: '+String(e.message||e));}
+  }
+  if(!s)throw new Error('Nenhuma carga da Central disponível.');
   const recent=[];
-  for(const ref of refs.slice(1,2)){
+  for(const ref of refs.slice(first+1,first+2)){
     if(Date.parse(s.now)-Date.parse(ref.now)>4*60*60*1000)continue;
     try{const alt=pgChJsonRead_(ref.summary);if(alt.gen===ref.gen&&Array.isArray(alt.rows))recent.push(alt);}
     catch(e){console.warn('[CH JSON] Carga anterior indisponível: '+String(e.message||e));}
@@ -442,9 +448,11 @@ function pgChSpgParaLeitura_(){
 }
 function getChamadosPortal(atualizar) {
   const start=Date.now(),s=pgChSnapshot_(), latest={};
-  pgChEventos_().forEach(e=>{latest[e.ticket]=e.state;});
+  try{pgChEventos_().forEach(e=>{latest[e.ticket]=e.state;});}
+  catch(e){console.warn('[CH JSON] tratativas indisponíveis para leitura: '+String(e.message||e));}
   console.log('[CH JSON] resumo + tratativas ms='+(Date.now()-start));
-  pgChAplicarColetasResumo_(s,pgChColetasManuais_());
+  try{pgChAplicarColetasResumo_(s,pgChColetasManuais_());}
+  catch(e){console.warn('[CH JSON] coletas manuais indisponíveis para leitura: '+String(e.message||e));}
   // Corrige também JSONs já publicados, sem exigir nova geração.
   const spg=pgChSpgParaLeitura_(),confirmed=pgChCustosTotaisConfirmados_(spg),identidades=pgChIdentidadeSPG_(spg);
   let graficas=new Map();
