@@ -93,13 +93,50 @@ function pgChJsonRefs_(){
 function pgChJsonRead_(id){
   return JSON.parse(DriveApp.getFileById(id).getBlob().getDataAsString('UTF-8'));
 }
+function pgChCarteiraV1Ativa_(s){
+ return new Set((s?.rows||[]).filter(t=>pgChNormal_(t.cat)==='REENTRADA'&&pgChNormal_(t.shipment)==='V1'&&
+   !/CANCEL/.test(pgChNormal_(t.status))&&!t.canceled).map(t=>pgChNumero_(t.n)).filter(Boolean));
+}
+function pgChBaixaSemEvidencia_(previous,current){
+ if(!previous||!current)return [];
+ const retained=pgChCarteiraV1Ativa_(current),accounted=new Set((current.rows||[]).filter(t=>
+   /CANCEL/.test(pgChNormal_(t.status))||t.canceled||
+   (pgChNormal_(t.cat)&&pgChNormal_(t.cat)!=='SEM CATEGORIA'&&pgChNormal_(t.shipment)&&
+    (pgChNormal_(t.cat)!=='REENTRADA'||pgChNormal_(t.shipment)!=='V1'))
+ ).map(t=>pgChNumero_(t.n)));
+ return [...pgChCarteiraV1Ativa_(previous)].filter(n=>!retained.has(n)&&!accounted.has(n));
+}
+function pgChQuedaFonte_(previous,current){
+ return !!(previous?.counts?.spg&&current?.counts?.spg<previous.counts.spg*0.97);
+}
+function pgChEscolherSnapshot_(latest,candidates){
+ let chosen=latest,winner=0;
+ for(const other of candidates||[]){
+  if(other.calculationVersion!==latest.calculationVersion)continue;
+  const missing=pgChBaixaSemEvidencia_(other,latest).length;
+  if(!missing||(!pgChQuedaFonte_(other,latest)&&missing<3))continue;
+  if(missing>winner){winner=missing;chosen=other;}
+ }
+ return chosen;
+}
+function pgChCargaParcial_(detail){
+ const e=new Error('Leitura parcial da carteira. Última carga íntegra preservada. '+detail);
+ e.pgSpgRetry=true;return e;
+}
 function pgChSnapshot_(){
   const start=Date.now(), refs=pgChJsonRefs_();
   if(!refs.length)throw new Error('A Central ainda não tem JSON publicado. Execute a primeira carga no Apps Script.');
   const s=pgChJsonRead_(refs[0].summary);
   if(s.gen!==refs[0].gen || !Array.isArray(s.rows))throw new Error('Índice de chamados inválido.');
+  const recent=[];
+  for(const ref of refs.slice(1,2)){
+    if(Date.parse(s.now)-Date.parse(ref.now)>4*60*60*1000)continue;
+    try{const alt=pgChJsonRead_(ref.summary);if(alt.gen===ref.gen&&Array.isArray(alt.rows))recent.push(alt);}
+    catch(e){console.warn('[CH JSON] Carga anterior indisponível: '+String(e.message||e));}
+  }
+  const chosen=pgChEscolherSnapshot_(s,recent);
   console.log('[CH JSON] leitura resumo ms='+ (Date.now()-start));
-  return s;
+  return chosen===s?s:{...chosen,notice:'A carga mais recente veio incompleta. Exibindo a última carga íntegra.'};
 }
 // O Apps Script tem limite de seis minutos por execução. Reserva de sete
 // minutos dá margem ao encerramento abrupto sem repetir a espera de 15 min.
@@ -207,7 +244,7 @@ function pgChJsonBuild_(before,check=()=>{}){
  // SPG primeiro. Não relê mapas/PCP/financeiro durante a recuperação
  // de uma fila de e-mails ainda incompleta.
  read('spg');
- if(!counts.spg||(before&&counts.spg<before.counts.spg*0.8))throw new Error('A base '+PG_CH_FONTES.spg.sheet+' está em atualização.');
+ if(!counts.spg||pgChQuedaFonte_(before,{counts}))throw pgChCargaParcial_('SPG: '+counts.spg+' linhas; referência: '+(before?.counts?.spg||0)+'.');
  let mail;
  try{mail=pgChLerAcordos_(datasets.spg);}
  catch(e){console.warn('[CH email] '+String(e.message||e));const err=new Error('Cronogramas indisponíveis; JSON anterior preservado.');err.pgMailRetry=true;throw err;}
@@ -224,6 +261,8 @@ function pgChJsonBuild_(before,check=()=>{}){
  check('consolidação');
  const model=pgChModelo_(datasets),gen=Utilities.getUuid(),now=new Date().toISOString(),result={gen,now,links,counts,mapPartial:false,mapStale:false,mapAt:map.at,calculationVersion:PG_CH_CALCULATION_VERSION,rows:model.summaries,phases:PG_CH_ETAPAS,emailAgreements:mail.stats};
  if(!model.summaries.length)throw new Error('Nenhum chamado encontrado; geração não publicada.');
+ const ausentes=pgChBaixaSemEvidencia_(before,result);
+ if(ausentes.length>=3)throw pgChCargaParcial_('Chamados V1 ausentes sem baixa confirmada: '+ausentes.join(', '));
  let custosV127=null;
  check('custos de reentradas');
  try{custosV127=pgR27Preparar_(datasets,model.tickets);}
@@ -247,7 +286,7 @@ function pgChAtualizarCache_(retry){
   let folder=null,published=false;
   try{
     const refs=pgChJsonRefs_(),before=refs.length?pgChSnapshot_():null;
-    let built;try{built=pgChJsonBuild_(before,check);}catch(e){if(e.pgMapRetry||e.pgMailRetry){if(e.pgMailRetry)pgChAgendarRetryEmail_();else pgChAgendarRetryMapa_();console.warn(e.message);return {pending:true,reason:e.pgMailRetry?'EMAIL_INCOMPLETO':'MAPA_EM_ATUALIZACAO'};}throw e;}
+    let built;try{built=pgChJsonBuild_(before,check);}catch(e){if(e.pgMapRetry||e.pgMailRetry||e.pgSpgRetry){if(e.pgMailRetry)pgChAgendarRetryEmail_();else if(!e.pgSpgRetry||!retry)pgChAgendarRetryMapa_();console.warn(e.message);return {pending:true,reason:e.pgSpgRetry?'CARTEIRA_INCOMPLETA':e.pgMailRetry?'EMAIL_INCOMPLETO':'MAPA_EM_ATUALIZACAO'};}throw e;}
     const {result,tickets,custosV127}=built;
     // Última barreira antes de criar arquivos e trocar o ponteiro publicado.
     if(result.mapStale||result.mapPartial||result.emailAgreements?.partial||result.emailAgreements?.error||result.emailAgreements?.ocrErrors||result.emailAgreements?.decodeErrors){
