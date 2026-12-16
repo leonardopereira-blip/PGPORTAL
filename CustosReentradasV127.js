@@ -413,55 +413,11 @@ function pgR27SomenteSPGPendentes_(values,spg){
  return {...values,estimate,total:values.real+estimate,byCall,
    estimatedCalls:byCall.filter(r=>r.estimate!=null).length,pendingCalls:byCall.filter(r=>r.pending).length};
 }
-// Só usa a projeção já calculada na carteira quando o SPG confirma que o
-// chamado está aberto e ainda sem OC. Não altera nenhum valor real.
-function pgR27EstimativaAberta_(values,spg,snapshot){
- const byNumber=new Map();
- for(const r of spg||[]){
-   const n=pgR27OperationalId_(r.n);
-   if(!n)continue;
-   if(!byNumber.has(n))byNumber.set(n,[]);
-   byNumber.get(n).push(r);
- }
- const estimates=new Map(), conflicting=new Set();
- for(const t of snapshot?.rows||[]){
-   const n=pgR27OperationalId_(t.n),rs=byNumber.get(n);
-   if(!rs?.length||t.legacy||pgR27Norm_(t.cat)!=='REENTRADA'||pgR27Norm_(t.shipment)!=='V1'||
-      /CONCLU|CANCEL|FINALIZ|ENCERR|ENTREGUE/.test(pgR27Norm_(t.status)))continue;
-   if(rs.some(r=>!pgR27Scope_(r)||String(r.id||'').trim().toLowerCase()!==String(t.id||'').toLowerCase()||
-      pgChData_(r.closed)||pgChData_(r.canceled)||!pgR27Norm_(r.status)||
-      /CONCLU|CANCEL|FINALIZ|ENCERR|ENTREGUE/.test(pgR27Norm_(r.status))||/\b\d{4,}\b/.test(String(r.oc||''))||
-      /CONCLU|APROV/.test(pgR27Norm_(r.ocStatus))))continue;
-   const os=t.ocValues||[];
-   if(os.some(o=>!o.estimated&&o.centavos>0||o.oc||(o.ocRefs||[]).length))continue;
-   const parts=new Map();let valid=true;
-   for(const o of os){
-     if(!o.estimated)continue;
-     if(!o.key||!Number.isSafeInteger(o.centavos)||o.centavos<=0||
-       parts.has(o.key)&&parts.get(o.key)!==o.centavos){valid=false;break;}
-     parts.set(o.key,o.centavos);
-   }
-   const cents=[...parts.values()].reduce((a,b)=>a+b,0);
-   if(!valid||!Number.isSafeInteger(cents)||!cents)continue;
-   if(estimates.has(n))conflicting.add(n);
-   estimates.set(n,cents);
- }
- const byCall=(values.byCall||[]).map(r=>r.real!=null||r.estimate!=null||conflicting.has(r.n)||!estimates.has(r.n)
-   ?r:{...r,estimate:estimates.get(r.n),estimateSource:'Histórico da carteira',pending:true});
- const estimate=byCall.reduce((s,r)=>s+(r.estimate||0),0);
- return {...values,byCall,estimate,total:values.real+estimate,estimatedCalls:byCall.filter(r=>r.estimate!=null).length,
-   pendingCalls:byCall.filter(r=>r.pending).length};
-}
-function pgR27ComEstimativaAberta_(values,spg){
- const clean=pgR27SomenteSPGPendentes_(values,spg);
- try{return pgR27EstimativaAberta_(clean,spg,pgChSnapshot_());}
- catch(e){console.warn('[REENTRADA V1-27] estimativa histórica indisponível: '+String(e.message||e));return clean;}
-}
 function pgR27ResumoSPG_(values){
  try{
    const source=pgChLerFonte_('spg');
    if(!source.rows.length)throw Error('SPG sem registros.');
-   return pgR27ComEstimativaAberta_(values,source.rows);
+   return pgR27SomenteSPGPendentes_(values,source.rows);
  }catch(e){
    console.warn('[REENTRADA V1-27] SPG indisponível: '+String(e.message||e));
    const byCall=(values.byCall||[]).map(r=>r.real==null?{...r,estimate:null,pending:true}:r);
@@ -490,7 +446,7 @@ function getResumoReentradasV127(){
    const values={real,estimate:0,total:real,byCall,validatedCalls:byCall.filter(r=>r.real!=null).length,
      estimatedCalls:0,pendingCalls:byCall.filter(r=>r.pending).length,ocCalls:oc.applied.size,ocCents:oc.addCents};
    return {allowed:true,available:true,initial:true,gen:d?.gen||PG_R27_BASE_GEN,
-     ...(spg?pgR27ComEstimativaAberta_(values,spg):{...values,spgUnavailable:true})};
+     ...(spg?pgR27SomenteSPGPendentes_(values,spg):{...values,spgUnavailable:true})};
  }catch(e){
    console.warn('[REENTRADA V1-27] leitura da base inicial: '+String(e.message||e));
    return {allowed:true,available:false,reason:e.pgR27Code||'BASE_LEITURA'};

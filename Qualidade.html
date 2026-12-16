@@ -45,6 +45,13 @@
                 <span class="text-indigo-800 font-black tracking-widest uppercase text-sm">Carregando 📋 Gestão RNCs...</span>
             </div>
         </div>
+        <div id="visaoQual_agendas" class="hidden absolute inset-0">
+    <iframe id="iframeQual_agendas" title="📅 Cronogramas de Visitas" data-src="https://script.google.com/a/macros/arcoeducacao.com.br/s/AKfycbz1f4ZLwl7FWVNo_LMbgIfsNqnIOrMRUH9LWmU6qMs/dev" class="block w-full h-full bg-slate-100" style="border:0;" allow="clipboard-write" onload="if(this.getAttribute('src')) document.getElementById('loadingQual_agendas').classList.add('hidden')"></iframe>
+    <div id="loadingQual_agendas" class="absolute inset-0 bg-slate-100 flex flex-col items-center justify-center">
+        <div class="animate-spin rounded-full h-12 w-12 border-b-4 border-indigo-600 mb-3"></div>
+        <span class="text-indigo-800 font-black tracking-widest uppercase text-sm">Carregando 📅 Cronogramas de Visitas...</span>
+    </div>
+</div>
     </main>
 </div>
 
@@ -55,6 +62,7 @@
         'inspcds': '🔎 Inspeções CDs',
         'inspgraficas': '🧐 Inspeções Gráficas',
         'rncs': '📋 Gestão RNCs'
+        'agendas': '📅 Cronogramas de Visitas'
     };
     window.qualVisaoAtual = 'reclamacoes';
 
