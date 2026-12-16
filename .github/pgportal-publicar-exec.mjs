@@ -80,6 +80,57 @@ const chave=f=>f.type+':'+f.remotePath;
 const {files:dev}=await clasp.files.collectLocalFiles();
 const antesDev=mapa(dev), antesProd=mapa(fontesAtivas);
 const local=new Map(dev.map(f=>[chave(f),f]));
+// Promoção direta só quando o DEV difere da produção exatamente nos arquivos
+// aprovados. Assim o HEAD nunca é substituído por um snapshot temporário.
+if(pedido.suite_armazem===true){
+  const escopo=['HTML:abaMetaArmazem','HTML:Scripts_Resultados_Analistas','HTML:abaResultadosAnalistas',
+    'HTML:Scripts_Globais_2','HTML:Eficiencia_Aging_UI','SERVER_JS:MetaArmazemAnalistasSheets'];
+  const diff=[...new Set([...Object.keys(antesDev),...Object.keys(antesProd)])]
+    .filter(k=>antesDev[k]!==antesProd[k]).sort();
+  if(!mesmoMapa(antesDev,base.files)||JSON.stringify(diff)!==JSON.stringify(escopo.slice().sort())||
+     JSON.stringify(diff)!==JSON.stringify((pedido.arquivos_do_patch||[]).slice().sort())||
+     titulo!=='Armazém V2 (Nardo)'||pedido.versao_nova_esperada!==222)
+    throw Error('O HEAD inclui mudanças diferentes das aprovadas para Armazém. Nada publicado.');
+  const depende=fontesAtivas.find(f=>chave(f)==='SERVER_JS:SalvaJson')?.source||'';
+  if(!['pgAudEmail_','pgAudPermissoes_'].every(n=>depende.includes('function '+n+'(')))
+    throw Error('Dependências da exportação privada não estão na versão ativa.');
+  const teste=execFileSync(process.execPath,[
+    '--test','--test-reporter=tap','--test-name-pattern=Meta Armazém V2|Meta Armazém por analista|Planilha analítica',
+    'tests/resultados-analistas-integracao.test.cjs'
+  ],{encoding:'utf8',maxBuffer:4*1024*1024,stdio:['ignore','pipe','pipe']});
+  if(!/# pass 3\b/.test(teste))throw Error('Regressões de Armazém não foram executadas.');
+  resumo('3 testes passaram. Escopo de produção: '+diff.join(', '));
+  const conferirMain=()=>{
+    const rev=execFileSync('git',['ls-remote','origin','refs/heads/main'],{encoding:'utf8'}).trim().split(/\s+/)[0];
+    if(rev!==process.env.GITHUB_SHA)throw Error('Main mudou; publicação interrompida.');
+  };
+  const conferirImplantacao=async (versao,descricao)=>
+    (await clasp.project.listDeployments()).results.some(d=>d.deploymentId===existente.deploymentId&&
+      d.deploymentConfig?.versionNumber===versao&&d.deploymentConfig?.description===descricao);
+  const versoes=await clasp.project.listVersions();
+  const ultima=Math.max(...(versoes?.results||[]).map(v=>v.versionNumber||0),0);
+  if(versoes?.partialResults||ultima+1!==pedido.versao_nova_esperada)
+    throw Error('Próxima versão disponível: '+(ultima+1)+'. Nenhuma nova versão foi criada.');
+  await conferir();conferirMain();
+  const nova=await clasp.project.version(titulo);
+  if(nova!==pedido.versao_nova_esperada||!mesmoMapa(mapa(await clasp.files.fetchRemote(nova)),antesDev))
+    throw Error('A versão criada não corresponde ao número e conteúdo aprovados. /exec não alterado.');
+  conferirMain();
+  if(!await conferirImplantacao(versaoAnterior,pedido.descricao_ativa_esperada))
+    throw Error('A implantação mudou durante a preparação. /exec não alterado.');
+  const descricao='Versão '+nova+' - '+titulo;
+  const publicado=await clasp.project.deploy(descricao,existente.deploymentId,nova);
+  if(publicado.deploymentId!==existente.deploymentId||publicado.deploymentConfig?.versionNumber!==nova)
+    throw Error('A API não confirmou a atualização da implantação existente.');
+  for(let t=0;t<10;t++){
+    if(await conferirImplantacao(nova,descricao)){
+      resumo('Publicado no mesmo /exec: '+descricao+'. Anterior: '+versaoAnterior+'.');
+      process.exit(0);
+    }
+    if(t<9)await new Promise(resolve=>setTimeout(resolve,2000));
+  }
+  throw Error('A releitura da implantação ainda não confirmou a versão.');
+}
 const apenasDev=Object.keys(antesDev).filter(k=>!(k in antesProd));
 const apenasProd=Object.keys(antesProd).filter(k=>!(k in antesDev));
 const exclusoes=Array.isArray(pedido.modulos_exclusivos_dev) ? pedido.modulos_exclusivos_dev : [];

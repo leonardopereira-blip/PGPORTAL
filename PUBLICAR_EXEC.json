@@ -1,10 +1,22 @@
 {
-  "solicitado_em": "2026-12-16T21:44:42Z",
+  "solicitado_em": "2026-12-16T21:45:45.636Z",
   "autorizado": true,
   "commit_validado": "7c20a8e0540848e6b07933291ba94215868574a5",
   "versao_ativa_esperada": 221,
-  "descricao_ativa_esperada": "Versão 221",
+  "descricao_ativa_esperada": "Observações do Giro direto em JSON (Nardo)",
+  "versao_nova_esperada": 222,
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Inspecionar a versão ativa e o escopo antes da publicação Armazém V2 aprovada por Leonardo.",
-  "somente_inspecao": true
+  "motivo": "Leonardo aprovou publicar o quadro V1 por analista, exportação para Sheets e metas do V2 com SAS PUPV no mesmo /exec.",
+  "somente_inspecao": false,
+  "titulo_versao": "Armazém V2 (Nardo)",
+  "suite_armazem": true,
+  "arquivos_do_patch": [
+    "HTML:abaMetaArmazem",
+    "HTML:abaResultadosAnalistas",
+    "HTML:Eficiencia_Aging_UI",
+    "SERVER_JS:MetaArmazemAnalistasSheets",
+    "HTML:Scripts_Globais_2",
+    "HTML:Scripts_Resultados_Analistas"
+  ],
+  "testes_direcionados": 3
 }
