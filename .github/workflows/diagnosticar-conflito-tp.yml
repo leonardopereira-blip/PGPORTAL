@@ -94,14 +94,14 @@ jobs:
           console.log('Google identico ao GitHub antes dos complementos:',google===antigo);
           console.log('SHA-256 da versao historica:',hash(antigo));
           console.log('REMOTE_HASHES_JSON='+JSON.stringify(Object.fromEntries(remotos.map(f=>[f.type+':'+f.remotePath,hash(normal(f.source))]))));
-          const diff=spawnSync('git',['diff','--no-index','--unified=10','--','Scripts_Eventos_TP.html',process.env.SNAPSHOT],{encoding:'utf8',maxBuffer:3e6});
+          const diff=spawnSync('git',['diff','--no-index','--unified=6','--','ChamadosPortal.js',process.env.SNAPSHOT],{encoding:'utf8',maxBuffer:3e6});
           console.log('DIFF GOOGLE VS MAIN (limitado a 35000 caracteres):');
           console.log((diff.stdout||'Sem diferencas').slice(0,35000));
           NODE
       - uses: actions/upload-artifact@v4
         with:
           name: snapshot-google-chamados-portal
-          path: ${{ runner.temp }}/Scripts_Eventos_TP.Google.html
+          path: ${{ runner.temp }}/ChamadosPortal.Google.js
           retention-days: 3
       - name: Remover credencial
         if: always()
