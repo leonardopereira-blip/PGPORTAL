@@ -217,13 +217,18 @@ function pgR27LerCalc_(f){
  return result;
 }
 function pgR27Preparar_(datasets,tickets){
- const base=pgR27Basico_(pgR27Modelo_()),valid=pgR27Validadas_(datasets,tickets,base.rows);
+ const novos=pgR27ChamadosNovos_(datasets.spg,{rows:[...tickets.values()]});
+ const base=pgR27Basico_(pgR27Modelo_());
+ const historical=new Map([...tickets].filter(([,t])=>!novos.has(pgR27OperationalId_(t.n))));
+ const valid=pgR27Validadas_(datasets,historical,base.rows);
  // Uma validação identificada mas sem XLSX íntegro não é custo real nem projeção.
  const ts=[...tickets.values()].map(t=>valid.callsComVal.has(pgR27OperationalId_(t.n))?
    {...t,steps:{...t.steps,'Validação de custo':{r:true}}}:t);
  const sum=pgR27Compose_(base.rows,valid.rows,ts,()=>null,pgR27OCSPG_(datasets.spg));
  const {rows,...values}=sum;
- return {values:pgR27SomenteSPGPendentes_({...values,pendingFiles:valid.pending},datasets.spg),added:rows.slice(base.rows.length)};
+ const snapshot={rows:[...tickets.values()]};
+ const apurado=pgR27HistoricoSoPainel_({...values,pendingFiles:valid.pending},datasets.spg,snapshot,datasets.oc);
+ return {values:pgR27SomenteSPGPendentes_(pgR27RealComCorte_(apurado,datasets.spg,snapshot),datasets.spg),added:rows.slice(base.rows.length)};
 }
 function pgR27Admin_(){
  // Não usar o usuário efetivo do deploy para autorizar acesso pela interface.
@@ -413,11 +418,119 @@ function pgR27SomenteSPGPendentes_(values,spg){
  return {...values,estimate,total:values.real+estimate,byCall,
    estimatedCalls:byCall.filter(r=>r.estimate!=null).length,pendingCalls:byCall.filter(r=>r.pending).length};
 }
+function pgR27EstimativaAberta_(values,spg,snapshot){
+ const byNumber=new Map();
+ for(const r of spg||[]){
+   const n=pgR27OperationalId_(r.n);
+   if(!n)continue;
+   if(!byNumber.has(n))byNumber.set(n,[]);
+   byNumber.get(n).push(r);
+ }
+ const estimates=new Map(), conflicting=new Set();
+ for(const t of snapshot?.rows||[]){
+   const n=pgR27OperationalId_(t.n),rs=byNumber.get(n);
+   if(!rs?.length||t.legacy||pgR27Norm_(t.cat)!=='REENTRADA'||pgR27Norm_(t.shipment)!=='V1'||
+      /CONCLU|CANCEL|FINALIZ|ENCERR|ENTREGUE/.test(pgR27Norm_(t.status)))continue;
+   if(rs.some(r=>!pgR27Scope_(r)||String(r.id||'').trim().toLowerCase()!==String(t.id||'').toLowerCase()||
+      pgChData_(r.closed)||pgChData_(r.canceled)||!pgR27Norm_(r.status)||
+      /CONCLU|CANCEL|FINALIZ|ENCERR|ENTREGUE/.test(pgR27Norm_(r.status))||/\b\d{4,}\b/.test(String(r.oc||''))||
+      /CONCLU|APROV/.test(pgR27Norm_(r.ocStatus))))continue;
+   const os=t.ocValues||[];
+   if(os.some(o=>!o.estimated&&o.centavos>0||o.oc||(o.ocRefs||[]).length))continue;
+   const parts=new Map();let valid=true;
+   for(const o of os){
+     if(!o.estimated)continue;
+     if(!o.key||!Number.isSafeInteger(o.centavos)||o.centavos<=0||
+       parts.has(o.key)&&parts.get(o.key)!==o.centavos){valid=false;break;}
+     parts.set(o.key,o.centavos);
+   }
+   const cents=[...parts.values()].reduce((a,b)=>a+b,0);
+   if(!valid||!Number.isSafeInteger(cents)||!cents)continue;
+   if(estimates.has(n))conflicting.add(n);
+   estimates.set(n,cents);
+ }
+ const byCall=(values.byCall||[]).map(r=>r.real!=null||r.estimate!=null||conflicting.has(r.n)||!estimates.has(r.n)
+   ?r:{...r,estimate:estimates.get(r.n),estimateSource:'Histórico da carteira',pending:true});
+ const estimate=byCall.reduce((s,r)=>s+(r.estimate||0),0);
+ return {...values,byCall,estimate,total:values.real+estimate,estimatedCalls:byCall.filter(r=>r.estimate!=null).length,
+   pendingCalls:byCall.filter(r=>r.pending).length};
+}
+const PG_R27_CORTE_OC_SPG='2026-12-14';
+function pgR27ChamadosNovos_(spg,snapshot){
+ const out=new Set();
+ for(const r of spg||[]){
+   const n=pgR27OperationalId_(r.n),created=pgChData_(r.created);
+   if(n&&pgR27Scope_(r)&&created&&created>=PG_R27_CORTE_OC_SPG)out.add(n);
+ }
+ for(const t of snapshot?.rows||[]){
+   const n=pgR27OperationalId_(t.n),created=pgChData_(t.created);
+   if(n&&pgR27Norm_(t.cat)==='REENTRADA'&&pgR27Norm_(t.shipment)==='V1'&&created&&created>=PG_R27_CORTE_OC_SPG)out.add(n);
+ }
+ return out;
+}
+function pgR27RealComCorte_(values,spg,snapshot){
+ const novos=pgR27ChamadosNovos_(spg,snapshot),oc=pgR27OCSPG_(spg).accepted;
+ const map=new Map((values.byCall||[]).map(r=>[r.n,{...r}]));
+ for(const n of novos){
+   const o=oc.get(n);
+   map.set(n,o?{n,real:o.cents,estimate:null,oc:o.refs,pending:false,source:'OC do SPG'}:
+     {n,real:null,estimate:null,pending:true});
+ }
+ const byCall=[...map.values()].sort((a,b)=>Number(a.n)-Number(b.n));
+ const real=byCall.reduce((a,r)=>a+(r.real||0),0);
+ return {...values,byCall,real,validatedCalls:byCall.filter(r=>r.real!=null).length};
+}
+function pgR27NumeroChaveBDOC_(key){
+ const m=/^REENTRADA[^_]*_20\d\d_[^_]+_[^_]+_(\d+)(?:_|$)/.exec(pgR27Norm_(key));
+ return m?pgR27OperationalId_(m[1]):'';
+}
+function pgR27HistoricoSoPainel_(values,spg,snapshot,ocRows){
+ const rows=snapshot?.rows||[],minimum=Number(snapshot?.counts?.spg)||0;
+ if(!Array.isArray(spg)||!spg.length||minimum&&spg.length<minimum*0.97)return values;
+ const present=new Set(spg.map(r=>pgR27OperationalId_(r.n))), historical=new Set();
+ for(const t of rows){
+  const n=pgR27OperationalId_(t.n),d=pgChData_(t.created);
+  if(n&&t.id==='PAINEL-'+n&&t.legacy&&!present.has(n)&&d&&d<PG_R27_CORTE_OC_SPG&&
+    pgR27Norm_(t.cat)==='REENTRADA'&&pgR27Norm_(t.shipment)==='V1'&&!/CANCEL/.test(pgR27Norm_(t.status)))historical.add(n);
+ }
+ if(!historical.size)return values;
+ const byOC=new Map(),bad=new Set(),found=new Map();
+ for(const r of ocRows||[]){
+  const n=pgR27NumeroChaveBDOC_(r.id);
+  if(!n||pgR27Norm_(r.type)!=='REENTRADA'||!/^V1[ /.-]*(?:27|2027)$/.test(pgR27Norm_(r.shipment)))continue;
+  const ref=pgR27Norm_(r.oc),cents=pgChOCCentavos_(r.value);
+  if(!/^\d{4,}$/.test(ref)||!(cents>0)||/CANCEL|REJEIT|REPROV/.test(pgR27Norm_((r.status||'')+' '+(r.approval||''))))continue;
+  if(!/^CONCLUID[OA]$/.test(pgR27Norm_(r.status))&&!/^APROVAD[OA]$/.test(pgR27Norm_(r.approval)))continue;
+  const old=byOC.get(ref);
+  if(old&&(old.n!==n||old.cents!==cents)){bad.add(ref);continue;}
+  byOC.set(ref,{n,cents});
+ }
+ for(const [oc,r] of byOC){
+  if(bad.has(oc)||!historical.has(r.n))continue;
+  if(!found.has(r.n))found.set(r.n,{n:r.n,real:0,estimate:null,oc:[],source:'Solicitação e geração de OCs',pending:false});
+  const out=found.get(r.n);out.real+=r.cents;out.oc.push(oc);
+ }
+ const mapped=new Map((values.byCall||[]).map(r=>[r.n,r]));
+ for(const n of historical)mapped.set(n,found.get(n)||{n,real:null,estimate:null,pending:true});
+ const byCall=[...mapped.values()].sort((a,b)=>Number(a.n)-Number(b.n)),real=byCall.reduce((a,r)=>a+(r.real||0),0);
+ return {...values,byCall,real,validatedCalls:byCall.filter(r=>r.real!=null).length};
+}
+function pgR27ComEstimativaAberta_(values,spg){
+ let snap=null;
+ try{snap=pgChSnapshot_();}catch(e){console.warn('[REENTRADA V1-27] carteira indisponível: '+String(e.message||e));}
+ let base=values;
+ if(snap?.rows?.some(t=>t.legacy)){
+   try{base=pgR27HistoricoSoPainel_(values,spg,snap,pgChLerFonte_('oc').rows);}
+   catch(e){console.warn('[REENTRADA V1-27] OCs históricas indisponíveis: '+String(e.message||e));}
+ }
+ const clean=pgR27SomenteSPGPendentes_(pgR27RealComCorte_(base,spg,snap),spg);
+ return pgR27EstimativaAberta_(clean,spg,snap);
+}
 function pgR27ResumoSPG_(values){
  try{
    const source=pgChLerFonte_('spg');
    if(!source.rows.length)throw Error('SPG sem registros.');
-   return pgR27SomenteSPGPendentes_(values,source.rows);
+   return pgR27ComEstimativaAberta_(values,source.rows);
  }catch(e){
    console.warn('[REENTRADA V1-27] SPG indisponível: '+String(e.message||e));
    const byCall=(values.byCall||[]).map(r=>r.real==null?{...r,estimate:null,pending:true}:r);
@@ -446,7 +559,7 @@ function getResumoReentradasV127(){
    const values={real,estimate:0,total:real,byCall,validatedCalls:byCall.filter(r=>r.real!=null).length,
      estimatedCalls:0,pendingCalls:byCall.filter(r=>r.pending).length,ocCalls:oc.applied.size,ocCents:oc.addCents};
    return {allowed:true,available:true,initial:true,gen:d?.gen||PG_R27_BASE_GEN,
-     ...(spg?pgR27SomenteSPGPendentes_(values,spg):{...values,spgUnavailable:true})};
+     ...(spg?pgR27ComEstimativaAberta_(values,spg):{...values,spgUnavailable:true})};
  }catch(e){
    console.warn('[REENTRADA V1-27] leitura da base inicial: '+String(e.message||e));
    return {allowed:true,available:false,reason:e.pgR27Code||'BASE_LEITURA'};
