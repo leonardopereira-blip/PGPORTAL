@@ -1,4 +1,4 @@
 {
-  "solicitado_em": "2026-12-10T17:34:30.592Z",
-  "motivo": "Validação DEV: exportar somente o recorte dos filtros gerais do PGPORTAL, na ordem canônica, sem congelar linhas ou colunas e sem alterar a prova fiscal."
+  "solicitado_em": "2026-12-16T13:49:07.064Z",
+  "motivo": "Conferir proteção contra carga parcial e regressão de Reentradas no DEV, sem publicar produção."
 }
