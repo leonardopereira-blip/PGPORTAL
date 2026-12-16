@@ -106,3 +106,5 @@ jobs:
       - name: Remover credencial
         if: always()
         run: rm -f "$HOME/.clasprc.json"
+
+# Conferir HEAD do Google para corrigir leitura por linhas.
