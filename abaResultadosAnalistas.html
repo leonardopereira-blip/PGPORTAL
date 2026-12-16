@@ -107,6 +107,15 @@
   <div id="raAviso" class="ra-alert" role="status" aria-live="polite" hidden></div>
   <div id="raKPIs" class="ra-kpis"></div>
 
+  <div class="ra-panel" id="raMetaArmazemV1" hidden>
+    <div class="ra-section-head"><div><h3>Meta Armazém por analista · V1</h3><p class="ra-note" id="raMetaArmazemNota"></p></div></div>
+    <div class="ra-table-scroll"><table aria-label="Meta Armazém V1 por analista" style="min-width:750px"><thead><tr>
+      <th scope="col">Analista / time</th><th scope="col">Tiragem total CD</th><th scope="col">Dentro da meta</th>
+      <th scope="col">Fora da meta</th><th scope="col">Sem previsão</th><th scope="col">Realizado (Entrega TP)</th>
+      <th scope="col">% dentro da meta</th></tr></thead><tbody id="raMetaArmazemLinhas"></tbody><tfoot id="raMetaArmazemTotal"></tfoot>
+    </table></div>
+  </div>
+
   <div class="ra-panel">
     <div class="ra-section-head"><div><h3 id="raTituloRanking">Coletas no prazo, por analista</h3><p class="ra-note">Aderência ponderada pela tiragem com prazo encerrado até o corte.</p></div><div class="ra-legend"><span><i class="ra-dot ra-on"></i>No prazo</span><span><i class="ra-dot ra-late"></i>Coletado fora</span><span><i class="ra-dot ra-pending"></i>Pendente vencido</span></div></div>
     <div id="raRanking" class="ra-ranking"></div>
@@ -164,6 +173,32 @@
     function exportsAtivos(ativo){['raExcel','raCSV','raCSVBase','raCSVGraficas'].forEach(function(id){var b=el(id);if(b)b.disabled=!ativo;});}
     function aviso(texto,erro){var a=el('raAviso');a.hidden=!texto;a.textContent=texto||'';a.classList.toggle('ra-error',!!erro);}
     function invalidar(texto){resultadoAtual=null;window.pgRAResultadoAtual=null;exportsAtivos(false);['raKPIs','raRanking','raTabela','raTotal'].forEach(function(id){el(id).innerHTML='';});el('raContagem').textContent='Apuração indisponível.';aviso(texto,true);}
+    function limparMetaArmazemV1(){
+      if(el('raMetaArmazemV1'))el('raMetaArmazemV1').hidden=true;
+      ['raMetaArmazemLinhas','raMetaArmazemTotal','raMetaArmazemNota'].forEach(function(id){
+        if(el(id))el(id).textContent='';
+      });
+    }
+    function mostrarMetaArmazemV1(escopo){
+      if(!el('raMetaArmazemV1')||typeof window.pgMAObterVisaoV1!=='function'||
+        typeof window.pgRAAgruparMetaArmazemV1!=='function')return [];
+      var visao=window.pgMAObterVisaoV1();
+      var r=window.pgRAAgruparMetaArmazemV1(visao,{analista:estado.analista,time:estado.time});
+      function linha(t,rotulo){
+        var time=rotulo?'':'<span class="ra-cell-sub">'+html(t.time)+'</span>';
+        return '<tr><td><strong>'+html(rotulo||t.analista)+'</strong>'+time+'</td><td>'+numero(t.total)+
+          '</td><td>'+numero(t.previsto)+'</td><td>'+numero(t.pos)+'</td><td>'+numero(t.semData)+
+          '</td><td>'+numero(t.realCD)+'</td><td class="ra-score">'+pct(t.total?100*t.previsto/t.total:null)+'</td></tr>';
+      }
+      var completo=escopo.tipo==='TODOS'&&!estado.analista&&!estado.time;
+      el('raMetaArmazemNota').textContent='Mesma apuração de Entregas Meta Armazém para o V1. '+
+        'Dentro da meta inclui realizado e previsão. Cenário Posigraf: '+(visao.cenario==='com'?'não fere a meta.':'fere a meta.');
+      el('raMetaArmazemLinhas').innerHTML=r.analistas.length?r.analistas.map(function(a){return linha(a);}).join(''):
+        '<tr><td colspan="7">Nenhuma entrega V1 neste recorte.</td></tr>';
+      el('raMetaArmazemTotal').innerHTML=r.analistas.length?linha(r.total,completo?'Total V1 no recorte':'Total selecionado'):'';
+      el('raMetaArmazemV1').hidden=false;
+      return window.pgRAAgruparMetaArmazemV1(visao,{}).analistas;
+    }
     function escopoRA(){
       return typeof window.pgRAEscopoUsuario==='function'
         ? window.pgRAEscopoUsuario():{tipo:'NEGADO'};
@@ -412,6 +447,7 @@
     window.processarResultadosAnalistas=function(){
       if(!el('raCorte'))return;
       resultadoAtual=null;window.pgRAResultadoAtual=null;exportsAtivos(false);
+      limparMetaArmazemV1();
       var escopo=escopoRA();
       if(escopo.tipo!=='TODOS'&&escopo.tipo!=='PROPRIO'){
         el('raTime').parentNode.hidden=true;
@@ -423,6 +459,9 @@
       el('raTime').parentNode.hidden=propria;
       el('raAnalista').parentNode.hidden=propria;
       if(propria){estado.analista=escopo.analista;estado.time=escopo.time;}
+      // A Meta Armazém não muda com a etapa, o corte ou o destino da avaliação.
+      var analistasMeta=[];
+      try{analistasMeta=mostrarMetaArmazemV1(escopo)||[];}catch(erroMeta){limparMetaArmazemV1();}
       var limite=hoje();if(!estado.corte)estado.corte=limite;
       el('raCorte').max=limite;el('raCorte').value=estado.corte;
       if(!corteValido(estado.corte)){invalidar('Informe uma data de corte válida para apurar os resultados.');return;}
@@ -484,8 +523,8 @@
         // O motor aplica a identidade da sessão ANTES de gerar resumo,
         // ranking, detalhes e base auditável; filtros de tela não elevam acesso.
         var completo=window.pgRAApurar(itens,opcoesApuracao);
-        opcoes('raTime',completo.analistas.map(function(a){return a.time;}),'Todos os times',estado.time);
-        opcoes('raAnalista',completo.analistas.map(function(a){return a.analista;}),'Todos os analistas',estado.analista);
+        opcoes('raTime',completo.analistas.concat(analistasMeta).map(function(a){return a.time;}),'Todos os times',estado.time);
+        opcoes('raAnalista',completo.analistas.concat(analistasMeta).map(function(a){return a.analista;}),'Todos os analistas',estado.analista);
         var r=(estado.analista||estado.time)?
           window.pgRAApurar(itens,Object.assign({},opcoesApuracao,{analista:estado.analista,time:estado.time})):completo;
         resultadoAtual=r;window.pgRAResultadoAtual=r;

@@ -109,3 +109,30 @@ test('conciliação real sem KIT preserva volume do grupo e sinaliza divergênci
     assert.equal(r.resumo.semPrazo,300);assert.equal(r.resumo.metaVencida,0);assert.equal(r.resumo.aderencia,null);
   }
 });
+
+
+test('Meta Armazém por analista tem exatamente os mesmos volumes da visão de entregas V1',()=>{
+  const v1=[row(501,{TIRAGEM:125,SKU:'S501',SKU_REAL:'S501'}),
+    row(502,{TIRAGEM:75,SKU:'S502',SKU_REAL:'S502',GRAFICA_FINAL:'SEM CADASTRO','GRÁFICA':'SEM CADASTRO'})];
+  const v2=row(503,{TIRAGEM:500,SKU:'S503',SKU_REAL:'S503',ENVIO:'V2'});
+  const {w}=portal(v1.concat(v2),[]);
+  w.pgRAEscopoUsuario=()=>({tipo:"TODOS"});
+  const base=w.pgMAObterVisaoV1();
+  assert.equal(base.total.total,200);
+  assert(base.itens.every(i=>i.linha.ENVIO==='V1'));
+  const r=w.pgRAAgruparMetaArmazemV1(base);
+  for(const k of ['total','previsto','pos','semData','realCD']){
+    assert.equal(r.total[k],base.total[k]);
+    assert.equal(r.analistas.reduce((s,a)=>s+a[k],0),base.total[k]);
+  }
+  const a=r.analistas.find(x=>x.analista!=='Sem responsável');
+  assert(a);
+  assert.equal(w.pgRAAgruparMetaArmazemV1(base,{analista:a.analista}).total.total,125);
+  assert.equal(r.analistas.find(x=>x.analista==='Sem responsável').total,75);
+  w.pgRAEscopoUsuario=()=>({tipo:'PROPRIO',analista:a.analista,time:a.time});
+  const proprio=w.pgRAAgruparMetaArmazemV1(base);
+  assert.equal(proprio.analistas.length,1);
+  assert.equal(proprio.total.total,125);
+  w.pgRAEscopoUsuario=()=>({tipo:'NEGADO'});
+  assert.equal(w.pgRAAgruparMetaArmazemV1(base).analistas.length,0);
+});

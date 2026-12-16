@@ -751,6 +751,9 @@
     var base=opcoes&&Array.isArray(opcoes.base)?opcoes.base:
       window.pgBaseGeralReportExecutiva||window.dadosGlobais||[];
     base=base.filter(function(l){return !(window.pgSolicitacaoCancelada&&window.pgSolicitacaoCancelada(l));});
+    if(opcoes&&opcoes.envio)base=base.filter(function(l){
+      return normal(l.ENVIO||l.Envio)===normal(opcoes.envio);
+    });
     // Exclusão desta visão pelo destino, sem filtrar a gráfica de origem.
     base=base.filter(function(l){
       var acabadora=typeof window.pgEhFonteAcabadora==='function'?window.pgEhFonteAcabadora(l):
@@ -977,6 +980,15 @@
       return i;
     });
   }
+  function obterVisaoMetaArmazem(opcoes,aoCarregarBase){
+    var base=dadosBase(opcoes);
+    if(aoCarregarBase)aoCarregarBase(base);
+    var itens=volumesVisao(estado.tiposMateriais===null?base:
+      base.filter(function(i){return estado.tiposMateriais.has(i.tipo);}));
+    return {cenario:estado.cenario,itens:itens,total:soma(itens)};
+  }
+  // Mesmo recorte, cenário, arredondamento e volumes que a tela de Entregas.
+  window.pgMAObterVisaoV1=function(){return obterVisaoMetaArmazem({envio:'V1'});};
   function agingMetaArmazem(items){
     var dentro=0,fora=0,diasAntecipados=0,diasAtrasados=0;
     items.forEach(function(item){
@@ -2215,9 +2227,9 @@
     else window.processarMetaArmazem();
   };
   window.processarMetaArmazem=function(){
-    var aviso=document.getElementById('maAviso'),base;
+    var aviso=document.getElementById('maAviso'),resultado;
     if(!aviso)return;
-    try{base=dadosBase();}catch(erro){
+    try{resultado=obterVisaoMetaArmazem(null,atualizarFiltroTipoMaterial);}catch(erro){
       window.pgMAVisaoAtual=null;window.pgMAUltimosItens=[];window.pgMAMatrizSnapshot=null;window.pgMAMatrizesSnapshot=null;
       ['maKPIs','maGraficoAderencia','maMatriz','maMatrizRealizado','maMatrizColetas','maTabela','maComparativo',
         'maBarrasGrafica','maBarrasMarca','maBarrasSerie','maLegendaPrazos','maComparativoNota','maContagem']
@@ -2230,11 +2242,7 @@
     var visao=document.getElementById('maVisao');if(visao)visao.value=estado.matrizModo;
     var zerarBtn=document.getElementById('maZerarSemPrevisao');
     if(zerarBtn)zerarBtn.setAttribute('aria-pressed',String(estado.zerarSemPrevisao));
-    atualizarFiltroTipoMaterial(base);
-    var items=estado.tiposMateriais===null?base:
-      base.filter(function(l){return estado.tiposMateriais.has(l.tipo);});
-    items=volumesVisao(items);
-    var resultado={cenario:estado.cenario,itens:items,total:soma(items)};
+    var items=resultado.itens;
     resultado.aging=agingMetaArmazem(resultado.itens);
     // A base analítica de 54 colunas só é necessária ao consultar/exportar.
     // O getter mantém o contrato público (pgMAVisaoAtual.auditoria), mas
