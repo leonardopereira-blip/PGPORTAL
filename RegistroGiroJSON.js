@@ -236,6 +236,7 @@ function pgBuscarHistoricoObsGiroCacheSeguro_() {
 // cache usam a leitura estrita acima e preservam todos os campos do histórico.
 function buscarHistoricoObsGiroLeve() {
   var fontes = [], origens = [], avisos = [];
+  try { fontes.push(pgGiroArquivoPersistido_().dados); origens.push('JSON Giro'); } catch(e){ avisos.push(String(e.message||e)); }
   try {
     fontes.push(pgGiroValidarHistoricoObs_(pgBuscarHistoricoObsGiroPortal_()));
     origens.push('PCPs');
@@ -318,7 +319,7 @@ function pgSalvarObsGiroPortal_(tipo, chave, obs, contextoStr, eventoId, escopo)
 }
 function salvarObsGiroPortal(tipo, chave, obs, contextoStr, eventoId) {
   if(tipo!=='MASTER'&&tipo!=='SKU')return {success:false,error:'Tipo de observação inválido.'};
-  return pgSalvarObsGiroPortal_(tipo, chave, obs, contextoStr, eventoId);
+  return pgGiroSalvarDiretoJSON_(tipo, chave, obs, contextoStr, eventoId);
 }
 function buscarAtualizacoesGiroPortal(revisao) {
   // Leitura da revisão antes das linhas: uma gravação concorrente depois deste
@@ -327,7 +328,10 @@ function buscarAtualizacoesGiroPortal(revisao) {
   var agora = new Date().getTime();
   var conferirCompleto = !revisao || !Number.isFinite(revisao.conferidoEm) || agora - revisao.conferidoEm >= 60000;
   if (revisao && revisao.id === id && !conferirCompleto) return {success: true, alterado: false, revisao: revisao};
-  var ss = pgArquivoObservacoesGiro_();
+  var ss;
+  try { ss = pgArquivoObservacoesGiro_(); } catch(e) {
+    return {success:true,alterado:true,parcial:false,historico:pgGiroHistoricoDisponivel_(),previsoes:{},revisao:{id:id,conferidoEm:agora}};
+  }
   var m = ss.getSheetByName('Obs_Cockpit'), s = ss.getSheetByName('Obs_Cockpit_sku');
   var p = ss.getSheetByName(PG_ECD_PREVISOES_ABA);
   var parcial = !!(!conferirCompleto && revisao && Number.isInteger(revisao.master) && Number.isInteger(revisao.sku) && Number.isInteger(revisao.previsoes)
@@ -340,7 +344,56 @@ function buscarAtualizacoesGiroPortal(revisao) {
   var saida = {};
   Object.keys(previsoes.previsoes).forEach(function(k) { saida[k] = pgECDPublica_(previsoes.previsoes[k]); });
   return {success: true, alterado: true, parcial: parcial,
-    historico: {master: master.historico, sku: sku.historico}, previsoes: saida,
+    historico: pgGiroMesclarHistoricosObs_([pgGiroArquivoPersistido_().dados,{master:master.historico,sku:sku.historico}]), previsoes: saida,
     revisao: {id: id, master: master.ultima, sku: sku.ultima, previsoes: previsoes.ultima,
       conferidoEm: parcial ? revisao.conferidoEm : agora}};
+}
+
+
+function pgGiroArquivoPersistido_() {
+  var pasta=DriveApp.getFolderById(PASTA_CACHE_ID);
+  var nome='Giro_Observacoes_Persistidas_v1.json', itens=pasta.getFilesByName(nome);
+  var arquivo=itens.hasNext()?itens.next():null;
+  if(itens.hasNext())throw Error('Há mais de um arquivo de observações do Giro.');
+  var dados=arquivo?pgGiroValidarHistoricoObs_(JSON.parse(arquivo.getBlob().getDataAsString('UTF-8'))):{master:{},sku:{}};
+  return {pasta:pasta,nome:nome,arquivo:arquivo,dados:dados};
+}
+function pgGiroHistoricoDisponivel_() {
+  var fontes=[], motivos=[];
+  try{fontes.push(pgGiroArquivoPersistido_().dados);}catch(e){motivos.push(String(e.message||e));}
+  try{fontes.push(pgBuscarHistoricoObsGiroPortal_());}catch(e){motivos.push(String(e.message||e));}
+  try{var cache=pgGiroLerCacheObsSeguro_();if(cache.existe)fontes.push(cache.historico);}catch(e){motivos.push(String(e.message||e));}
+  if(!fontes.length)throw Error(motivos.join(' | '));
+  return pgGiroMesclarHistoricosObs_(fontes);
+}
+function pgGiroSalvarDiretoJSON_(tipo,chave,obs,contextoStr,eventoId) {
+  var lock,bloqueado=false;
+  try{
+    chave=pgGiroNormalizarChave_(tipo,chave);
+    obs=String(obs==null?'':obs).trim();
+    if(!chave||!obs||chave.length>2000||obs.length>10000)throw Error('Chave ou observação inválida.');
+    var id=pgGiroEventoId_(eventoId),ctx=pgGiroContexto_(contextoStr);
+    var user=String(Session.getActiveUser().getEmail()||'').trim().toLowerCase();
+    if(!/@arcoeducacao.com.br$/.test(user))throw Error('Entre com sua conta da Arco para registrar a observação.');
+    lock=LockService.getScriptLock();lock.waitLock(20000);bloqueado=true;
+    var doc=pgGiroArquivoPersistido_(),dados=doc.dados,existente=null;
+    if(eventoId)['master','sku'].forEach(function(t){Object.keys(dados[t]).forEach(function(k){
+      dados[t][k].forEach(function(e){if(e.id===id)existente=e;});
+    });});
+    if(existente){
+      if(existente.tipo!==tipo||existente.chave!==chave||existente.obs!==obs||existente.user!==user||
+        JSON.stringify(existente.contexto)!==ctx.texto)throw Error('Este identificador já foi usado para outra observação.');
+      return Object.assign({},existente,{success:true,duplicate:true});
+    }
+    var agora=new Date(),grupo=dados[tipo==='SKU'?'sku':'master'];
+    var novo={id:id,tipo:tipo,chave:chave,obs:obs,user:user,contexto:ctx.objeto,
+      data:Utilities.formatDate(agora,'America/Sao_Paulo','dd/MM/yyyy HH:mm:ss'),sequencia:agora.getTime()};
+    if(!Object.prototype.hasOwnProperty.call(grupo,chave))Object.defineProperty(grupo,chave,{value:[],enumerable:true,writable:true,configurable:true});
+    grupo[chave].unshift(novo);
+    var raw=JSON.stringify(dados);
+    if(doc.arquivo)doc.arquivo.setContent(raw);else doc.pasta.createFile(doc.nome,raw,MimeType.PLAIN_TEXT);
+    pgGiroInvalidarRevisao_();
+    return Object.assign({},novo,{success:true,duplicate:false});
+  }catch(e){return {success:false,error:String(e.message||e)};}
+  finally{if(bloqueado)lock.releaseLock();}
 }
