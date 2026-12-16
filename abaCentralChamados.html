@@ -757,16 +757,6 @@
     finally{button.disabled=false;}
   }
   const chR27Money=v=>v==null?'—':chOKRMoney.format(v/100);
-  function chR27InScope(t){return t.cat==='REENTRADA'&&t.shipment==='V1';}
-  function chR27BuildIds(rows){
-    const ids=new Map();
-    for(const t of rows||[]){
-      if(!chR27InScope(t)||!t.id||/CANCEL/i.test(t.status||''))continue;
-      const n=String(t.n);
-      ids.set(n,ids.has(n)&&ids.get(n)!==t.id?null:t.id);
-    }
-    return ids;
-  }
   function chR27CostFor(t){
     const n=String(t.n);
     return t.id&&state.r27Ids?.get(n)===t.id?state.r27ByCall?.get(n):null;
@@ -794,12 +784,23 @@
   function chR27SetMode(mode,map){
     state.r27Mode=mode;
     state.r27ByCall=map||null;
-    state.r27Ids=chR27BuildIds(state.data?.rows);
+    state.r27Ids=new Map();
+    for(const t of state.data?.rows||[]){
+      if(t.legacy||t.cat!=='REENTRADA'||t.shipment!=='V1')continue;
+      const n=String(t.n);
+      if(!map?.has(n))continue;
+      state.r27Ids.set(n,state.r27Ids.has(n)?null:t.id);
+    }
     if(state.view==='okr'&&!state.detail)renderOKR();
   }
   function chR27Breakdown(d){
     if(!Array.isArray(d.byCall)||!d.byCall.length)return '';
-    const clickIds=state.r27Ids||new Map();
+    const clickIds=new Map();
+    for(const t of state.data.rows||[]){
+      if(t.legacy||t.cat!=='REENTRADA'||t.shipment!=='V1')continue;
+      const n=String(t.n);
+      clickIds.set(n,clickIds.has(n)?null:t.id);
+    }
     const sorted=[...d.byCall].sort((a,b)=>(b.real??b.estimate??-1)-(a.real??a.estimate??-1)||Number(a.n)-Number(b.n));
     return '<details class="ch-box"><summary>Custos por chamado ('+num(sorted.length)+')</summary>'+table(['Chamado','Custo real','Estimativa','Total','Origem do real','Pendência'],sorted.map(r=>{
       const id=clickIds.get(r.n);
@@ -844,12 +845,13 @@
     try{
       const d=await rpc('getResumoReentradasV127');
       if(!host.isConnected||host.dataset.gen!==gen)return;
-      if(d?.allowed===false){chR27SetMode('legacy');host.hidden=true;legacy.hidden=false;render();return;}
+      if(d?.allowed===false){chR27SetMode('legacy');host.hidden=true;legacy.hidden=false;if(el('cost-filter').value==='estimate')render();return;}
       if(!d?.allowed)throw Error('Resumo indisponível.');
       legacy.hidden=true;host.hidden=false;
       chR27SetMode(Array.isArray(d.byCall)?'ready':'unavailable',Array.isArray(d.byCall)?new Map(d.byCall.map(r=>[r.n,r])):null);
       state.r27CardData={gen,data:d};
-      render();
+      if(el('cost-filter').value==='estimate'){render();return;}
+      chR27RenderCard(d,state.r27Tickets,state.r27Filtered);
     }catch(_e){
       if(!host.isConnected||host.dataset.gen!==gen)return;
       if(el('cost-filter').value!=='estimate')delete host.dataset.gen;
@@ -1079,10 +1081,10 @@
   }
   window.pgAbrirChamados=function(view){if(state.view!==view){state.detail=null;state.detailLoad++;}state.view=view;show();if(!state.data && !state.loading )load(false);};
   function chOnlyEstimateRow(t,mode,fin){
-    if(fin?.real!=null)return null;
+    if(fin?.real!=null||t.ocValues?.some(o=>!o.estimated&&o.centavos>0))return null;
     if(fin?.estimate>0)return {...t,ocValues:[{key:'SPG-EST|'+t.id,oc:'',centavos:fin.estimate,
       priority:0,source:'Estimativa do SPG',estimated:true,wholeTicket:true}]};
-    if(chR27InScope(t)||t.ocValues?.some(o=>!o.estimated&&o.centavos>0))return null;
+    if(!t.legacy&&t.cat==='REENTRADA'&&t.shipment==='V1'&&mode!=='legacy')return null;
     return t.ocValues?.some(o=>o.estimated&&o.centavos>0)?t:null;
   }
   function selected(){
@@ -1141,24 +1143,11 @@
     el('parallel').innerHTML=[7,8,9].map(k=>'<div class="ch-card"><small>'+esc(values[k].label)+'</small><b>'+num(values[k].v)+'</b><small>'+num(qty?Math.round(1000*values[k].v/qty)/10:0)+'% · '+num(values[k].n)+' chamados</small></div>').join('');
     const maxPage=Math.max(1,Math.ceil(destinationRows.length/30));state.page=Math.min(state.page,maxPage);
     const portfolio=chPortfolioTotals(rows,state.data.phases.length),commercial=chCommercial(rows),fixedTotals=Array(22).fill('—');
-    const v127Scope=rows.some(chR27InScope), onlyV127=rows.length>0&&rows.every(chR27InScope);
-    const recorteCusto=estimateMode==='ready'?chR27CostSet(rows):null;
-    const financialData=state.r27CardData?.gen===gen?state.r27CardData.data:null;
-    const v127Total=filtered?recorteCusto?.total:financialData?.total;
-    const seenCosts=new Set();
-    const financialCells=t=>{
-      const c=chCommercial([t]),ids=[...new Set((t.ocValues||[]).flatMap(x=>[x.oc,...(x.ocRefs||[])]).filter(Boolean))];
-      if(!chR27InScope(t))return [cell(ids.join(' / ')),esc(chOKROCLabel(chTotalOC([t]))),chPaginationCell(c)];
-      const v=estimateMode==='ready'?chR27CostFor(t):null;
-      const first=!seenCosts.has(t.n);seenCosts.add(t.n);
-      const label=first?(v?.real!=null?chR27Money(v.real):v?.estimate!=null?chR27Money(v.estimate)+' · estimado':
-       estimateMode==='loading'?'Carregando…':estimateMode==='ready'?'Sem custo confirmado':'Indisponível'):'—';
-      return [cell((v?.oc?.length?v.oc:ids).join(' / ')),esc(label),chPaginationCell(c)];
-    };
-    fixedTotals[0]='';fixedTotals[1]='TOTAL GERAL<small>'+num(portfolio.tickets)+' chamados</small>';fixedTotals[12]=num(destinationRows.length)+'<small>destinos</small>';fixedTotals[14]=num(portfolio.qty);fixedTotals[15]=num(oc.orderCount)+'<small>OCs únicas</small>';fixedTotals[16]=v127Scope?esc(v127Total==null?(estimateMode==='loading'?'Carregando…':'Indisponível'):chR27Money(v127Total))+(!onlyV127?'<small>Só Reentradas V1-27</small>':''):esc(chOKROCLabel(oc));fixedTotals[17]=chPaginationCell(commercial);fixedTotals[18]=num(portfolio.picked)+'<small>un. coletadas</small>';fixedTotals[19]=num(portfolio.delivered)+'<small>un. entregues</small>';
+    const financialCells=t=>{const c=chCommercial([t]),o=chTotalOC([t]),ids=[...new Set((t.ocValues||[]).flatMap(x=>[x.oc,...(x.ocRefs||[])]).filter(Boolean))];
+      return [cell(ids.join(' / ')),esc(chOKROCLabel(o)),chPaginationCell(c)];};
+    fixedTotals[0]='';fixedTotals[1]='TOTAL GERAL<small>'+num(portfolio.tickets)+' chamados</small>';fixedTotals[12]=num(destinationRows.length)+'<small>destinos</small>';fixedTotals[14]=num(portfolio.qty);fixedTotals[15]=num(oc.orderCount)+'<small>OCs únicas</small>';fixedTotals[16]=esc(chOKROCLabel(oc));fixedTotals[17]=chPaginationCell(commercial);fixedTotals[18]=num(portfolio.picked)+'<small>un. coletadas</small>';fixedTotals[19]=num(portfolio.delivered)+'<small>un. entregues</small>';
     const obsAtiva=document.activeElement?.dataset?.pgObsTipo==='CHAMADO'?document.activeElement:null;
     if(obsAtiva&&obsAtiva.value!==obsAtiva.dataset.pgObsSalva)chObsRascunhos.set(obsAtiva.dataset.pgObsChave,obsAtiva.value);
-    for(const t of destinationRows.slice(0,(state.page-1)*30))if(chR27InScope(t))seenCosts.add(t.n);
     el('table').innerHTML=chStageTable(['OBS','Chamado','Situação do prazo','Dias','Data de abertura','Categoria','Envio','Marca','Série','Prioridade','Responsável PG','Gráfica','CD','Status de produção','Tiragem','OC','Custo','Paginação','Data de coleta','Data de entrega','Prazo final (25 dias)','Próxima etapa'],state.data.phases,destinationRows.slice((state.page-1)*30,state.page*30).map(t=>[
       chObsCell(t),'<button class="ch-link" data-ticket="'+esc(t.id)+'">#'+esc(t.n)+'</button>','<span class="ch-deadline-chip" data-deadline="'+esc(t.deadlineBucket)+'">'+esc(t.deadlineLabel)+'</span>',chCarteiraDias(t,today)??'—',dt(t.created),cell(t.cat),cell(t.shipment),cell(t.brand),cell(chSeries(t).join(' | ')),cell(chPriority(t)),cell(chResponsible(t)),cell(chGraficasChamado(t)),cell([...new Set((t.groups||[]).map(g=>cdLabel(g.cd)).filter(Boolean))].join(' | ')),productionCell(t),num(t.totals.qty),...financialCells(t),carteiraCollectionCell(t,chPickEvidence(t,today).actual,today),dt(chDeliveryDate(t,today)),dt(t.target?.deadline),cell(state.data.phases[chNextStage(t)]),...chStageDates(t,state.data.phases,today)]),'Nenhum chamado corresponde aos filtros.',{fixed:fixedTotals,phases:portfolio.coverage});
     window.pgChObsTabela?.(el('table'));
@@ -1218,13 +1207,13 @@
   }
   function renderDetail(){
     const t=state.detail,oc=chTotalOC([{ocValues:Array.isArray(t.ocValues)?t.ocValues:undefined}]),ocLabel=chOKROCLabel(oc);
-    const isV127=chR27InScope(t),r27=isV127?chR27CostFor(t):null;
-    const costFields=r27?{'Custo real V1-27':chR27Money(r27.real),'Estimativa V1-27':chR27Money(r27.estimate),'Total V1-27':chR27Money(r27.real??r27.estimate),...(r27.source?{'Origem do custo real':r27.source+(r27.oc?.length?' · OC '+r27.oc.join(', '):'')}:{}),...(r27.pending?{'Pendência de custo':'Custo não confirmado'}:{})}:isV127?{'Custo V1-27':state.r27Mode==='ready'?'Sem custo confirmado':'Indisponível'}:{'Custo total':ocLabel,'Origem do custo':[...new Set((t.ocValues||[]).map(o=>o.source).filter(Boolean))].join(' / ')};
+    const r27=!t.legacy&&t.cat==='REENTRADA'&&/^V1[ /.-]*(?:2027|27)(?=$|[ _/-])/i.test(String(t.edition||''))?state.r27ByCall?.get(String(t.n)):null;
+    const costFields=r27?{'Custo real V1-27':chR27Money(r27.real),'Estimativa V1-27':chR27Money(r27.estimate),'Total V1-27':chR27Money(r27.real??r27.estimate),...(r27.source?{'Origem do custo real':r27.source+(r27.oc?.length?' · OC '+r27.oc.join(', '):'')}:{}),...(r27.pending?{'Pendência de custo':'Custo não confirmado'}:{})}:{'Custo total':ocLabel,'Origem do custo':[...new Set((t.ocValues||[]).map(o=>o.source).filter(Boolean))].join(' / ')};
     el('detail').innerHTML='<button class="ch-link" id="ch-back">Voltar à visão</button><section class="ch-box"><div class="ch-between"><h2>Chamado #'+esc(t.n)+'</h2><span class="ch-sub">'+productionCell(t)+'</span></div>'+fields({'Categoria':t.cat,'Envio':t.shipment,'Marca':t.brand,'Gráfica':chGraficasChamado(t),'Prioridade SPG':chPriority(t),'Responsável PG':chResponsible(t),'OP':t.op,...costFields,'OC':([...new Set((t.orders||[]).map(o=>o.oc).filter(Boolean))].join(' / ')),'Data desejada por Planning':dt(t.desired),'Data de entrega':dt(chDeliveryDate(t,dayNow())),'Prazo final (25 dias)':dt(t.target?.deadline),'Situação do prazo':chDeadlineLabel(t,dayNow()),'Meta de entrega SPG':dt(t.goal)})+'<h3>Solicitação</h3><p>'+cell(t.why)+'</p>'+(t.obs?'<p>'+esc(t.obs)+'</p>':'')+(t.reason?'<p>Cancelamento · '+esc(t.reason)+'</p>':'')+'</section>'+
       '<section class="ch-box"><h2>Tratativa do time</h2><div class="ch-tools"><label>Status da tratativa<select id="ch-manual-state"><option value="">Selecionar</option>'+state.data.states.map(v=>opt(v)).join('')+'</select></label><label style="flex:1;min-width:200px">Observação opcional<input id="ch-note" maxlength="1500"></label><button id="ch-save" class="ch-btn ch-primary">Salvar</button></div><p id="ch-save-msg" role="status"></p><div id="ch-history"></div></section>'+
       '<section class="ch-box"><h2>Marcos do chamado</h2>'+table(['Etapa','Real da etapa','Fonte'],Object.entries(t.steps).map(([k,s])=>[esc(k),dt(s.r),esc(s.f||'')]))+
       detailBox('Registros do painel de produção ('+t.panel.length+')',table(['Gráfica / CD','Status','Andamento','Início plan. / real','Fim plan. / real','Origem'],t.panel.map(p=>[cell(p.printer)+' / '+cell(cdLabel(p.cd)),cell(p.status),cell([p.note,p.cause].filter(Boolean).join(' | ')),dt(p.startP)+' / '+dt(p.startR),dt(p.endP)+' / '+dt(p.endR),source('panel',p.row)])))+'</section>'+
-      '<section class="ch-box"><h2>Validação de custos e ordens de compra</h2>'+detailBox(r27?'Referências de custo e OC (fora da apuração V1-27)':'Composição do custo',table(['Fonte','Gráfica / CD','OC','Quantidade','Custo'],(t.ocValues||[]).filter(o=>!isV127||!o.estimated).map(o=>[cell(o.source),cell(o.printer)+' / '+cell(cdLabel(o.cd)),cell([o.oc,...(o.ocRefs||[])].filter(Boolean).join(' / ')),cell(o.qty),cell(o.centavos==null?'Sem referência':chOKRMoney.format(o.centavos/100))])))+detailBox('Validação de custos · '+t.costs.length+' linhas de SKU',table(['Lote','SKU','Gráfica / CD','Tiragem','Valor unitário','Valor','Status','Fim','Enviado a Pós','OC','Origem'],t.costs.map(c=>[cell(c.lot),cell(c.sku),cell(c.printer)+' / '+cell(cdLabel(c.cd)),cell(c.qty),cell(c.unitValue),cell(c.value),cell(c.status),dt(c.date),dt(c.sent),cell(c.oc),source('cost',c.row)])))+
+      '<section class="ch-box"><h2>Validação de custos e ordens de compra</h2>'+detailBox(r27?'Referências de custo e OC (fora da apuração V1-27)':'Composição do custo',table(['Fonte','Gráfica / CD','OC','Quantidade','Custo'],(t.ocValues||[]).map(o=>[cell(o.source),cell(o.printer)+' / '+cell(cdLabel(o.cd)),cell([o.oc,...(o.ocRefs||[])].filter(Boolean).join(' / ')),cell(o.qty),cell(o.centavos==null?'Sem referência':chOKRMoney.format(o.centavos/100))])))+detailBox('Validação de custos · '+t.costs.length+' linhas de SKU',table(['Lote','SKU','Gráfica / CD','Tiragem','Valor unitário','Valor','Status','Fim','Enviado a Pós','OC','Origem'],t.costs.map(c=>[cell(c.lot),cell(c.sku),cell(c.printer)+' / '+cell(cdLabel(c.cd)),cell(c.qty),cell(c.unitValue),cell(c.value),cell(c.status),dt(c.date),dt(c.sent),cell(c.oc),source('cost',c.row)])))+
       detailBox('Solicitações de OC · '+t.orders.length+' registros',table(['Sistema','Requisição','OC','OC triangulação','Fornecedor / CD','Status / aprovação','Valor','Abertura / envio','Aprovação em','Vínculo','Origem'],t.orders.map(o=>[cell(o.system),cell(o.req),cell(o.oc),cell(o.tri),cell(o.printer)+' / '+cell(cdLabel(o.cd)),cell(o.status)+' / '+cell(o.approval),cell(o.value),dt(o.opened)+' / '+dt(o.sent),dt(o.approved),cell(o.method),source(o.source||'oc',o.row)+(o.externalRow?' / '+source('oc',o.externalRow):'')])))+'</section>'+
       '<section class="ch-box"><h2>Itens e rotas</h2><div id="ch-items"></div><div id="ch-itempages" class="ch-pager"></div></section>'+
       '';
