@@ -61,7 +61,7 @@ function pgChLerCadastroPorLinha_(id,tab,def,key){
  for(let attempt=0;attempt<3;attempt++){
   const before=file.getLastUpdated().getTime();
   // Linha inicial até o fim da aba. A resposta contém os limites reais com dados.
-  const result=Sheets.Spreadsheets.Values.get(id,tab+'A'+def.header+':'+(key==='spg'?'BQ':'DD'),
+  const result=Sheets.Spreadsheets.Values.get(id,tab+'A'+def.header+':'+(key==='spg'?'BS':'DD'),
     {majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
   const data=result.values||[],head=data[0]||[],after=file.getLastUpdated().getTime();
   if(before!==after){reason='versão da fonte mudou durante a leitura';continue;}
