@@ -1,18 +1,10 @@
 {
-  "solicitado_em": "2026-12-16T10:39:45.064Z",
+  "solicitado_em": "2026-12-16T21:44:42Z",
   "autorizado": true,
-  "commit_validado": "17833d2b514b57ade53b022a49a292e383f04312",
-  "versao_ativa_esperada": 216,
-  "descricao_ativa_esperada": "Versão 216 - Custo real preservado em Reentradas (Nardo)",
+  "commit_validado": "7c20a8e0540848e6b07933291ba94215868574a5",
+  "versao_ativa_esperada": 221,
+  "descricao_ativa_esperada": "Versão 221",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Leonardo autorizou publicar no mesmo /exec a retirada de estimativas quando o total do chamado está confirmado no SPG e o filtro Só estimativa. Sem regenerar JSON.",
-  "somente_inspecao": false,
-  "titulo_versao": "Custo confirmado e filtro de estimativa (Nardo)",
-  "base_do_patch": "7acd0a52aadc456be6feefc9c58c73adb9448c24",
-  "arquivos_do_patch": [
-    "SERVER_JS:ChamadosPortal",
-    "HTML:abaCentralChamados"
-  ],
-  "testes_direcionados": 9,
-  "modulos_exclusivos_dev": []
+  "motivo": "Inspecionar a versão ativa e o escopo antes da publicação Armazém V2 aprovada por Leonardo.",
+  "somente_inspecao": true
 }
