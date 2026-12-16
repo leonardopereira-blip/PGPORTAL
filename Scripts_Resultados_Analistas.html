@@ -710,12 +710,12 @@
       normal(dono.time)===normal(escopo.time);
   }
   window.pgRAAgruparMetaArmazemV1=function(visao,opcoes){
-    var escopo=escopoUsuarioRA(), grupos=new Map(),campos=['total','previsto','pos','semData','realCD'];
+    var escopo=escopoUsuarioRA(), grupos=new Map(), detalhes=[],campos=['total','previsto','pos','semData','realCD'];
     opcoes=opcoes||{};
     function novo(){return {total:0,previsto:0,pos:0,semData:0,realCD:0};}
     function acrescentar(out,i){campos.forEach(function(k){out[k]+=Number(i[k])||0;});}
     var total=novo();
-    if(escopo.tipo!=='TODOS'&&escopo.tipo!=='PROPRIO')return {analistas:[],total:total};
+    if(escopo.tipo!=='TODOS'&&escopo.tipo!=='PROPRIO')return {analistas:[],total:total,detalhes:detalhes};
     (visao.itens||[]).forEach(function(i){
       if(!itemVisivelAoUsuario(i,escopo))return;
       // Mantém o bloco físico inteiro. Nunca rateia um realizado entre responsáveis.
@@ -728,13 +728,14 @@
       var chave=JSON.stringify([analista,time]);
       if(!grupos.has(chave))grupos.set(chave,Object.assign(novo(),{analista:analista,time:time}));
       acrescentar(grupos.get(chave),i);acrescentar(total,i);
+      if(opcoes.incluirDetalhes)detalhes.push({chave:chave,item:i});
     });
     var lista=Array.from(grupos.values()).sort(function(a,b){
       if(a.analista==='Sem responsável')return 1;
       if(b.analista==='Sem responsável')return -1;
       return a.analista.localeCompare(b.analista,'pt-BR');
     });
-    return {analistas:lista,total:total};
+    return {analistas:lista,total:total,detalhes:detalhes};
   };
   window.pgRAApurar = function(itens,opcoes) {
     opcoes = opcoes || {};

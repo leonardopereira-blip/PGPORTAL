@@ -985,10 +985,21 @@
     if(aoCarregarBase)aoCarregarBase(base);
     var itens=volumesVisao(estado.tiposMateriais===null?base:
       base.filter(function(i){return estado.tiposMateriais.has(i.tipo);}));
-    return {cenario:estado.cenario,itens:itens,total:soma(itens)};
+    return {cenario:estado.cenario,itens:itens,total:soma(itens),
+      tipos:estado.tiposMateriais===null?null:Array.from(estado.tiposMateriais),zerarSemPrevisao:estado.zerarSemPrevisao};
   }
   // Mesmo recorte, cenário, arredondamento e volumes que a tela de Entregas.
   window.pgMAObterVisaoV1=function(){return obterVisaoMetaArmazem({envio:'V1'});};
+  // Só descreve a regra e a identidade da mesma linha já conciliada; não refaz a apuração.
+  window.pgMAIdentificarLinhaV1=function(i){
+    var l=i.linha||{},campo=function(nome){return window.pgCampoColeta?window.pgCampoColeta(l,nome):l[nome];};
+    return [l.SKU_REAL||campo('SKU')||'',campo('KIT')||'',l.DESC_REAL||campo('DESCRIÇÃO')||l.PRODUTO||'',
+      i.grafica,i.marca,i.serie,i.cd,i.tipo,l.CICLO||l.Ciclo||'',normal(l.ENVIO||l.Envio||'V1'),
+      i.alvo,i.metaAplicada,i.fimColetaUsada,i.slaDias,i.dtPlan,i.dtEntregaTP,
+      i.real,i.previsto-i.real,i.origemColeta,l._SOURCE||'PCP',linhasOrigemAuditaveis(i),
+      (i.eventosReal||[]).map(function(e){return [e.data,e.volume,e.codigoMapa].filter(function(v){return v!==''&&v!=null;}).join(' · ');}).join(' | ')]
+      .map(function(v){return v==null?'':v;});
+  };
   function agingMetaArmazem(items){
     var dentro=0,fora=0,diasAntecipados=0,diasAtrasados=0;
     items.forEach(function(item){

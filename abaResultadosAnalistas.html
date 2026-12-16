@@ -108,7 +108,9 @@
   <div id="raKPIs" class="ra-kpis"></div>
 
   <div class="ra-panel" id="raMetaArmazemV1" hidden>
-    <div class="ra-section-head"><div><h3>Meta Armazém por analista · V1</h3><p class="ra-note" id="raMetaArmazemNota"></p></div></div>
+    <div class="ra-section-head"><div><h3>Meta Armazém por analista · V1</h3><p class="ra-note" id="raMetaArmazemNota"></p></div>
+      <div class="ra-actions"><button type="button" class="ra-btn ra-main" id="raMetaSheets" onclick="pgRAMetaArmazemSheets()" disabled>Gerar base no Sheets</button></div></div>
+    <div id="raMetaSheetsStatus" class="ra-note" style="padding:0 24px 12px" role="status" hidden></div>
     <div class="ra-table-scroll"><table aria-label="Meta Armazém V1 por analista" style="min-width:750px"><thead><tr>
       <th scope="col">Analista / time</th><th scope="col">Tiragem total CD</th><th scope="col">Dentro da meta</th>
       <th scope="col">Fora da meta</th><th scope="col">Sem previsão</th><th scope="col">Realizado (Entrega TP)</th>
@@ -133,7 +135,7 @@
   (function(){
     'use strict';
     var estado=window.pgRAEstado={referencia:'armazem',destino:'total',trajeto:'entrada',etapa:'coleta_matriz',corte:'',cenario:'com',analista:'',time:''};
-    var resultadoAtual=null;
+    var resultadoAtual=null, metaPronta=null, metaExportando=false;
     // A avaliação agora tem metas por destino; sem seletor de baseline/replan.
     var referencias={armazem:'Meta armazém'};
     function nomeEtapa(){var e=(window.pgRAEtapas||[]).find(function(v){return v.id===estado.etapa;});return e?e.nome:'Coleta';}
@@ -173,7 +175,16 @@
     function exportsAtivos(ativo){['raExcel','raCSV','raCSVBase','raCSVGraficas'].forEach(function(id){var b=el(id);if(b)b.disabled=!ativo;});}
     function aviso(texto,erro){var a=el('raAviso');a.hidden=!texto;a.textContent=texto||'';a.classList.toggle('ra-error',!!erro);}
     function invalidar(texto){resultadoAtual=null;window.pgRAResultadoAtual=null;exportsAtivos(false);['raKPIs','raRanking','raTabela','raTotal'].forEach(function(id){el(id).innerHTML='';});el('raContagem').textContent='Apuração indisponível.';aviso(texto,true);}
+    function estadoMetaSheets(texto){
+      var e=el('raMetaSheetsStatus');
+      e.replaceChildren();
+      e.hidden=!texto;
+      if(texto)e.textContent=texto;
+    }
     function limparMetaArmazemV1(){
+      metaPronta=null;
+      el('raMetaSheets').disabled=true;
+      estadoMetaSheets('');
       if(el('raMetaArmazemV1'))el('raMetaArmazemV1').hidden=true;
       ['raMetaArmazemLinhas','raMetaArmazemTotal','raMetaArmazemNota'].forEach(function(id){
         if(el(id))el(id).textContent='';
@@ -183,7 +194,7 @@
       if(!el('raMetaArmazemV1')||typeof window.pgMAObterVisaoV1!=='function'||
         typeof window.pgRAAgruparMetaArmazemV1!=='function')return [];
       var visao=window.pgMAObterVisaoV1();
-      var r=window.pgRAAgruparMetaArmazemV1(visao,{analista:estado.analista,time:estado.time});
+      var r=window.pgRAAgruparMetaArmazemV1(visao,{analista:estado.analista,time:estado.time,incluirDetalhes:true});
       function linha(t,rotulo){
         var time=rotulo?'':'<span class="ra-cell-sub">'+html(t.time)+'</span>';
         return '<tr><td><strong>'+html(rotulo||t.analista)+'</strong>'+time+'</td><td>'+numero(t.total)+
@@ -197,8 +208,66 @@
         '<tr><td colspan="7">Nenhuma entrega V1 neste recorte.</td></tr>';
       el('raMetaArmazemTotal').innerHTML=r.analistas.length?linha(r.total,completo?'Total V1 no recorte':'Total selecionado'):'';
       el('raMetaArmazemV1').hidden=false;
+      if(r.detalhes.length){
+        var filtros=[['Visão','Meta Armazém por analista · V1'],
+          ['Cenário Posigraf',visao.cenario==='com'?'Não fere a meta':'Fere a meta'],
+          ['Data de referência',r.detalhes[0].item.corteEventos||hoje()],
+          ['Carga do portal',window.PG_DASHBOARD_INDICE?.geradoEm||''],
+          ['Tipos de material (Meta Armazém)',visao.tipos===null?'Todos':(visao.tipos||[]).join(' | ')||'Nenhum'],
+          ['Zerar sem previsão',visao.zerarSemPrevisao?'Sim':'Não'],
+          ['Analista (visão)',estado.analista||'Todos'],['Time (visão)',estado.time||'Todos']];
+        [['Origem','pgFiltroOrigem'],['Destino','pgFiltroDestino'],['Time','pgFiltroTime'],
+          ['Analista','pgFiltroAnalista'],['Gráfica da carteira','pgFiltroGraficaAnalista']].forEach(function(f){
+          var e=el(f[1]);if(e)filtros.push([f[0]+' (geral)',e.options[e.selectedIndex]?.text||e.value||'Todos']);
+        });
+        Object.keys(window.listasMultiProducao||{}).sort().forEach(function(k){
+          var id=k.replace(/\s+/g,'').replace('.','');
+          var caixas=Array.from(document.querySelectorAll('.chk-geral-'+id));
+          if(caixas.length)filtros.push([k+' (geral)',caixas.every(function(c){return c.checked;})?'Todos':
+            caixas.filter(function(c){return c.checked;}).map(function(c){return c.value;}).join(' | ')||'Nenhum']);
+        });
+        metaPronta={r:r,filtros:filtros,rotulo:completo?'Total V1 no recorte':'Total selecionado',escopo:JSON.stringify(escopo)};
+      }
+      el('raMetaSheets').disabled=!metaPronta||metaExportando;
       return window.pgRAAgruparMetaArmazemV1(visao,{}).analistas;
     }
+    window.pgRAMetaArmazemSheets=function(){
+      var atual=metaPronta, botao=el('raMetaSheets');
+      if(metaExportando||!atual||atual.escopo!==JSON.stringify(escopoRA()))return;
+      metaExportando=true;botao.disabled=true;
+      estadoMetaSheets('Gerando e conferindo a planilha…');
+      function terminar(){
+        metaExportando=false;
+        botao.disabled=!metaPronta;
+      }
+      function falhar(){
+        terminar();
+        estadoMetaSheets('Não foi possível gerar uma planilha conferida. Tente novamente.');
+      }
+      try{
+        var chaves=new Map(), campos=['total','previsto','pos','semData','realCD'];
+        var grupos=atual.r.analistas.map(function(a,j){
+          chaves.set(JSON.stringify([a.analista,a.time]),[j+1,a.analista,a.time]);
+          return [a.analista,a.time].concat(campos.map(function(k){return a[k];}));
+        });
+        var linhas=atual.r.detalhes.map(function(d){
+          var i=d.item;
+          return chaves.get(d.chave).concat(campos.map(function(k){return i[k]||0;}),
+            window.pgMAIdentificarLinhaV1(i));
+        });
+        google.script.run.withFailureHandler(falhar).withSuccessHandler(function(r){
+          if(!r||!r.url){falhar();return;}
+          terminar();
+          var e=el('raMetaSheetsStatus'), link=document.createElement('a');
+          link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';
+          link.style.textDecoration='underline';link.textContent='Abrir base conferida no Google Sheets';
+          e.replaceChildren(link);
+          if(atual!==metaPronta)e.append(' (recorte do momento da extração)');
+          e.hidden=false;
+        }).pgRAGerarMetaArmazemSheets({linhas:linhas,grupos:grupos,rotulo:atual.rotulo,
+          total:campos.map(function(k){return atual.r.total[k];}),filtros:atual.filtros});
+      }catch(e){falhar();}
+    };
     function escopoRA(){
       return typeof window.pgRAEscopoUsuario==='function'
         ? window.pgRAEscopoUsuario():{tipo:'NEGADO'};

@@ -136,3 +136,41 @@ test('Meta Armazém por analista tem exatamente os mesmos volumes da visão de e
   w.pgRAEscopoUsuario=()=>({tipo:'NEGADO'});
   assert.equal(w.pgRAAgruparMetaArmazemV1(base).analistas.length,0);
 });
+
+test('Planilha analítica usa as linhas V1 exatas, fecha por analista e não exporta outras carteiras',()=>{
+  const {w}=portal([
+    row(701,{TIRAGEM:125,SKU:'000123',SKU_REAL:'000123',CICLO:2027}),
+    row(702,{TIRAGEM:75,SKU:'S702',SKU_REAL:'S702',GRAFICA_FINAL:'SEM CADASTRO','GRÁFICA':'SEM CADASTRO'}),
+    row(703,{TIRAGEM:500,SKU:'S703',SKU_REAL:'S703',ENVIO:'V2'})],[]);
+  w.pgRAEscopoUsuario=()=>({tipo:'TODOS'});
+  const v=w.pgMAObterVisaoV1(), keys=['total','previsto','pos','semData','realCD'];
+  const exportar = filtro => {
+    const r=w.pgRAAgruparMetaArmazemV1(v,{...filtro,incluirDetalhes:true});
+    const grupos=r.analistas.map(a=>[a.analista,a.time,...keys.map(k=>a[k])]);
+    const linhas=r.detalhes.map(({chave,item})=>{
+      const i=grupos.findIndex(g=>JSON.stringify(g.slice(0,2))===chave);
+      return [i+1,...grupos[i].slice(0,2),...keys.map(k=>item[k]),...w.pgMAIdentificarLinhaV1(item)];
+    });
+    return plain({grupos,linhas,total:keys.map(k=>r.total[k]),rotulo:'Total V1 no recorte',filtros:[['Envio','V1']]});
+  };
+  const server=vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(root,'MetaArmazemAnalistasSheets.gs'),'utf8'),server);
+  const p=exportar({});
+  assert.equal(p.linhas.length,2);
+  assert.equal(p.linhas[0][8],'000123');
+  assert.equal(p.total[0],200);
+  assert.deepEqual(server.pgRAChecarExportacaoMeta_(p),p);
+  const f=plain(server.pgRAFormulasMeta_(2,2,';'));
+  assert.equal(f[0][0],"=SUMIFS('Base analítica'!D$2:D$3;'Base analítica'!$A$2:$A$3;1)");
+  assert.equal(f[2][0],"=SUM('Base analítica'!D$2:D$3)");
+  assert.equal(f[2][5],'=IFERROR(D4/C4)');
+  const adulterado=plain(p);adulterado.linhas[0][7]++;
+  assert.throws(()=>server.pgRAChecarExportacaoMeta_(adulterado),/não fecha/);
+  const a=p.grupos.find(g=>g[0]!=='Sem responsável');
+  w.pgRAEscopoUsuario=()=>({tipo:'PROPRIO',analista:a[0],time:a[1]});
+  const recorte=exportar({});
+  assert.equal(recorte.linhas.length,1);
+  assert.equal(recorte.total[0],125);
+  assert.deepEqual(server.pgRAChecarExportacaoMeta_(recorte),recorte);
+  assert.equal(exportar({time:'OUTRO TIME'}).linhas.length,0);
+});
