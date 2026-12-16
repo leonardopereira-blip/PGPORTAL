@@ -54,8 +54,42 @@ function pgChLerTransportes_(incluirConfirmacao) {
   }
   return {rows,url:'https://docs.google.com/spreadsheets/d/'+id+'/edit#gid='+gid};
 }
+// Captura SPG e Painel em linhas inteiras, sem reconstruir registros por colunas.
+function pgChLerCadastroPorLinha_(id,tab,def,key){
+ const file=DriveApp.getFileById(id);
+ let reason='';
+ for(let attempt=0;attempt<3;attempt++){
+  const before=file.getLastUpdated().getTime();
+  const cap=Sheets.Spreadsheets.get(id,{fields:'sheets(properties(sheetId,gridProperties(rowCount,columnCount))'}),
+    grid=(cap.sheets||[]).find(s=>s.properties?.sheetId===def.gid)?.properties?.gridProperties;
+  if(!grid?.rowCount||!grid?.columnCount)throw Error('Dimensões ausentes em '+def.sheet);
+  const result=Sheets.Spreadsheets.Values.get(id,tab+'A'+def.header+':'+pgChLetra_(grid.columnCount)+grid.rowCount,
+    {majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
+  const data=result.values||[],head=data[0]||[],after=file.getLastUpdated().getTime();
+  if(before!==after){reason='versão da fonte mudou durante a leitura';continue;}
+  const cols=Object.entries(def.fields).map(([field,label])=>{
+   const i=head.indexOf(label);
+   if(i<0)throw Error('Coluna ausente em '+def.sheet+' — '+label);
+   return [field,i];
+  });
+  if(key==='spg'&&head[1]!==def.fields.cat)throw Error('A coluna B dos chamados mudou.');
+  const rows=[];
+  for(let i=1;i<data.length;i++){
+   const raw=data[i]||[];
+   const row=Object.fromEntries(cols.map(([key,col])=>[key,pgChTexto_(raw[col])]));
+   if(!/^\d+$/.test(pgChNumero_(row.n)))continue;
+   rows.push({...row,row:def.header+i});
+  }
+  if(!rows.length){reason='nenhum chamado lido';continue;}
+  if(key==='spg'&&rows.some(r=>!r.cat||!r.id)){reason='chamado sem identificador ou categoria';continue;}
+  return rows;
+ }
+ throw pgChCargaParcial_(def.sheet+': '+reason+'.');
+}
 function pgChLerFonte_(key) {
   const def=PG_CH_FONTES[key], id=pgChFonte_(key), tab="'"+def.sheet.replace(/'/g,"''")+"'!";
+  if(key==='spg'||key==='panel')return {rows:pgChLerCadastroPorLinha_(id,tab,def,key),
+    url:'https://docs.google.com/spreadsheets/d/'+id+'/edit#gid='+def.gid};
   const out=Sheets.Spreadsheets.Values.get(id,tab+def.header+':'+def.header), headers=(out.values||[])[0]||[];
   const cols=Object.entries(def.fields).map(([field,h])=>{
     const i=headers.indexOf(h);
@@ -244,6 +278,7 @@ function pgChJsonBuild_(before,check=()=>{}){
  // SPG primeiro. Não relê mapas/PCP/financeiro durante a recuperação
  // de uma fila de e-mails ainda incompleta.
  read('spg');
+ if(!counts.spg||pgChQuedaFonte_(before,{counts}))read('spg');
  if(!counts.spg||pgChQuedaFonte_(before,{counts}))throw pgChCargaParcial_('SPG: '+counts.spg+' linhas; referência: '+(before?.counts?.spg||0)+'.');
  let mail;
  try{mail=pgChLerAcordos_(datasets.spg);}
