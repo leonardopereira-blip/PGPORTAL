@@ -296,6 +296,35 @@ function pgChColetaFonte_(rows,raw=false){
  }
  return pgChUltima_(dates);
 }
+// O Painel pode fornecer a coleta histórica, mas não apaga a identificação do SPG.
+function pgChIdentidadeSPG_(rows){
+ const out=new Map(), conflict=new Set();
+ for(const r of rows||[]){
+  const n=pgChNumero_(r.n), id=pgChTexto_(r.id).toLowerCase();
+  if(!/^\d+$/.test(n)||!id)continue;
+  const brand=pgChMarcaNome_(r.brand||r.brandName),shipment=pgChNormal_(r.shipment),
+    created=pgChData_(r.created),cat=pgChNormal_(r.cat);
+  const info={id,brand,shipment,created,cat,status:pgChNormal_(r.status),canceled:!!pgChData_(r.canceled)};
+  const prev=out.get(n);
+  if(prev&&JSON.stringify(prev)!==JSON.stringify(info))conflict.add(n);else out.set(n,info);
+ }
+ for(const [n,v] of out){
+  if(conflict.has(n)||!v.brand||!/^V\d+$/.test(v.shipment)||!v.cat||!v.created||v.canceled||/CANCEL/.test(v.status))out.delete(n);
+ }
+ return out;
+}
+function pgChCompletarIdentidadePainel_(t,identidades){
+ const n=pgChNumero_(t.n),v=identidades.get(n);
+ if(!t.legacy||t.id!=='PAINEL-'+n||!v||/CANCEL/.test(pgChNormal_(t.status)))return t;
+ const cat=pgChNormal_(t.cat);
+ if(cat&&cat!=='SEM CATEGORIA'&&cat!==v.cat||t.brand&&pgChMarca_(t.brand)!==pgChMarca_(v.brand)||
+   t.shipment&&pgChEnvio_(t.shipment)!==pgChEnvio_(v.shipment)||t.created&&pgChData_(t.created)!==v.created)return t;
+ // ID, tiragem, custos, datas reais e vínculos de OBS ficam como estavam.
+ if(!t.brand)t.brand=v.brand;
+ if(!t.shipment)t.shipment=v.shipment;
+ if(!cat||cat==='SEM CATEGORIA')t.cat=v.cat;
+ return t;
+}
 function pgChSelecionarFontes_(spg,panel){
  const original=spg||[],historical=pgChImportarPainelSetembro_(original,panel);
  const bySpg=new Map(),byPanel=new Map(),selected=[];
@@ -365,6 +394,7 @@ function pgChModelo_(dados) {
   const rotaKey = (sku,marca,grafica,cd) => [pgChSku_(sku),pgChMarca_(marca),pgChGraf_(grafica),pgChCD_(cd)].join('|');
   const kitKey = (r) => [r.id || pgChNumero_(r.n),pgChSku_(r.sku),pgChMarca_(r.brand||r.brandName),pgChCD_(r.cd),r.kit,r.legacy?r.legacyKey:''].join('|');
   const lotes = new Map();
+  const identidades=pgChIdentidadeSPG_(dados.spg);
   pgChSelecionarFontes_(dados.spg,dados.panel).forEach(r => {
     if (!r.n || !r.cat) return;
     const id = r.id || 'SPG-'+pgChNumero_(r.n);
@@ -632,6 +662,7 @@ function pgChModelo_(dados) {
       if(saldo){if(it.eta)pendingEtas.push(it.eta);if(!it.eta||it.etaPartial)missingEta=true;}
     }
     t.totals=totals;t.production=pgChResumoStatus_(t.items);t.target=pgChPrazoResumo_(t.items);
+    pgChCompletarIdentidadePainel_(t,identidades);
     summaries.push({id:t.id,n:t.n,cat:t.cat,legacy:t.legacy,brand:t.brand,shipment:t.shipment,status:t.status,priority:t.priority,created:t.created,evidenceStart:t.evidenceStart,
       goal:t.goal,desired:t.desired,eta:pgChUltima_(pendingEtas),partial:missingEta,issues:t.alerts.length,items:t.items.length,totals,production:t.production,target:t.target,
       ...pgChMetricaChamado_(t,specIdx,costHistory)});
