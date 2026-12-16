@@ -229,6 +229,38 @@ try {
   }
   const {files:mesclados}=await clasp.files.collectLocalFiles();
   if(mesclados.length!==new Set(mesclados.map(key)).size)throw Error('DUPLICATE_FILES');
+  etapa='proteção contra regressão em Reentradas';
+  const reentradas=new Map(mesclados.map(f=>[key(f),String(f.source||'')]));
+  const portal=reentradas.get('SERVER_JS:ChamadosPortal')||'';
+  const custos=reentradas.get('SERVER_JS:CustosReentradasV127')||'';
+  const tela=reentradas.get('HTML:abaCentralChamados')||'';
+  const trecho=(s,inicio,fim)=>{const i=s.indexOf(inicio),j=s.indexOf(fim,i+inicio.length);return i>=0&&j>i?s.slice(i,j):'';};
+  const erros=[];
+  const exigir=(ok,regra)=>{if(!ok)erros.push(regra);};
+  const lista=trecho(portal,'function getChamadosPortal(','function pgChValidaId_(');
+  const ficha=trecho(portal,'function getDetalheChamadoPortal(','function salvarTratativaChamadoPortal(');
+  exigir(/try\s*\{\s*pgChEventos_\(\)/.test(lista)&&/try\s*\{\s*pgChAplicarColetasResumo_/.test(lista),'a lista não pode cair se as observações ou coletas estiverem indisponíveis');
+  exigir(/try\s*\{\s*history\s*=\s*pgChEventos_\(id\)/.test(ficha)&&/try\s*\{\s*pgChAplicarColetasDetalhe_/.test(ficha),'a ficha não pode cair se o histórico ou coletas estiverem indisponíveis');
+  exigir(portal.includes('pgChEscolherSnapshot_(s,recent)')&&portal.includes('pgChBaixaSemEvidencia_'),'carga incompleta não pode tomar o lugar da carteira íntegra');
+  exigir(custos.includes('return pgR27ComEstimativaAberta_(values,source.rows)')&&custos.includes('pgR27RealComCorte_')&&custos.includes('pgR27HistoricoSoPainel_'),'a apuração deve manter estimativa em aberto e a regra das OCs');
+  try {
+    const {pgR27SumValid_}=new Function(custos+'\nreturn {pgR27SumValid_};')();
+    exigir(pgR27SumValid_({real:10000,estimate:22000,total:32000,byCall:[{n:'10',real:10000},{n:'11',estimate:22000}]}),'real e estimativa de chamados distintos precisam fechar');
+    exigir(!pgR27SumValid_({real:10000,estimate:22000,total:32000,byCall:[{n:'10',real:10000,estimate:22000}]}),'um chamado não pode ter real e estimativa ao mesmo tempo');
+    exigir(!pgR27SumValid_({real:20000,estimate:0,total:20000,byCall:[{n:'10',real:10000},{n:'10',real:10000}]}),'um chamado não pode duplicar custo');
+    const fin=new Map([['10',{n:'10',real:10000}],['11',{n:'11',estimate:22000}]]);
+    const ui=trecho(tela,'  function chR27InScope(','  function chR27OKRCost(');
+    const {build,sum}=new Function('fin','const state={r27ByCall:fin};\n'+ui+'\nreturn {build:rows=>state.r27Ids=chR27BuildIds(rows),sum:chR27CostSet};')(fin);
+    const a={n:'10',id:'painel-10',cat:'REENTRADA',shipment:'V1',legacy:true}, b={n:'11',id:'spg-11',cat:'REENTRADA',shipment:'V1'}, c={...a,n:'12',id:'spot-12',cat:'SPOT'};
+    build([a,b,c]);
+    const todo=sum([a,a,b,c]),filtro=sum([b]);
+    exigir(todo.real===10000&&todo.estimate===22000&&todo.matched===2&&filtro.real===0&&filtro.estimate===22000,'o filtro deve preservar o histórico e somar cada chamado uma vez');
+  }catch(e){erros.push('testes de custo ou filtro: '+String(e.message||e));}
+  if(erros.length) {
+    console.error('Regressão de Reentradas: '+erros.join('; '));
+    throw Error('REENTRADAS_REGRESSION');
+  }
+  console.log('Proteções de Reentradas verificadas no conjunto conciliado.');
   // A revalidação impede sobrepor uma edição feita no Google enquanto conciliávamos.
   etapa='conferência final antes do envio';
   const ultimoGoogle=await clasp.files.fetchRemote();
@@ -268,6 +300,7 @@ try {
 }catch(e) {
   const mensagem=String(e?.message||e);
   const problemas={
+    REENTRADAS_REGRESSION:'A versão conciliada regrediu em Reentradas. Nenhum arquivo foi enviado ao Google.',
     MERGE_CONFLICT:'Edições concorrentes nos mesmos arquivos. Nenhuma alteração foi enviada ao Google.',
     GOOGLE_CHANGED_AGAIN:'O Apps Script mudou durante a conciliação. Nenhum envio foi feito; repetir a leitura.',
     GITHUB_CHANGED_AGAIN:'A main recebeu commit concorrente. Nenhum envio foi feito.',
