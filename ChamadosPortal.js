@@ -170,7 +170,8 @@ function pgChSnapshot_(){
   }
   const chosen=pgChEscolherSnapshot_(s,recent);
   console.log('[CH JSON] leitura resumo ms='+ (Date.now()-start));
-  return chosen===s?s:{...chosen,notice:'A carga mais recente veio incompleta. Exibindo a última carga íntegra.'};
+  if(chosen!==s)console.warn('[CH JSON] Carga incompleta; exibindo a última carga íntegra.');
+  return chosen;
 }
 // O Apps Script tem limite de seis minutos por execução. Reserva de sete
 // minutos dá margem ao encerramento abrupto sem repetir a espera de 15 min.
