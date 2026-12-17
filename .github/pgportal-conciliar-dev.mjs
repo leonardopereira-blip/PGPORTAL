@@ -52,6 +52,17 @@ try {
     const pendentes=[];
     for(const k of conflitos) {
       const local=mapaLocal.get(k),remoto=mapaRemoto.get(k);
+      // Uma execução anterior pode ter salvo o DEV e perdido a corrida para
+      // registrar a nova base. Só reconheça o snapshot se o arquivo for idêntico
+      // ao commit ancestral aprovado, nunca por semelhança nem por arquivo local.
+      if(k==='HTML:Main'&&local&&remoto){
+        const intermediario='b5da129597f7a21e676d153dc59891c2055c188f';
+        git('merge-base','--is-ancestor',intermediario,'HEAD');
+        if(hash(remoto.source)===hash(execFileSync('git',['show',intermediario+':Main.html'],{encoding:'utf8'}))){
+          console.log('Main: retomada do snapshot intermediário comprovado do DEV.');
+          continue;
+        }
+      }
       const registro=base.files[k];
       if(!['HTML:Scripts_Globais_2','SERVER_JS:ChamadosAcordos','SERVER_JS:ChamadosPortal'].includes(k)||!local||!remoto||!registro) {
         pendentes.push(k);continue;
