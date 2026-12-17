@@ -82,22 +82,23 @@ const antesDev=mapa(dev), antesProd=mapa(fontesAtivas);
 const local=new Map(dev.map(f=>[chave(f),f]));
 // Promoção direta só quando o DEV difere da produção exatamente nos arquivos
 // aprovados. Assim o HEAD nunca é substituído por um snapshot temporário.
-if(pedido.suite_armazem===true||pedido.suite_filtros_v1===true){
+if(pedido.suite_armazem===true||pedido.suite_filtros_v1===true||pedido.suite_espec_todos_envios===true){
+  const todos=pedido.suite_espec_todos_envios===true;
   const v1=pedido.suite_filtros_v1===true;
-  const escopo=v1?['HTML:Main','HTML:abaMetaArmazem','SERVER_JS:EspecificacaoPortalV1']:['HTML:abaMetaArmazem','HTML:Scripts_Resultados_Analistas','HTML:abaResultadosAnalistas',
+  const escopo=todos?['HTML:Main']:v1?['HTML:Main','HTML:abaMetaArmazem','SERVER_JS:EspecificacaoPortalV1']:['HTML:abaMetaArmazem','HTML:Scripts_Resultados_Analistas','HTML:abaResultadosAnalistas',
     'HTML:Scripts_Globais_2','HTML:Eficiencia_Aging_UI','SERVER_JS:MetaArmazemAnalistasSheets'];
   const diff=[...new Set([...Object.keys(antesDev),...Object.keys(antesProd)])]
     .filter(k=>antesDev[k]!==antesProd[k]).sort();
   if(!mesmoMapa(antesDev,base.files)||JSON.stringify(diff)!==JSON.stringify(escopo.slice().sort())||
      JSON.stringify(diff)!==JSON.stringify((pedido.arquivos_do_patch||[]).slice().sort())||
-     titulo!==(v1?'Filtros V1 (Nardo)':'Armazém V2 (Nardo)')||pedido.versao_nova_esperada!==(v1?223:222))
+     titulo!==(todos?'Filtros de Produção (Nardo)':v1?'Filtros V1 (Nardo)':'Armazém V2 (Nardo)')||pedido.versao_nova_esperada!==(todos?224:v1?223:222))
     throw Error('O HEAD difere do escopo aprovado. Nada publicado. Diferenças: '+diff.join(', '));
   const depende=fontesAtivas.find(f=>chave(f)==='SERVER_JS:SalvaJson')?.source||'';
-  if(!v1&&!['pgAudEmail_','pgAudPermissoes_'].every(n=>depende.includes('function '+n+'(')))
+  if(!v1&&!todos&&!['pgAudEmail_','pgAudPermissoes_'].every(n=>depende.includes('function '+n+'(')))
     throw Error('Dependências da exportação privada não estão na versão ativa.');
-  if(v1&&!['lerDoCacheRAM','salvarNoCacheRAM'].every(n=>depende.includes('function '+n+'(')))
+  if((v1||todos)&&!['lerDoCacheRAM','salvarNoCacheRAM'].every(n=>depende.includes('function '+n+'(')))
     throw Error('Dependências do cache da especificação não estão na versão ativa.');
-  const args=v1?['--test','--test-reporter=tap','tests/dashboard-loading.test.cjs',
+  const args=(v1||todos)?['--test','--test-reporter=tap','tests/dashboard-loading.test.cjs',
     'tests/especificacao-personalizacao.test.cjs','tests/especificacao-v1-spg.test.cjs']:[
 
     '--test','--test-reporter=tap','--test-name-pattern=Meta Armazém V2|Meta Armazém por analista|Planilha analítica',
@@ -105,7 +106,7 @@ if(pedido.suite_armazem===true||pedido.suite_filtros_v1===true){
   ];
   const teste=execFileSync(process.execPath,args,{encoding:'utf8',maxBuffer:4*1024*1024,stdio:['ignore','pipe','pipe']});
   const n=Number(teste.match(/# pass (\d+)/)?.[1]||0);
-  if(n!==(v1?16:3))throw Error('Quantidade de testes de regressão inesperada.');
+  if(n!==(todos?18:v1?16:3))throw Error('Quantidade de testes de regressão inesperada.');
   resumo(n+' testes passaram. Escopo de produção: '+diff.join(', '));
   const conferirMain=()=>{
     const rev=execFileSync('git',['ls-remote','origin','refs/heads/main'],{encoding:'utf8'}).trim().split(/\s+/)[0];

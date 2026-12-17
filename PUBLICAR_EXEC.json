@@ -1,19 +1,17 @@
 {
-  "solicitado_em": "2026-12-17T11:14:17.747Z",
+  "solicitado_em": "2026-12-17T11:32:54.591Z",
   "autorizado": true,
-  "commit_validado": "c17fca29d2b817bee2d3fd5fb751f14a7f14abd4",
-  "versao_ativa_esperada": 222,
-  "descricao_ativa_esperada": "Versão 222 - Armazém V2 (Nardo)",
-  "versao_nova_esperada": 223,
+  "commit_validado": "65e23fd7dc0ad87085e4ae042cb13d1ffe42ce60",
+  "versao_ativa_esperada": 223,
+  "descricao_ativa_esperada": "Versão 223 - Filtros V1 (Nardo)",
+  "versao_nova_esperada": 224,
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Publicar conforme solicitado somente o cruzamento SKU da API_SPG para os filtros V1 existentes.",
+  "motivo": "Corrigir os filtros existentes no mesmo /exec em todos os envios, incluindo V2. V2 conferido no Funil do DEV.",
   "somente_inspecao": false,
-  "titulo_versao": "Filtros V1 (Nardo)",
-  "suite_filtros_v1": true,
+  "titulo_versao": "Filtros de Produção (Nardo)",
+  "suite_espec_todos_envios": true,
   "arquivos_do_patch": [
-    "HTML:Main",
-    "HTML:abaMetaArmazem",
-    "SERVER_JS:EspecificacaoPortalV1"
+    "HTML:Main"
   ],
-  "testes_direcionados": 16
+  "testes_direcionados": 18
 }
