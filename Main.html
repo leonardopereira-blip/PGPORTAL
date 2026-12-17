@@ -513,7 +513,7 @@ window.exportarSkusFiltradosSheets = function() {
                 if(!v1(l))return l;
                 const ficha=fichas.get(pgSkuEspecV1(l))||[], sem='Não informado';
                 return {...l,CLIENTE_PERSONALIZADO:ficha[0]||sem,CAPA_PERSONALIZADA:ficha[1]||sem,
-                    AVALIACAO:ficha[2]||sem,TIPO_MATERIAL_SPG:ficha[3]||sem};
+                    AVALIACAO:ficha[2]||sem};
             });
         }
         async function pgPrepararDashboardPorEnvio(indice,rpc,comRetry,aviso,localCompleto){

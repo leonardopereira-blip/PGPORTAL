@@ -285,8 +285,8 @@ test('V1 cruza API_SPG só pelo SKU, não muda outras versões e não transforma
     chamadas.push([nome,[...skus]]);return [['COC123','Sim','Não','Sim','AVALIACAO']];
   },f=>f());
   assert.deepEqual(chamadas,[['pgCarregarEspecificacaoPortalV1',['COC123','SEM-FICHA']]]);
-  assert.deepEqual([...res.slice(0,2).map(l=>[l.GRAFICA_FINAL,l.TIRAGEM,l.CLIENTE_PERSONALIZADO,l.CAPA_PERSONALIZADA,l.AVALIACAO,l.TIPO_MATERIAL_SPG])],
-    [['A',100,'Sim','Não','Sim','AVALIACAO'],['B',40,'Sim','Não','Sim','AVALIACAO']]);
+  assert.deepEqual([...res.slice(0,2).map(l=>[l.GRAFICA_FINAL,l.TIRAGEM,l.CLIENTE_PERSONALIZADO,l.CAPA_PERSONALIZADA,l.AVALIACAO])],
+    [['A',100,'Sim','Não','Sim'],['B',40,'Sim','Não','Sim']]);
   assert.equal(res[2].CAPA_PERSONALIZADA,'Não informado');
   assert.equal(res[2].AVALIACAO,'Não informado');
   assert.equal(res[3],dados[3]);
