@@ -1,7 +1,7 @@
-// Fonte da classificação do V1. Não lê alocação, gráfica, OC nem atualiza os JSONs do portal.
+// Fonte da classificação do Portal PG, independente de envio. Não lê alocação, gráfica, OC nem atualiza os JSONs do portal.
 const PG_ESPEC_V1_ARQUIVO_='1aRUIzE1AA_qFGjZO9RcD51fggfok7-lTpf1IpRCCQ-w';
 const PG_ESPEC_V1_CAMPOS_=['1. ID_Código SKU','2. INF_Assunto/ Disciplina/ Área','2. INF_Tipo de material',
-  '2. INF_Cliente personalizado','11. REF_Tipo de personalização'];
+  '2. INF_Cliente personalizado','11. REF_Tipo de personalização','2. INF_Usuário'];
 
 function pgEspecV1Norm_(v){
   return String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase();
@@ -22,7 +22,9 @@ function pgEspecV1Indice_(cols){
       assunto=pgEspecV1Norm_(cols[1][j]),
       cap=pgEspecV1Norm_(cols[4][j]),
       aval=tipo==='AVALIACAO'||/^AVALIAC(?:AO|OES)$/.test(assunto)?'Sim':tipo?'Não':'';
-    const valores=[pgEspecV1SimNao_(cols[3][j]),cap==='CAPA PERSONALIZADA'?'Sim':cap==='CAPA PADRAO'?'Não':'',aval,tipo];
+    const publico=({'ALUNO':'Aluno','PROFESSOR':'Professor','ALUNO|PROFESSOR':'Aluno e professor',
+      'PROFESSOR|ALUNO':'Aluno e professor','FAMILIA':'Família'})[pgEspecV1Norm_(cols[5][j]).replace(/\s*\|\s*/g,'|')]||'';
+    const valores=[pgEspecV1SimNao_(cols[3][j]),cap==='CAPA PERSONALIZADA'?'Sim':cap==='CAPA PADRAO'?'Não':'',aval,tipo,publico];
     if(!itens[sku]){itens[sku]=valores;continue;}
     // A mesma ficha pode se repetir. Nenhuma linha do PCP é multiplicada.
     const conflito=repetidos[sku]||(repetidos[sku]=[]);
@@ -40,11 +42,11 @@ function pgCarregarEspecificacaoPortalV1(skus){
     throw Error('Conta da Arco necessária.');
   if(!Array.isArray(skus)||skus.length>30000||skus.some(x=>typeof x!=='string'||x.length>100))
     throw Error('Lista de SKUs inválida.');
-  const cache='PG_ESPEC_V1_FILTROS_01';
+  const cache='PG_ESPEC_PORTAL_FILTROS_02';
   let dados=lerDoCacheRAM(cache);
   if(dados){try{dados=JSON.parse(dados);}catch(e){dados=null;}}
   if(!dados){
-    const ranges=['B','N','O','Q','BU'].map(c=>"'Espec'!"+c+'1:'+c);
+    const ranges=['B','N','O','Q','BU','M'].map(c=>"'Espec'!"+c+'1:'+c);
     const r=Sheets.Spreadsheets.Values.batchGet(PG_ESPEC_V1_ARQUIVO_,
       {ranges,majorDimension:'COLUMNS',valueRenderOption:'FORMATTED_VALUE'});
     dados=pgEspecV1Indice_((r.valueRanges||[]).map(x=>x.values?.[0]||[]));

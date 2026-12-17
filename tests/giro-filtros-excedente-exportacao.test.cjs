@@ -491,3 +491,12 @@ test('exportação do Giro inclui somente NF Venda como texto, inclusive zeros e
   assert.deepEqual(linhas.map(l=>l[venda]),['000123, 000124','',"'=1+1"]);
   assert(linhas.every(l=>l.length===cabecalho.length));
 });
+
+test('Giro mostra personalização e público da especificação no detalhe por SKU',()=>{
+  const res=executarGiro({retornarTela:true,estado:{pendente:true,saldo:80},
+    eventos:[{categoria:'Vencida',volume:80,dias:0}],
+    campos:{CLIENTE_PERSONALIZADO:'Não',CAPA_PERSONALIZADA:'Sim',PUBLICO_ESPEC:'Aluno e professor'}});
+  assert.match(res.html,/>Personalizado<\/th>/);
+  assert.match(res.html,/>Público<\/th>/);
+  assert.match(res.html,/>Sim<\/td>[\s\S]*>Aluno e professor<\/td>/);
+});

@@ -282,7 +282,7 @@ test('API_SPG cruza só pelo SKU em todos os envios sem transformar ausência em
     {SKU:'COC123',ENVIO:'V2',AVALIACAO:'Não'}];
   const chamadas=[];
   const res=await contexto.pgCruzarEspecPortal(dados,async (nome,skus)=>{
-    chamadas.push([nome,[...skus]]);return [['COC123','Sim','Não','Sim','AVALIACAO']];
+    chamadas.push([nome,[...skus]]);return [['COC123','Sim','Não','Sim','AVALIACAO','Professor']];
   },f=>f());
   assert.deepEqual(chamadas,[['pgCarregarEspecificacaoPortalV1',['COC123','SEM-FICHA']]]);
   assert.deepEqual([...res.slice(0,2).map(l=>[l.GRAFICA_FINAL,l.TIRAGEM,l.CLIENTE_PERSONALIZADO,l.CAPA_PERSONALIZADA,l.AVALIACAO])],
@@ -291,6 +291,8 @@ test('API_SPG cruza só pelo SKU em todos os envios sem transformar ausência em
   assert.equal(res[2].AVALIACAO,'Não informado');
   assert.equal(res[3].AVALIACAO,'Sim');
   assert.equal(res[3].ENVIO,'V2');
+  assert.equal(res[3].PUBLICO_ESPEC,'Professor');
+  assert.equal(res[2].PUBLICO_ESPEC,'');
 });
 
 test('V2 recebe a classificação antes de aparecer, e os demais envios na mesma regra',async()=>{

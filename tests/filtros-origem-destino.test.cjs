@@ -21,14 +21,12 @@ test('Tipo global usa a classificação do Armazém em todas as bases e preserva
   const vazio = pcp('sem-tipo');
   const p = portal([aluno, professor, apoio, vazio], 'TODOS', 'CD');
   assert.deepEqual(p.checks.get('Tipo').map(cb => cb.value).sort(),
-    ['(Vazio)', 'ALUNO', 'MATERIAL DE APOIO', 'PROFESSOR']);
+    ['ALUNO', 'MATERIAL DE APOIO', 'PROFESSOR']);
   p.w.checkOnlyGeral('Tipo', 'PROFESSOR');
   for (const nome of ['pgBaseGeralReportExecutiva','dadosTotalCanonico','dadosBaseEntCDPortal',
     'dadosBaseTPPortal','dadosBaseForecastColeta','dadosFasesEstaticas']) {
     assert.deepEqual(Array.from(p.w[nome]), [professor], nome+' respeita o Tipo selecionado');
   }
-  p.w.checkOnlyGeral('Tipo', '(Vazio)');
-  assert.deepEqual(p.linhas, [vazio]);
   p.w.checkAllGeral('Tipo', true);
   assert.deepEqual(p.linhas, [aluno, professor, apoio, vazio]);
 });
@@ -54,6 +52,8 @@ test('Tipo restrito descarta demais materiais antes de calcular prioridade sem a
     visitados.push(l._ROW_ID);
     return '5. ⚪ (Sem Data)';
   };
+  p.w.checkOnlyGeral('Prioridade', '5. ⚪ (Sem Data)');
+  visitados.length = 0;
   p.w.checkOnlyGeral('Tipo', 'PROFESSOR');
   assert.deepEqual(visitados, ['tipo-professor']);
   assert.deepEqual(Array.from(p.w.dadosTotalCanonico), [professor]);
@@ -183,7 +183,7 @@ test('CD_MAPA vazio aparece marcado, sobrevive Marcar Todos e segue para Acabado
   const direto = pcp('direto');
   const p = portal([vazio, direto], 'TODOS', 'ACAB');
   assert.deepEqual(p.checks.get('CDDestino').map(cb => [cb.value, cb.checked]), [
-    ['(Vazio)', true], ['CD JDI', true]
+    ['CD JDI', true]
   ]);
   p.w.checkAllGeral('CDDestino', true);
   assert.deepEqual(p.linhas, [vazio]);
@@ -204,7 +204,7 @@ test('CD especifico exclui vazio desmarcado; Marcar Todos o restaura', () => {
   p.w.checkOnlyGeral('CDDestino', 'CD JDI');
   assert.deepEqual(p.linhas, [jdi]);
   assert.deepEqual(Array.from(p.w.dadosTotalCanonico), [jdi]);
-  assert.equal(p.checks.get('CDDestino').find(cb => cb.value === '(Vazio)').checked, false);
+  assert.equal(p.checks.get('CDDestino').some(cb => cb.value === '(Vazio)'), false);
   p.w.checkAllGeral('CDDestino', true);
   assert.deepEqual(p.linhas, [vazio, jdi, forCD]);
   assert.deepEqual(Array.from(p.w.dadosTotalCanonico), [vazio, jdi, forCD]);
@@ -311,7 +311,7 @@ test('CD_MAPA vazio numa nova fatia entra marcado e chega ao fluxo Acabadora', (
   const p = portal([primeira], 'TODOS', 'ACAB');
   assert.deepEqual(p.linhas, []);
   p.anexar([novoVazio]);
-  assert.equal(p.checks.get('CDDestino').find(cb => cb.value === '(Vazio)').checked, true);
+  assert.equal(p.checks.get('CDDestino').some(cb => cb.value === '(Vazio)'), false);
   assert.deepEqual(p.linhas, [novoVazio]);
   assert.deepEqual(Array.from(p.w.dadosTotalCanonico), [novoVazio]);
 });
@@ -324,7 +324,7 @@ test('nova fatia conserva vazio desmarcado e respeita selecao de CD especifico',
   const p = portal([primeira, vazio]);
   p.w.checkOnlyGeral('CDDestino', 'CD JDI');
   p.anexar([novoVazio, segunda]);
-  assert.equal(p.checks.get('CDDestino').find(cb => cb.value === '(Vazio)').checked, false);
+  assert.equal(p.checks.get('CDDestino').some(cb => cb.value === '(Vazio)'), false);
   assert.deepEqual(p.linhas, [primeira, segunda]);
   assert.deepEqual(Array.from(p.w.dadosTotalCanonico), [primeira, segunda]);
 });
@@ -442,7 +442,7 @@ test('filtro normaliza as duas excecoes e usa CD_MAPA para KN Acabadora, Raizes 
   const p = portal(linhas);
 
   assert.deepEqual(p.checks.get('CDDestino').map(cb => cb.value),
-    ['(Vazio)','CD JDI','KN','KN ACABADORA','OCEANO','RAÍZES','RAÍZES ACABADORA']);
+    ['CD JDI','KN','KN ACABADORA','OCEANO','RAÍZES','RAÍZES ACABADORA']);
   p.w.checkOnlyGeral('CDDestino', 'RAÍZES');
   assert.deepEqual(p.linhas,raizes);
   p.w.checkOnlyGeral('CDDestino', 'CD JDI');
@@ -453,8 +453,6 @@ test('filtro normaliza as duas excecoes e usa CD_MAPA para KN Acabadora, Raizes 
   assert.deepEqual(p.linhas,raizesOriginais);
   p.w.checkOnlyGeral('CDDestino', 'KN ACABADORA');
   assert.deepEqual(p.linhas,[raizesSimples]);
-  p.w.checkOnlyGeral('CDDestino', '(Vazio)');
-  assert.deepEqual(p.linhas, [vazio]);
   assert.equal(p.w.pgEhDestinoAcabadora(vazio), true);
   assert.equal(p.w.pgEhDestinoAcabadora(oceano), true);
   p.w.checkAllGeral('CDDestino',true);
@@ -484,4 +482,21 @@ test('nova fatia preserva selecao do destino visual normalizado e Marcar Todos r
   p.w.checkAllGeral('CDDestino', true);
   assert.deepEqual(p.linhas, [kn,raizes,mapaExistente,novaRaizes,novoKn,novoMapa]);
   assert.equal(p.linhas.reduce((s,l)=>s+l.TIRAGEM,0),350);
+});
+
+
+test('opções de personalização só vêm de valores presentes e sem classificação não some da base',()=>{
+  const sim={...pcp('capa-sim'),CAPA_PERSONALIZADA:'Sim'};
+  const indefinido={...pcp('capa-indefinida'),CAPA_PERSONALIZADA:'Não informado'};
+  const vazio=pcp('capa-vazia');
+  const p=portal([sim,indefinido,vazio]);
+  assert.deepEqual(p.checks.get('Capapersonalizada').map(c=>c.value),['Sim']);
+  assert.equal(p.checks.has('Clientepersonalizado'),false);
+  assert.deepEqual(p.linhas,[sim,indefinido,vazio]);
+  p.w.checkAllGeral('Capapersonalizada',false);
+  p.checks.get('Capapersonalizada')[0].checked=true;
+  p.w.pgAlterarFiltroProducao('Capapersonalizada');
+  assert.deepEqual(p.linhas,[sim]);
+  p.w.checkAllGeral('Capapersonalizada',true);
+  assert.deepEqual(p.linhas,[sim,indefinido,vazio]);
 });

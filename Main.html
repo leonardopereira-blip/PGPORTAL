@@ -515,7 +515,7 @@ window.exportarSkusFiltradosSheets = function() {
             return linhas.map(l=>{
                 const ficha=fichas.get(pgSkuEspecPortal(l))||[], sem='Não informado';
                 return {...l,CLIENTE_PERSONALIZADO:ficha[0]||sem,CAPA_PERSONALIZADA:ficha[1]||sem,
-                    AVALIACAO:ficha[2]||sem};
+                    AVALIACAO:ficha[2]||sem,PUBLICO_ESPEC:ficha[4]||''};
             });
         }
         async function pgPrepararDashboardPorEnvio(indice,rpc,comRetry,aviso,localCompleto){
