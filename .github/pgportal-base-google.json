@@ -1,6 +1,6 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-17T11:51:54.301Z",
+  "lido_em": "2026-12-17T21:23:47.391Z",
   "files": {
     "HTML:abaCentralChamados": "8ff6e9963c30568b104eaa4017531cc41080ed94c1ba6488040e5c89ead3b409",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
@@ -55,9 +55,9 @@
     "SERVER_JS:ExportarValores": "b873c7f243caa2fa43d2304b1a7c26d34a08b6027ffe2ae08c8c99fa5c808984",
     "SERVER_JS:GerenciadorVersao": "2ac962dee2581c4cbb3f81a90885fd076046fe3d1f8442d4836bb2b643b1b4c2",
     "SERVER_JS:HistoricoPCP2026": "444a1c0ceab3c50e257cd0193f0b01dd8e4e0d092ee005c86b1a70390abd16c3",
-    "HTML:Index": "6013311a8035ad0a64c886764d0fe4dd01775b08f32605b33ab798568736f8c1",
+    "HTML:Index": "1bf7e08f67fdd45663236b7fc39655ef7bfccc82ccc380932665f3c34712a219",
     "SERVER_JS:LeituraCacheSheets": "459014b75f3ec02905c0712616f348cacd3596819259789154fa04046b337f72",
-    "HTML:Main": "045ab3d305ffb7f311ac5046e7c4e18004523ef7d11753f3f4a4a6b86f7669b0",
+    "HTML:Main": "a42aa301e647809251d89ad2ae2e89a606eda3f3b18e9d8009919fdee8ee7c79",
     "SERVER_JS:MetaArmazemAnalistasSheets": "d20a33cd4b9c22f0da4d83dd3f3658ca5788fa16a0533e8d0bc36045631941a7",
     "HTML:PGMobile": "b9273e6de05f3b0155cf9474c94410a51c2e3244f240642f5ff922457769077e",
     "HTML:PreProducao": "0da511380e5f45a042ee1ab028cfc807dd0c8299a53dd77eeec029bcc690e7ba",
@@ -72,7 +72,7 @@
     "HTML:Scripts_EntregasCD_Modelo": "a133d943ce96cb967a04614cb1b05cd31a2269da3e0a3f8e86f1de640e53804a",
     "HTML:Scripts_Eventos_TP": "cf1b31ffd1ac6b05da98e146f7a901da3d811cd207152c14d3e9ae28bd700a39",
     "HTML:Scripts_Giro_Registro": "b7c3e4de76ae806709783027903c0921eb2ae234665765abc5fd29be8e5d799b",
-    "HTML:Scripts_Globais_2": "d7f31ae6bc11c3914e0fb6da4657a7037de63c6237e82b484d984f408eb01fa9",
+    "HTML:Scripts_Globais_2": "e5dad393e6d37b7f094ae2ec46a8bd5fbaefed88f954a8ed0fc1a6bcab5a4d4b",
     "HTML:Scripts_Historico_PCP2026": "33472b97e2544666ed72606c9da7059b392df6742f2030d974d7746544d629e2",
     "HTML:Scripts_Meta_Armazem_Realizado": "ae22d29077e27b204359486acc6557a4769d2ab99ee5556d65876220f17e51f5",
     "HTML:Scripts_Resultados_Analistas": "b102c4255333713165539871bd36b8c6e71911da6f1501c7926442eb283fc959",
