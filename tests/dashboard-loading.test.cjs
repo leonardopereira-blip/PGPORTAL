@@ -330,6 +330,13 @@ test('falha não deixa o portal preso atrás do carregamento', async () => {
   assert.match(p.avisos[0], /Abra a visão novamente/);
 });
 
+test('boas-vindas cobrem a tela antes da carga, com fundo opaco nas cores do portal', () => {
+  assert.match(source, /<div id="pgBoasVindas" role="status"><p>Bem vindo ao portal PG<\/p><\/div>/);
+  assert.match(source, /#pgBoasVindas\s*\{[^}]*position:fixed; inset:0; z-index:10000;[^}]*background:#0C2340;/);
+  assert.match(source, /#pgBoasVindas p::after\s*\{[^}]*background:#FA4616;/);
+  assert.equal((source.match(/boasVindas.hidden = true/g) || []).length, 1);
+});
+
 test('boas-vindas são independentes da carga e somem em três segundos', () => {
   const boasVindas = {hidden:true}, ordem = [], timers = [];
   const start = source.indexOf("        document.addEventListener('DOMContentLoaded', function()");

@@ -165,6 +165,16 @@ window.exportarSkusFiltradosSheets = function() {
         @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
         .toast-enter { animation: slideIn 0.3s ease-out forwards; }
         #globalLoading.hidden, #pgBoasVindas[hidden] { display:none !important; }
+        #pgBoasVindas {
+            position:fixed; inset:0; z-index:10000; display:grid; place-items:center;
+            box-sizing:border-box; padding:24px; background:#0C2340; color:#fff;
+            font-family:Poppins,Arial,sans-serif; text-align:center;
+        }
+        #pgBoasVindas p { margin:0; font-size:clamp(1.65rem,5vw,3.5rem); font-weight:700; line-height:1.2; }
+        #pgBoasVindas p::after {
+            content:""; display:block; width:64px; height:5px; margin:22px auto 0;
+            border-radius:3px; background:#FA4616;
+        }
     </style>
 </head>
 <body class="bg-neutral-100 font-sans text-neutral-800 h-screen flex flex-col overflow-hidden relative">
@@ -199,7 +209,7 @@ window.exportarSkusFiltradosSheets = function() {
         </div>
     </div>
 
-    <div id="pgBoasVindas" hidden role="status" class="fixed top-16 right-4 z-50 pointer-events-none max-w-[calc(100%-2rem)] rounded-lg bg-white border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-800 shadow-md">Bem vindo ao portal PG</div>
+    <div id="pgBoasVindas" role="status"><p>Bem vindo ao portal PG</p></div>
     <div id="toastBox" class="fixed top-5 right-5 z-[9999] hidden flex items-center gap-3 px-4 py-3 rounded-lg shadow-2xl border-l-4 min-w-[300px] toast-enter bg-white">
         <div id="toastIcon"></div>
         <div><h4 class="text-sm font-bold" id="toastTitle">Info</h4><p class="text-xs" id="toastMsg">.</p></div>
@@ -1017,13 +1027,7 @@ window.exportarSkusFiltradosSheets = function() {
         // o iframe do Google Apps Script (que pode ficar em branco no reload).
         window.pgRecarregarDadosPortal = carregarSistema;
 
-        function pgOcultarBoasVindas() {
-            const boasVindas = document.getElementById('pgBoasVindas');
-            if (boasVindas) boasVindas.hidden = true;
-        }
-
         function navegarView(viewId, btnElement) {
-            if (viewId !== 'viewDash') pgOcultarBoasVindas();
             if (viewId === 'viewCockpit') {
                 if (pgAguardarAberturaProducao(() => navegarView(viewId, btnElement))) return;
             } else {
@@ -1038,7 +1042,6 @@ window.exportarSkusFiltradosSheets = function() {
         }
 
         function abrirGrafico(graficoId, btnElement) {
-            if (graficoId !== 'abaHome') pgOcultarBoasVindas();
             if (graficoId === 'abaCockpit') return navegarView('viewCockpit', btnElement);
             if (pgAbasComLoadingProducao.has(graficoId)) {
                 if (pgAguardarAberturaProducao(() => abrirGrafico(graficoId, btnElement))) return;
