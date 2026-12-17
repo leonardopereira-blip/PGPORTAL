@@ -1,22 +1,19 @@
 {
-  "solicitado_em": "2026-12-16T21:45:45.636Z",
+  "solicitado_em": "2026-12-17T11:14:17.747Z",
   "autorizado": true,
-  "commit_validado": "7c20a8e0540848e6b07933291ba94215868574a5",
-  "versao_ativa_esperada": 221,
-  "descricao_ativa_esperada": "Observações do Giro direto em JSON (Nardo)",
-  "versao_nova_esperada": 222,
+  "commit_validado": "c17fca29d2b817bee2d3fd5fb751f14a7f14abd4",
+  "versao_ativa_esperada": 222,
+  "descricao_ativa_esperada": "Versão 222 - Armazém V2 (Nardo)",
+  "versao_nova_esperada": 223,
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Leonardo aprovou publicar o quadro V1 por analista, exportação para Sheets e metas do V2 com SAS PUPV no mesmo /exec.",
+  "motivo": "Publicar conforme solicitado somente o cruzamento SKU da API_SPG para os filtros V1 existentes.",
   "somente_inspecao": false,
-  "titulo_versao": "Armazém V2 (Nardo)",
-  "suite_armazem": true,
+  "titulo_versao": "Filtros V1 (Nardo)",
+  "suite_filtros_v1": true,
   "arquivos_do_patch": [
+    "HTML:Main",
     "HTML:abaMetaArmazem",
-    "HTML:abaResultadosAnalistas",
-    "HTML:Eficiencia_Aging_UI",
-    "SERVER_JS:MetaArmazemAnalistasSheets",
-    "HTML:Scripts_Globais_2",
-    "HTML:Scripts_Resultados_Analistas"
+    "SERVER_JS:EspecificacaoPortalV1"
   ],
-  "testes_direcionados": 3
+  "testes_direcionados": 16
 }
