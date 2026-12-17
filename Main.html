@@ -164,11 +164,12 @@ window.exportarSkusFiltradosSheets = function() {
         /* ANIMAÇÃO */
         @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
         .toast-enter { animation: slideIn 0.3s ease-out forwards; }
+        #globalLoading.hidden, #pgBoasVindas[hidden] { display:none !important; }
     </style>
 </head>
 <body class="bg-neutral-100 font-sans text-neutral-800 h-screen flex flex-col overflow-hidden relative">
 
-    <div id="globalLoading" class="fixed inset-0 z-[9999] flex flex-col items-center justify-center transition-opacity duration-500" style="background:#0C2340;font-family:Poppins,Arial,sans-serif;color:#0C2340;isolation:isolate;overflow:hidden;padding:20px">
+    <div id="globalLoading" class="hidden fixed inset-0 z-[9999] flex flex-col items-center justify-center transition-opacity duration-500" style="background:#0C2340;font-family:Poppins,Arial,sans-serif;color:#0C2340;isolation:isolate;overflow:hidden;padding:20px">
         <div aria-hidden="true" style="position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:linear-gradient(125deg,#0C2340 15%,#284081 100%)">
             <div style="position:absolute;width:95vmax;height:35vmax;background:#418EDE;opacity:.36;transform:rotate(-34deg);top:-38vmax;left:-23vmax;border-radius:6vmax"></div>
             <div style="position:absolute;width:85vmax;height:24vmax;background:#FA4616;transform:rotate(-34deg);right:-37vmax;bottom:-8vmax;border-radius:4vmax"></div>
@@ -198,6 +199,7 @@ window.exportarSkusFiltradosSheets = function() {
         </div>
     </div>
 
+    <div id="pgBoasVindas" hidden role="status" class="fixed top-16 right-4 z-50 pointer-events-none max-w-[calc(100%-2rem)] rounded-lg bg-white border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-800 shadow-md">Bem vindo ao portal PG</div>
     <div id="toastBox" class="fixed top-5 right-5 z-[9999] hidden flex items-center gap-3 px-4 py-3 rounded-lg shadow-2xl border-l-4 min-w-[300px] toast-enter bg-white">
         <div id="toastIcon"></div>
         <div><h4 class="text-sm font-bold" id="toastTitle">Info</h4><p class="text-xs" id="toastMsg">.</p></div>
@@ -263,7 +265,7 @@ window.exportarSkusFiltradosSheets = function() {
         <button onclick="navegarView('viewCockpit', this)" class="menu-btn w-full flex items-center gap-3 px-2 py-2 rounded-lg text-xs text-left text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors">✈️ Cockpit</button>
         <button onclick="abrirGrafico('abaMetaCD', this)" class="menu-btn w-full flex items-center gap-3 px-2 py-2 rounded text-xs text-left text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors">🎯 Risco Meta Armazém</button>
         <button onclick="abrirGrafico('abaOtif', this)" class="menu-btn w-full flex items-center gap-3 px-2 py-2 rounded text-xs text-left text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors">🏆 OTIF (Entregas CD)</button>
-        <button onclick="abrirGrafico('abaOKRQ2', this); setTimeout(window.iniciarAbaOKRQ2, 100);" class="menu-btn w-full flex items-center gap-3 px-2 py-2 rounded text-xs text-left text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors">🎯 Aderência de Metas</button>
+        <button onclick="abrirGrafico('abaOKRQ2', this)" class="menu-btn w-full flex items-center gap-3 px-2 py-2 rounded text-xs text-left text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors">🎯 Aderência de Metas</button>
         <button onclick="abrirGrafico('abaPlan', this)" class="menu-btn w-full flex items-center gap-3 px-2 py-2 rounded text-xs text-left text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors">📅 Backlog & Pipeline</button>
     </div>
 </div>
@@ -375,6 +377,12 @@ window.exportarSkusFiltradosSheets = function() {
         }
 
         document.addEventListener('DOMContentLoaded', function() {
+            if (typeof window.voltarParaHome === 'function') window.voltarParaHome();
+            const boasVindas = document.getElementById('pgBoasVindas');
+            if (boasVindas) {
+                boasVindas.hidden = false;
+                setTimeout(() => { boasVindas.hidden = true; }, 3000);
+            }
             carregarSistema();
             google.script.run.registrarAcessoUsuario();
         });
@@ -760,14 +768,45 @@ window.exportarSkusFiltradosSheets = function() {
             modal.addEventListener('close', () => clearInterval(timer), {once:true});
         }
 
+        // A tela cheia acompanha apenas um acesso a Produção que ainda depende da carga.
+        const pgAbasComLoadingProducao = new Set([
+            'abaFunil', 'abaReportExecutiva', 'abaMetaArmazem', 'abaResultadosAnalistas',
+            'abaGeral', 'abaOnePage', 'abaMatriz', 'abaGiroSemanal', 'abaEficiencia',
+            'abaMetaCD', 'abaOtif', 'abaOKRQ2', 'abaPlan'
+        ]);
+        let pgAbaProducaoAtiva = false;
+        let pgAbrirAposCarga = null;
+        let pgStatusCargaProducao = null;
+        let pgProducaoPronta = false;
+
+        function pgSincronizarLoadingProducao() {
+            const mostrar = pgAbaProducaoAtiva && window.pgCarregamentoInicial;
+            document.getElementById('globalLoading').classList.toggle('hidden', !mostrar);
+            if (mostrar) pgStatusCargaProducao?.();
+        }
+
+        function pgAguardarAberturaProducao(abrir) {
+            pgAbaProducaoAtiva = true;
+            if (pgProducaoPronta && !window.pgCarregamentoInicial) return false;
+            pgAbrirAposCarga = abrir;
+            if (window.pgCarregamentoInicial) pgSincronizarLoadingProducao();
+            else carregarSistema();
+            return true;
+        }
+
+        function pgSairDoLoadingProducao() {
+            pgAbaProducaoAtiva = false;
+            pgAbrirAposCarga = null;
+            pgSincronizarLoadingProducao();
+        }
+
         async function carregarSistema() {
             if (window.pgCarregamentoInicial) return;
             window.pgCarregamentoInicial = true;
             const inicio = performance.now();
             const bar = document.getElementById('loadingBar');
             const msg = document.getElementById('loadingMsg');
-            const loading = document.getElementById('globalLoading');
-            loading.classList.remove('hidden');
+            window.PG_DASHBOARD_PROGRESSO = '';
             const recovery=document.getElementById('pgLoadingRecovery');
             recovery?.classList.remove('hidden');
             // O portal só fica bloqueado pelo que é indispensável para montar a base principal.
@@ -785,7 +824,7 @@ window.exportarSkusFiltradosSheets = function() {
                 ['getDadosCockpit_Cache', 'DADOS_COCKPIT_INICIAL'],
                 ['getDadosMapaSaida_Cache', 'MAPA_SAIDA_CACHE', () => window.pgCarregarMapaTPCache()]
             ];
-            const totalFontes = fontesCriticas.length + fontesBackground.length;
+            const totalFontes = fontesCriticas.length;
             const resultados = {}, falhas = [];
             let completas = 0;
             let preparandoPainel = false;
@@ -797,9 +836,15 @@ window.exportarSkusFiltradosSheets = function() {
                 }
                 const detalhe = window.PG_DASHBOARD_PROGRESSO ? ` — ${window.PG_DASHBOARD_PROGRESSO}` : '';
                 if (msg) msg.textContent = `Carregando dados: ${completas}/${totalFontes} bases (${((performance.now() - inicio) / 1000).toFixed(1)}s)${detalhe}`;
-                if (bar) bar.style.width = Math.round(completas / totalFontes * 90) + '%';
+                if (bar) {
+                    const meses = window.PG_DASHBOARD_PROGRESSO?.match(/(\d+)\/(\d+) meses$/);
+                    const fracao = !('DADOS_PCP_CACHE' in resultados) && Number(meses?.[2]) > 0
+                        ? Number(meses[1]) / Number(meses[2]) : 0;
+                    bar.style.width = Math.round((completas + fracao) / totalFontes * 90) + '%';
+                }
             };
-            status();
+            pgStatusCargaProducao = status;
+            pgSincronizarLoadingProducao();
             const timer = setInterval(status, 250);
             const buscar = (nome, ...args) => new Promise((resolve, reject) => {
                 google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[nome](...args);
@@ -897,7 +942,7 @@ window.exportarSkusFiltradosSheets = function() {
                     }
                 }
                 window.PG_PERFORMANCE.fontesMs[nome] = Math.round(performance.now() - t);
-                completas++; status();
+                if (obrigatoria && window.pgCarregamentoInicial) { completas++; status(); }
             };
             try {
                 await Promise.all(fontesCriticas.map(f => carregarFonte(f, true)));
@@ -925,10 +970,19 @@ window.exportarSkusFiltradosSheets = function() {
                 if(window.PG_CARGA_CICLOS)pgAtualizarStatusCiclos();
                 window.PG_PERFORMANCE.processamentoInicialMs = Math.round(performance.now() - processamento);
                 window.PG_PERFORMANCE.inicialCompletoMs = Math.round(performance.now() - inicio);
+                clearInterval(timer);
                 window.pgCarregamentoInicial = false;
+                pgProducaoPronta = true;
+                pgStatusCargaProducao = null;
                 recovery?.classList.add('hidden');
                 if (bar) bar.style.width = '100%';
-                loading.classList.add('hidden');
+                pgSincronizarLoadingProducao();
+                const abrir = pgAbrirAposCarga;
+                pgAbrirAposCarga = null;
+                if (abrir) {
+                    try { abrir(); }
+                    catch (erro) { console.error('[ABERTURA PRODUÇÃO]', erro); }
+                }
                 pgExibirComunicadoV2();
                 const dataF5 = new Date();
                 atualizarRodapeDatas(dataF5, null);
@@ -937,7 +991,6 @@ window.exportarSkusFiltradosSheets = function() {
                     .withFailureHandler(() => atualizarRodapeDatas(dataF5, null))
                     .getMetadadosCachePortal();
                 console.info('[PERFORMANCE] Portal completo:', window.PG_PERFORMANCE);
-                showToast(`${window.PG_CARGA_CICLOS?'V2 carregada':'Dados carregados'} em ${(window.PG_PERFORMANCE.inicialCompletoMs / 1000).toFixed(1)}s`, 'success', 'Carregamento concluído');
                 let bgIndex = 0;
                 const bgWorker = async () => {
                     while (bgIndex < fontesBackground.length) {
@@ -946,14 +999,16 @@ window.exportarSkusFiltradosSheets = function() {
                 };
                 if(window.PG_CARGA_CICLOS)pgIniciarLegadoDashboard(window.PG_CARGA_CICLOS);
                 Promise.all(Array.from({ length: 3 }, bgWorker)).then(() => {
-                    clearInterval(timer);
                     console.info('[PERFORMANCE] Bases em segundo plano:', window.PG_PERFORMANCE);
                 });
             } catch (erro) {
                 clearInterval(timer);
                 window.pgCarregamentoInicial = false;
-                recovery?.classList.remove('hidden');
-                if (msg) msg.textContent = 'Não foi possível carregar todos os dados. ' + String(erro.message || erro) + '. Atualize para tentar novamente.';
+                pgStatusCargaProducao = null;
+                pgAbrirAposCarga = null;
+                pgSincronizarLoadingProducao();
+                if (pgAbaProducaoAtiva)
+                    showToast('Não foi possível carregar os dados de Produção. Abra a visão novamente para tentar.', 'error');
                 console.error('[CARREGAMENTO]', erro);
             }
         }
@@ -962,7 +1017,18 @@ window.exportarSkusFiltradosSheets = function() {
         // o iframe do Google Apps Script (que pode ficar em branco no reload).
         window.pgRecarregarDadosPortal = carregarSistema;
 
+        function pgOcultarBoasVindas() {
+            const boasVindas = document.getElementById('pgBoasVindas');
+            if (boasVindas) boasVindas.hidden = true;
+        }
+
         function navegarView(viewId, btnElement) {
+            if (viewId !== 'viewDash') pgOcultarBoasVindas();
+            if (viewId === 'viewCockpit') {
+                if (pgAguardarAberturaProducao(() => navegarView(viewId, btnElement))) return;
+            } else {
+                pgSairDoLoadingProducao();
+            }
             document.querySelectorAll('.view-section').forEach(el => el.classList.remove('view-visible'));
             document.getElementById(viewId).classList.add('view-visible');
             document.querySelectorAll('.menu-btn').forEach(b => b.classList.remove('menu-active'));
@@ -972,7 +1038,13 @@ window.exportarSkusFiltradosSheets = function() {
         }
 
         function abrirGrafico(graficoId, btnElement) {
-            if (graficoId !== 'abaHome' && !window.PG_DASHBOARD_COMPLETO && !window.dadosGlobais) { showToast('Aguarde os dados de produção. A Central e o OKR já podem ser consultados.', 'info'); return; }
+            if (graficoId !== 'abaHome') pgOcultarBoasVindas();
+            if (graficoId === 'abaCockpit') return navegarView('viewCockpit', btnElement);
+            if (pgAbasComLoadingProducao.has(graficoId)) {
+                if (pgAguardarAberturaProducao(() => abrirGrafico(graficoId, btnElement))) return;
+            } else {
+                pgSairDoLoadingProducao();
+            }
             document.querySelectorAll('.view-section').forEach(el => el.classList.remove('view-visible'));
             document.getElementById('viewDash').classList.add('view-visible');
             document.querySelectorAll('.menu-btn').forEach(b => { b.classList.remove('menu-active'); });
@@ -981,6 +1053,8 @@ window.exportarSkusFiltradosSheets = function() {
                 window.alternarAbaDash(graficoId);
             }
             if(graficoId!=='abaHome')pgRecolherMenuAoNavegar();
+            if (graficoId === 'abaOKRQ2' && typeof window.iniciarAbaOKRQ2 === 'function')
+                window.iniciarAbaOKRQ2();
         }
 
         let pgMenuHintTimer;
@@ -1023,7 +1097,7 @@ window.exportarSkusFiltradosSheets = function() {
 
         function setLoading(ativo, msgText) {
             const el = document.getElementById('globalLoading');
-            if (!ativo && window.pgCarregamentoInicial) return;
+            if (!pgAbaProducaoAtiva || window.pgCarregamentoInicial) return;
             if(msgText) document.getElementById('loadingMsg').innerText = msgText;
             if(ativo) el.classList.remove('hidden'); else el.classList.add('hidden');
         }

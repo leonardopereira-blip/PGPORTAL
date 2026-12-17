@@ -6019,13 +6019,6 @@ window.processarEvolucao = function() {
         a.click();
     }
 
-    // Hook de carregamento da aba OKR Q2 (as telas de Qualidade agora vivem em Qualidade.html / script externo)
-    const _abrirGraficoOriginalOKR = window.abrirGrafico;
-    window.abrirGrafico = function(graficoId, btnElement) {
-        _abrirGraficoOriginalOKR(graficoId, btnElement);
-        if (graficoId === 'abaOKRQ2' && window.iniciarAbaOKRQ2) window.iniciarAbaOKRQ2();
-    };
-
     // ==========================================
     // FUNÇÕES DA TELA INICIAL (HOME) E SINCRONIZAÇÃO
     // ==========================================
@@ -6136,8 +6129,6 @@ window.processarEvolucao = function() {
         if (abaId === 'abaReentradasProducao' && window.iniciarAbaReentradasProducao) window.iniciarAbaReentradasProducao();
         if (abaId === 'abaPendenciasProducao' && window.iniciarAbaPendenciasProducao) window.iniciarAbaPendenciasProducao();
 
-        // 🎯 O NOVO GATILHO DA ABA DE METAS (OKR Q2)
-        if (abaId === 'abaOKRQ2' && window.iniciarAbaOKRQ2) window.iniciarAbaOKRQ2();
         if (abaId === 'abaTempSasAdapt' && window.pgCarregarTempSasAdapt) window.pgCarregarTempSasAdapt();
         
     };
@@ -6163,13 +6154,6 @@ window.processarEvolucao = function() {
             window.chamarTelaQualidade(subViewPreProd);
         }
     };
-
-    // ==========================================
-    // FORÇAR A HOME ABRIR NO INÍCIO COM TUDO FECHADO
-    // ==========================================
-    document.addEventListener('DOMContentLoaded', () => {
-        setTimeout(voltarParaHome, 150); 
-    });
 
     // =========================================================================
     // MAPA MESTRE DE COLUNAS (BLINDAGEM ABSOLUTA POR POSIÇÃO)

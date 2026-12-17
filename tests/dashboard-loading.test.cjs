@@ -207,52 +207,146 @@ test('22 MB atravessam Main e backend em partes limitadas, preservando todos os 
   assert.equal(p.contexto.window.PG_DASHBOARD_COMPLETO, true);
 });
 
-test('controlador pinta processamento e só libera overlay depois de iniciar o painel com dados completos', async () => {
+function portalComNavegacao({ falhar = false } = {}) {
   const servidor = mensal({ '2026-11': [{ id: 'novembro' }], '2026-10': [{ id: 'outubro' }] });
   const p = portal((nome, ...args) => {
+    if (nome === 'getDadosDashboardMes' && falhar) throw Error('Carga indisponível');
+    if (nome === 'getDadosDashboardMesParte' && falhar) throw Error('Carga indisponível');
     if (nome.startsWith('getDadosDashboard')) return servidor.responder(nome, ...args);
     if (nome === 'getEmailUsuario') return 'usuario@exemplo.com';
     return {};
   });
-  const classes = new Set();
+  function elemento(...classesIniciais) {
+    const classes = new Set(classesIniciais);
+    return { style: {}, textContent: '', classList: {
+      add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
+      toggle: (c, forcar) => forcar ? classes.add(c) : classes.delete(c)
+    } };
+  }
   const elementos = {
-    globalLoading: { classList: { add: c => classes.add(c), remove: c => classes.delete(c) } },
-    loadingBar: { style: {} }, loadingMsg: { textContent: '' }, userEmail: { textContent: '' }
+    globalLoading: elemento('hidden'), loadingBar: elemento(), loadingMsg: elemento(),
+    userEmail: elemento(), viewDash: elemento('view-visible'), viewCockpit: elemento(), viewChamados: elemento()
   };
-  const frames = [];
-  let inicializacoes = 0;
+  const frames = [], abas = [], avisos = [];
+  let inicializacoes = 0, okr = 0;
+  const oculto = () => elementos.globalLoading.classList.contains('hidden');
   Object.assign(p.contexto, {
-    document: { getElementById: id => elementos[id] || null, querySelectorAll: () => [] },
-    performance: { now: () => 1000 }, setInterval: () => 1, clearInterval() {},
+    document: {
+      getElementById: id => elementos[id] || null,
+      querySelectorAll: s => s === '.view-section'
+        ? [elementos.viewDash, elementos.viewCockpit, elementos.viewChamados] : []
+    },
+    Event: class {}, performance: { now: () => 1000 }, setInterval: () => 1, clearInterval() {},
     setTimeout: (fn, ms) => ms === 200 ? setTimeout(fn, ms) : queueMicrotask(fn), clearTimeout,
-    showToast() {}, atualizarRodapeDatas() {}, formatarNum: n => String(n),
+    showToast(msg) { avisos.push(msg); }, atualizarRodapeDatas() {}, formatarNum: n => String(n),
     iniciarDashboard(dados) {
       inicializacoes++;
-      assert.equal(classes.has('hidden'), false);
       assert.match(elementos.loadingMsg.textContent, /Dados completos\. Preparando o painel/);
       assert.deepEqual(JSON.parse(JSON.stringify(dados)), [{ id: 'novembro' }, { id: 'outubro' }]);
     }
   });
   p.contexto.console.error = () => {};
-  p.contexto.window.requestAnimationFrame = callback => frames.push(callback);
-  const start = source.indexOf('        async function carregarSistema()');
-  const end = source.indexOf('        function navegarView(', start);
+  Object.assign(p.contexto.window, {
+    requestAnimationFrame: callback => frames.push(callback), dispatchEvent() {},
+    alternarAbaDash: id => abas.push(id), iniciarAbaOKRQ2: () => okr++
+  });
+  const start = source.indexOf('        const pgAbasComLoadingProducao');
+  const end = source.indexOf('        let pgMenuHintTimer;', start);
   vm.runInContext(source.slice(start, end), p.contexto);
-  const carregamento = p.contexto.carregarSistema();
-  await new Promise(setImmediate);
-  assert.equal(p.contexto.window.PG_DASHBOARD_COMPLETO, true);
-  assert.equal(inicializacoes, 0);
-  assert.equal(classes.has('hidden'), false);
-  assert.match(elementos.loadingMsg.textContent, /Preparando o painel/);
-  assert.equal(frames.length, 1);
-  frames.shift()();
-  await new Promise(setImmediate);
-  assert.equal(inicializacoes, 0);
-  frames.shift()();
-  await carregamento;
-  assert.equal(inicializacoes, 1);
-  assert.equal(classes.has('hidden'), true);
-  assert.equal(p.contexto.window.pgCarregamentoInicial, false);
+  p.contexto.pgRecolherMenuAoNavegar = () => {};
+  async function pintarPainel(antesDeConcluir = () => {}) {
+    await new Promise(setImmediate);
+    assert.equal(p.contexto.window.PG_DASHBOARD_COMPLETO, true);
+    assert.equal(inicializacoes, 0);
+    assert.equal(frames.length, 1);
+    frames.shift()();
+    await new Promise(setImmediate);
+    assert.equal(inicializacoes, 0);
+    antesDeConcluir();
+    frames.shift()();
+  }
+  return { ...p, elementos, oculto, abas, avisos, pintarPainel, okr: () => okr,
+    iniciar: () => p.contexto.carregarSistema() };
+}
+
+test('Home e demais módulos não exibem o carregamento de Produção', async () => {
+  const p = portalComNavegacao();
+  const carga = p.iniciar();
+  assert.equal(p.oculto(), true);
+  p.contexto.abrirGrafico('abaEntregasCD');
+  p.contexto.navegarView('viewChamados');
+  assert.equal(p.oculto(), true);
+  await p.pintarPainel();
+  await carga;
+  assert.equal(p.oculto(), true);
+  assert.deepEqual(p.abas, ['abaEntregasCD']);
+  assert.equal(p.elementos.viewChamados.classList.contains('view-visible'), true);
+  assert.deepEqual(p.avisos, []);
+});
+
+test('Produção mostra o andamento existente, abre automaticamente e não repete a tela quando pronta', async () => {
+  const p = portalComNavegacao();
+  const carga = p.iniciar();
+  p.contexto.abrirGrafico('abaFunil');
+  assert.equal(p.oculto(), false);
+  assert.match(p.elementos.loadingMsg.textContent, /0\/2 bases/);
+  assert.deepEqual(p.abas, []);
+  await p.pintarPainel(() => {
+    assert.equal(p.oculto(), false);
+    assert.match(p.elementos.loadingMsg.textContent, /Preparando o painel/);
+  });
+  await carga;
+  assert.equal(p.oculto(), true);
+  assert.equal(p.elementos.loadingBar.style.width, '100%');
+  assert.deepEqual(p.abas, ['abaFunil']);
+  p.contexto.abrirGrafico('abaOKRQ2');
+  assert.equal(p.oculto(), true);
+  assert.equal(p.okr(), 1);
+  assert.deepEqual(p.abas, ['abaFunil', 'abaOKRQ2']);
+});
+
+test('sair de Produção durante a carga cancela a abertura pendente', async () => {
+  const p = portalComNavegacao();
+  const carga = p.iniciar();
+  p.contexto.abrirGrafico('abaOKRQ2');
+  assert.equal(p.oculto(), false);
+  assert.equal(p.okr(), 0);
+  p.contexto.navegarView('viewChamados');
+  assert.equal(p.oculto(), true);
+  await p.pintarPainel();
+  await carga;
+  assert.deepEqual(p.abas, []);
+  assert.equal(p.okr(), 0);
+});
+
+test('falha não deixa o portal preso atrás do carregamento', async () => {
+  const p = portalComNavegacao({falhar: true});
+  const carga = p.iniciar();
+  p.contexto.abrirGrafico('abaFunil');
+  assert.equal(p.oculto(), false);
+  await carga;
+  assert.equal(p.oculto(), true);
+  assert.deepEqual(p.abas, []);
+  assert.match(p.avisos[0], /Abra a visão novamente/);
+});
+
+test('boas-vindas são independentes da carga e somem em três segundos', () => {
+  const boasVindas = {hidden:true}, ordem = [], timers = [];
+  const start = source.indexOf("        document.addEventListener('DOMContentLoaded', function()");
+  const end = source.indexOf('        // O cache do dashboard', start);
+  const contexto = {
+    document: {addEventListener: (_, fn) => fn(), getElementById: () => boasVindas},
+    window: {voltarParaHome: () => ordem.push('Home')},
+    setTimeout: (fn, ms) => timers.push({fn, ms}),
+    google: {script: {run: {registrarAcessoUsuario() {}}}},
+    carregarSistema: () => ordem.push('carga')
+  };
+  vm.runInNewContext(source.slice(start, end), contexto);
+  assert.deepEqual(ordem, ['Home', 'carga']);
+  assert.equal(boasVindas.hidden, false);
+  assert.equal(timers[0].ms, 3000);
+  timers[0].fn();
+  assert.equal(boasVindas.hidden, true);
 });
 
 test('evicção de chunk recupera a mesma fatia sem perder trecho', () => {
