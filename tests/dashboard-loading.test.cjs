@@ -274,14 +274,14 @@ test('conteúdo trocado durante download rejeita partes de outra identidade', ()
     /cache do mes mudou/);
 });
 
-test('V1 cruza API_SPG só pelo SKU, não muda outras versões e não transforma ausência em Não', async () => {
+test('API_SPG cruza só pelo SKU em todos os envios sem transformar ausência em Não', async () => {
   const {contexto}=portal(()=>{});
   const dados=[{SKU:' COC123 ',ENVIO:'V1',GRAFICA_FINAL:'A',TIRAGEM:100,AVALIACAO:'Não'},
     {SKU_REAL:'coc123',SKU:'OUTRO',ENVIO:'V1',GRAFICA_FINAL:'B',TIRAGEM:40},
     {SKU:'SEM-FICHA',ENVIO:'V1',CAPA_PERSONALIZADA:'Não'},
     {SKU:'COC123',ENVIO:'V2',AVALIACAO:'Não'}];
   const chamadas=[];
-  const res=await contexto.pgCruzarEspecV1(dados,async (nome,skus)=>{
+  const res=await contexto.pgCruzarEspecPortal(dados,async (nome,skus)=>{
     chamadas.push([nome,[...skus]]);return [['COC123','Sim','Não','Sim','AVALIACAO']];
   },f=>f());
   assert.deepEqual(chamadas,[['pgCarregarEspecificacaoPortalV1',['COC123','SEM-FICHA']]]);
@@ -289,5 +289,38 @@ test('V1 cruza API_SPG só pelo SKU, não muda outras versões e não transforma
     [['A',100,'Sim','Não','Sim'],['B',40,'Sim','Não','Sim']]);
   assert.equal(res[2].CAPA_PERSONALIZADA,'Não informado');
   assert.equal(res[2].AVALIACAO,'Não informado');
-  assert.equal(res[3],dados[3]);
+  assert.equal(res[3].AVALIACAO,'Sim');
+  assert.equal(res[3].ENVIO,'V2');
+});
+
+test('V2 recebe a classificação antes de aparecer, e os demais envios na mesma regra',async()=>{
+  const {contexto}=portal(()=>{});
+  const v2={SKU:'ATUAL',ENVIO:'V2',CAPA_PERSONALIZADA:'Não',TIRAGEM:50};
+  const v3={SKU:'OUTRO',ENVIO:'V3',CAPA_PERSONALIZADA:'Não',TIRAGEM:20};
+  const indice={geradoEm:'atual',registros:2,meses:[]};
+  const rpc=async(nome,...args)=>{
+    if(nome==='getDadosDashboardIndice')return JSON.stringify(indice);
+    assert.equal(nome,'pgCarregarEspecificacaoPortalV1');
+    return args[0].map(sku=>[sku,'Sim','Sim','Sim','AVALIACAO']);
+  };
+  const abertas=await contexto.pgPrepararDashboardPorEnvio(indice,rpc,f=>f(),null,[v3,v2]);
+  assert.equal(abertas.length,1);
+  assert.equal(abertas[0].CAPA_PERSONALIZADA,'Sim');
+  assert.equal(abertas[0].TIRAGEM,50);
+  const resto=await contexto.window.PG_CARGA_CICLOS.iniciar();
+  assert.equal(resto[0].CAPA_PERSONALIZADA,'Sim');
+  assert.equal(resto[0].ENVIO,'V3');
+});
+
+test('falha da Espec mantém os valores originais sem aplicar classificação parcial', async()=>{
+  const {contexto}=portal(()=>{});
+  const dados=Array.from({length:5001},(_,i)=>({SKU:'SKU'+i,ENVIO:'V2',CAPA_PERSONALIZADA:'Não'}));
+  const chamadas=[];
+  const obtido=await contexto.pgCruzarEspecPortal(dados,async(nome,skus)=>{
+    chamadas.push(skus.length);
+    if(chamadas.length===2)throw Error('API indisponível');
+    return [['SKU0','Sim','Sim','Sim']];
+  },f=>f());
+  assert.deepEqual(chamadas,[5000,1]);
+  assert.equal(obtido,dados);
 });
