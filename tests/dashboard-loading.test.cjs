@@ -273,3 +273,21 @@ test('conteúdo trocado durante download rejeita partes de outra identidade', ()
   assert.throws(() => b.contexto.getDadosDashboardMesParte('2026-10', primeira.proximo, primeira.identidade),
     /cache do mes mudou/);
 });
+
+test('V1 cruza API_SPG só pelo SKU, não muda outras versões e não transforma ausência em Não', async () => {
+  const {contexto}=portal(()=>{});
+  const dados=[{SKU:' COC123 ',ENVIO:'V1',GRAFICA_FINAL:'A',TIRAGEM:100,AVALIACAO:'Não'},
+    {SKU_REAL:'coc123',SKU:'OUTRO',ENVIO:'V1',GRAFICA_FINAL:'B',TIRAGEM:40},
+    {SKU:'SEM-FICHA',ENVIO:'V1',CAPA_PERSONALIZADA:'Não'},
+    {SKU:'COC123',ENVIO:'V2',AVALIACAO:'Não'}];
+  const chamadas=[];
+  const res=await contexto.pgCruzarEspecV1(dados,async (nome,skus)=>{
+    chamadas.push([nome,[...skus]]);return [['COC123','Sim','Não','Sim','AVALIACAO']];
+  },f=>f());
+  assert.deepEqual(chamadas,[['pgCarregarEspecificacaoPortalV1',['COC123','SEM-FICHA']]]);
+  assert.deepEqual([...res.slice(0,2).map(l=>[l.GRAFICA_FINAL,l.TIRAGEM,l.CLIENTE_PERSONALIZADO,l.CAPA_PERSONALIZADA,l.AVALIACAO,l.TIPO_MATERIAL_SPG])],
+    [['A',100,'Sim','Não','Sim','AVALIACAO'],['B',40,'Sim','Não','Sim','AVALIACAO']]);
+  assert.equal(res[2].CAPA_PERSONALIZADA,'Não informado');
+  assert.equal(res[2].AVALIACAO,'Não informado');
+  assert.equal(res[3],dados[3]);
+});

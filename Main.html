@@ -494,6 +494,28 @@ window.exportarSkusFiltradosSheets = function() {
             if(falhas.length)throw Error('Carga '+grupo+': '+falhas.join('; '));
             return {dados:fatias.flat(),quantidades:fatias.map(f=>f.length)};
         }
+        function pgSkuEspecV1(l) {
+            return String(l.SKU_REAL || l.SKU || l['Código SKU'] || '').trim().toUpperCase();
+        }
+        async function pgCruzarEspecV1(linhas, rpc, comRetry) {
+            const v1 = l => String(l.ENVIO || l.Envio || '').trim().toUpperCase() === 'V1';
+            const skus=[...new Set(linhas.filter(v1).map(pgSkuEspecV1).filter(Boolean))];
+            if(!linhas.some(v1))return linhas;
+            let fichas=new Map();
+            try {
+                if(skus.length){
+                    const registros=await comRetry(()=>rpc('pgCarregarEspecificacaoPortalV1',skus),2);
+                    if(!Array.isArray(registros))throw Error('Resposta de especificação inválida.');
+                    fichas=new Map(registros.map(r=>[r[0],r.slice(1)]));
+                }
+            }catch(e){console.warn('[V1] Especificação SPG indisponível:',e);}
+            return linhas.map(l=>{
+                if(!v1(l))return l;
+                const ficha=fichas.get(pgSkuEspecV1(l))||[], sem='Não informado';
+                return {...l,CLIENTE_PERSONALIZADO:ficha[0]||sem,CAPA_PERSONALIZADA:ficha[1]||sem,
+                    AVALIACAO:ficha[2]||sem,TIPO_MATERIAL_SPG:ficha[3]||sem};
+            });
+        }
         async function pgPrepararDashboardPorEnvio(indice,rpc,comRetry,aviso,localCompleto){
             const estado={indice,status:'pendente',tentativa:null};
             window.PG_CARGA_CICLOS=estado;
@@ -516,7 +538,7 @@ window.exportarSkusFiltradosSheets = function() {
                     throw Error('A união dos envios não confere com o índice mensal.');
                 if(v2.dados.length+legado.dados.length!==indice.registros)throw Error('A união dos envios não confere com o índice.');
                 await conferirGeracao();
-                return legado.dados;
+                return pgCruzarEspecV1(legado.dados,rpc,comRetry);
             };
             window.PG_DASHBOARD_COMPLETO=true;
             if(aviso)aviso('');
@@ -595,7 +617,7 @@ window.exportarSkusFiltradosSheets = function() {
                 window.PG_DASHBOARD_TOTAL_COMPLETO = true;
                 if (aviso) aviso('');
                 console.info('[DASHBOARD] Geração atual reaproveitada do cache local:', fatiasJaSalvas.length);
-                return fatiasJaSalvas;
+                return pgCruzarEspecV1(fatiasJaSalvas,rpc,comRetry);
             }
 
             const validarFatiaMes = (item, json) => {
@@ -685,7 +707,7 @@ window.exportarSkusFiltradosSheets = function() {
             window.PG_DASHBOARD_TOTAL_COMPLETO = true;
             if (aviso) aviso('');
             console.info('[DASHBOARD] Todas as fatias carregadas antes de liberar o portal:', todos.length, 'registros');
-            return todos;
+            return pgCruzarEspecV1(todos,rpc,comRetry);
         }
 
         // PG_LOADING_TODOS_MESES_V1

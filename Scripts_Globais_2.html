@@ -898,7 +898,7 @@ window.pgAnexarDadosDashboard = function(fatia) {
     'Gráfica': new Set(), 'Marca': new Set(), 'Série': new Set(), 'Tipo': new Set(), 'CD Destino': new Set(),
     'Ciclo': new Set(), 'Envio': new Set(), 'Congelado': new Set(),
     'Cliente personalizado': new Set(), 'Capa personalizada': new Set(),
-     'Avaliação': new Set(['Sim', 'Não']), 'Meta Aplicada': new Set()
+     'Avaliação': new Set(['Sim', 'Não']), 'Material SPG': new Set(), 'Meta Aplicada': new Set()
 };
     
     // A Prioridade não está aqui porque ela é "calculada", não puxa do Excel puro
@@ -907,7 +907,7 @@ window.pgAnexarDadosDashboard = function(fatia) {
     'Ciclo': 'CICLO', 'Envio': 'ENVIO', 'Congelado': 'Congelado',
     'Cliente personalizado': 'CLIENTE_PERSONALIZADO',
     'Capa personalizada': 'CAPA_PERSONALIZADA',
-     'Avaliação': 'AVALIACAO', 'Meta Aplicada': '__META_ARMAZEM__'
+     'Avaliação': 'AVALIACAO', 'Material SPG': 'TIPO_MATERIAL_SPG', 'Meta Aplicada': '__META_ARMAZEM__'
 };
     // O filtro visual usa o destino original somente para KN e Raízes Acabadora.
     // Roteamento e cálculos continuam usando exclusivamente CD_MAPA na PCP.
@@ -1035,6 +1035,7 @@ window.pgAnexarDadosDashboard = function(fatia) {
 
         let htmlFiltros = "";
         Object.keys(window.listasMultiProducao).forEach(key => {
+            if(key==='Material SPG'&&!window.dadosGlobais?.some(l=>l.TIPO_MATERIAL_SPG))return;
             let idCat = key.replace(/\s+/g, '').replace('.', ''); 
             let extraClass = (key === 'Ciclo' || key === 'Envio') ? 'hidden md:block' : '';
             
@@ -1169,6 +1170,7 @@ function aplicarFiltros() {
     if(window.filtrosGeraisIniciados) {
         Object.keys(window.listasMultiProducao).forEach(k => { 
             let idCat = k.replace(/\s+/g, '').replace('.', '');
+            if(k==='Material SPG'&&!document.getElementById('btn-filtro-geral-'+idCat))return;
             selFilters[k] = getSelectedGeral(idCat); 
             
             let btn = document.getElementById(`btn-filtro-geral-${idCat}`);

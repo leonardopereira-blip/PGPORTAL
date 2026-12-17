@@ -1081,13 +1081,11 @@
     var capa=false,cliente=false,conhecido=false;
     linhas.forEach(function(l){
       var cap=l.CAPA_PERSONALIZADA,cli=l.CLIENTE_PERSONALIZADO;
-      if(cap!=null&&String(cap).trim())conhecido=true;
-      if(cli!=null&&String(cli).trim())conhecido=true;
+      if(['SIM','NAO'].includes(normal(cap))&&['SIM','NAO'].includes(normal(cli)))conhecido=true;
       if(normal(cap)==='SIM')capa=true;
       if(normal(cli)==='SIM')cliente=true;
     });
-    return !conhecido?'':capa&&cliente?'Capa e cliente':
-      capa?'Capa personalizada':cliente?'Cliente personalizado':'Não';
+    return capa&&cliente?'Capa e cliente':capa?'Capa personalizada':cliente?'Cliente personalizado':conhecido?'Não':'';
   }
   function montarAuditoria(items,cenarioId){
     var cenario=cenarioId==='com'?'Combinado Posi não fere a meta':'Combinado Posi Fere a Meta';
