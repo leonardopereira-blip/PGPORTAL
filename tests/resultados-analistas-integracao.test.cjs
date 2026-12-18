@@ -184,13 +184,15 @@ test('Meta Armazém V2 separa SAS PUPV por série sem mudar WAYS ou SAS de V1',(
     ['SAS','PRE-VEST; 9º ANO','V2','2027-02-22','SAS','VARIOS'],
     ['SAS','3ª SERIE','V2','2027-02-22','SAS','3ª SERIE'],
     ['WAYS','PRE-VEST','V2','2027-03-19','WAYS','PRE-VEST'],
-    ['COC','PRE-UNI','V2','2027-02-22','COC','PRE-UNI'],
+    ['COC','PRE-UNI','V2','2027-02-23','COC','PRE-UNI'],
+    ['COC - AVA','2º ANO','V2','2027-02-23','COC - AVA','2º ANO'],
+    ['COC','2º ANO','V2','2027-02-22','COC','2º ANO'],
     ['SAS BRADESCO','PRE-UNI','V2','2027-02-22','SAS BRADESCO','PRE-UNI'],
     ['SAS','PRE-VEST','V1','2026-10-15','SAS','PRE-VEST'],
     ['WAYS','1º ANO','V1','2026-11-30','WAYS','1º ANO']];
   const rows=casos.map(([marca,serie,envio],i)=>row(800+i,{
     MARCA_FINAL:marca,UNIDADE:marca,SKU:'META-'+i,SKU_REAL:'META-'+i,
-    ENVIO:envio,'SÉRIE':serie,serie_corrigida:serie,AVALIACAO:envio==='V2'?'SIM':'NAO',
+    ENVIO:envio,'SÉRIE':serie,serie_corrigida:serie,AVALIACAO:envio==='V2'&&!(marca==='COC'&&serie==='2º ANO')?'SIM':'NAO',
     TIRAGEM:100,'TIRAGEM COLETADA':0,Entrega_TP:'',[REPLAN]:envio==='V2'?'2027-02-01':'2026-10-22'
   }));
   const {w}=portal(rows,[],{today:'2026-12-16'});

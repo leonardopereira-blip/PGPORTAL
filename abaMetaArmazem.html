@@ -358,7 +358,7 @@
   var META_GEE = '2026-11-12';
   var META_SAS_BRADESCO = '2026-10-26';
   var PUPV='SAS PUPV';
-  var METAS_V2={pupv:'2027-01-27',ways:'2027-03-19',demais:'2027-02-22'};
+  var METAS_V2={pupv:'2027-01-27',ways:'2027-03-19',cocAvaliacao:'2027-02-23',demais:'2027-02-22'};
   function ehV2(l){return normal(l.ENVIO||l.Envio)==='V2';}
   function seriePUPV(l){
     var bruto=l.serie_corrigida||(typeof window.pgSerieCorrigidaFunil==='function'?window.pgSerieCorrigidaFunil(l):
@@ -374,7 +374,9 @@
     if(!l||!ehV2(l))return null;
     var marca=normal(l.MARCA_FINAL||l.UNIDADE||l.MARCA);
     var pupv=sasPUPV(l,marca);
-    return {prazo:pupv?METAS_V2.pupv:marca==='WAYS'?METAS_V2.ways:METAS_V2.demais,
+    var cocAvaliacao=/^COC[\s_-]+(?:AVA|AVAL|AVALIACAO|AVALIACOES)$/.test(marca) ||
+      (marca==='COC' && normal(l.AVALIACAO||l.Avaliacao)==='SIM');
+    return {prazo:pupv?METAS_V2.pupv:marca==='WAYS'?METAS_V2.ways:cocAvaliacao?METAS_V2.cocAvaliacao:METAS_V2.demais,
       marca:pupv?PUPV:marca,seriePUPV:pupv};
   };
   function metaOriginal(marca){
@@ -2297,7 +2299,7 @@
     if(metasV2){
       metasV2.hidden=!items.some(function(i){return i.envio==='V2';});
       metasV2.textContent=metasV2.hidden?'':'Metas do V2: SAS PUPV '+fmtPrazo(METAS_V2.pupv)+
-        ' · WAYS '+fmtPrazo(METAS_V2.ways)+' · Demais materiais '+fmtPrazo(METAS_V2.demais);
+        ' · WAYS '+fmtPrazo(METAS_V2.ways)+' · COC Avaliação '+fmtPrazo(METAS_V2.cocAvaliacao)+' · Demais materiais '+fmtPrazo(METAS_V2.demais);
     }
     var missing=items.filter(function(l){return l.semData>0;}).length;
     aviso.classList.toggle('hidden',!missing);
