@@ -253,7 +253,7 @@ try {
   exigir(/try\s*\{\s*pgChEventos_\(\)/.test(lista)&&/try\s*\{\s*pgChAplicarColetasResumo_/.test(lista),'a lista não pode cair se as observações ou coletas estiverem indisponíveis');
   exigir(/try\s*\{\s*history\s*=\s*pgChEventos_\(id\)/.test(ficha)&&/try\s*\{\s*pgChAplicarColetasDetalhe_/.test(ficha),'a ficha não pode cair se o histórico ou coletas estiverem indisponíveis');
   exigir(portal.includes('pgChEscolherSnapshot_(s,recent)')&&portal.includes('pgChBaixaSemEvidencia_'),'carga incompleta não pode tomar o lugar da carteira íntegra');
-  exigir(custos.includes('return pgR27ComEstimativaAberta_(values,source.rows)')&&custos.includes('pgR27RealComCorte_')&&custos.includes('pgR27HistoricoSoPainel_'),'a apuração deve manter estimativa em aberto e a regra das OCs');
+  exigir(custos.includes('return pgR27ComEstimativaAberta_(values,source.rows,snapshot)')&&custos.includes('PG_R27_CALCULADORAS_FINAL')&&custos.includes('pgR27EstimativaAberta_'),'a apuração deve manter estimativa em aberto e a regra das OCs');
   try {
     const {pgR27SumValid_}=new Function(custos+'\nreturn {pgR27SumValid_};')();
     exigir(pgR27SumValid_({real:10000,estimate:22000,total:32000,byCall:[{n:'10',real:10000},{n:'11',estimate:22000}]}),'real e estimativa de chamados distintos precisam fechar');

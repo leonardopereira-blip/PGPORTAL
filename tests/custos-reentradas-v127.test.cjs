@@ -213,3 +213,20 @@ test('projeções SPG não alteram o real, não somam destino e não promovem OC
  assert.equal(result.byCall.find(r=>r.n==='3110').estimate,null);
  assert.equal(result.estimate,1443460);
 });
+
+test('real de Reentradas usa somente OCs concluídas e as seis calculadoras finais',()=>{
+ const xs=[t(2846,{status:'CONCLUIDO',ocValue:700}),t(2907,{oc:'20',ocStatus:'CONCLUIDA',ocValue:500}),
+   t(2907,{oc:'20',ocStatus:'CONCLUIDA',ocValue:500}),t(3218,{status:'VALIDADO',ocValue:200}),
+   t(3228,{id:'test-id',status:'ABERTO'}),t(3229,{status:'CANCELADO',oc:'12345',ocStatus:'CONCLUIDA',ocValue:300})];
+ const snap={rows:[t(3228,{id:'test-id',status:'ABERTO',ocValues:[{key:'x',estimated:true,centavos:99}]})]};
+ const rows=[{n:2846,brand:'COC',printer:'FORMA CERTA',sku:'SKU1',amount:650},{n:3218,amount:9999}];
+ const res=model.pgR27ComEstimativaAberta_({real:99},xs,snap,rows);
+ assert.equal(res.real,115000);
+ assert.equal(res.estimate,20099);
+ assert.equal(res.total,135099);
+ assert.equal(res.byCall.length,4);
+ assert.equal(res.byCall.find(r=>r.n==='2846').source,'Calculadora final validada');
+ assert.equal(res.byCall.find(r=>r.n==='2907').oc[0],'20');
+ assert.equal(model.pgR27SumValid_(res),true);
+ assert.throws(()=>model.pgR27ComEstimativaAberta_(null,xs,snap,[]),/Calculadora final indisponível/);
+});

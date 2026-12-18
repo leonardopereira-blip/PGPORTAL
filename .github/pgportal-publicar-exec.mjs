@@ -159,6 +159,9 @@ if(pedido.suite_auditoria_sheets===true){
      !escopo.every(k=>permitidos.has(k)))throw Error('Escopo da auditoria em Sheets não conferiu.');
 }
 const ler=(ref,nome)=>execFileSync('git',['show',ref+':'+nome],{encoding:'utf8',maxBuffer:8*1024*1024,stdio:['ignore','pipe','pipe']}).replace(/\r\n/g,'\n');
+if (pedido.suite_reentradas_spg === true &&
+    (permitidos.size!==1||!permitidos.has('SERVER_JS:CustosReentradasV127')||titulo!=='Custos de Reentradas V1-27 (Nardo)'))
+  throw Error('Escopo de Reentradas não conferiu.');
 const arquivos=fontesAtivas.map(f=>{
   if(!permitidos.has(chave(f)))return f;
   const nome=path.relative(process.cwd(),path.resolve(local.get(chave(f)).localPath));
@@ -205,7 +208,10 @@ try {
   // Montar exatamente a árvore da versão ativa, sem promover módulos novos do DEV.
   apenasDev.forEach(k=>fs.unlinkSync(local.get(k).localPath));
   if(!mesmoMapa(mapa((await clasp.files.collectLocalFiles()).files),esperado))throw Error('Snapshot local não conferiu.');
-  const regressao = pedido.suite_auditoria_sheets === true ? [
+  const regressao = pedido.suite_reentradas_spg === true ? [
+    '--test','--test-reporter=tap','--test-name-pattern=real de Reentradas',
+    'tests/custos-reentradas-v127.test.cjs'
+  ] : pedido.suite_auditoria_sheets === true ? [
     '--test','tests/auditoria-base-sheets.test.cjs'
   ] : pedido.suite_sas_adapt === true ? [
     '--test','tests/temp-sas-adapt.test.cjs','tests/temp-sas-adapt-janelas.test.cjs'
