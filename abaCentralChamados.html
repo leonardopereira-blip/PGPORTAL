@@ -834,13 +834,13 @@
     rows.push({label:'Total ARCO',budget:budget.total,real,estimate,total:true});
     return rows;
   }
-  const chR27BudgetHeaders=['Marca','Orçamento V1','Custo real','Estimativa','Total projetado','% consumido','% projetado','Saldo projetado'];
+  const chR27BudgetHeaders=['Marca','Orçamento V1','Custo real','% real','Estimativa','% estimativa','Real + estimativa','% total'];
   const chR27BudgetPct=new Intl.NumberFormat('pt-BR',{style:'percent',minimumFractionDigits:1,maximumFractionDigits:1});
   function chR27BudgetCells(r){
     const pct=x=>r.budget>0?chR27BudgetPct.format(x/r.budget):'—';
     const total=r.real+r.estimate;
-    return [r.label,r.budget==null?'Sem orçamento':chR27Money(r.budget),chR27Money(r.real),chR27Money(r.estimate),
-      chR27Money(total),pct(r.real),pct(total),r.budget==null?'—':chR27Money(r.budget-total)];
+    return [r.label,r.budget==null?'Sem orçamento':chR27Money(r.budget),chR27Money(r.real),pct(r.real),
+      chR27Money(r.estimate),pct(r.estimate),chR27Money(total),pct(total)];
   }
   function chR27BudgetDownload(rows,notes){
     const cv=document.createElement('canvas'),w=1440,pad=38,top=118,line=41;
@@ -850,15 +850,15 @@
     g.scale(2,2);g.textBaseline='middle';
     const text=(s,x,y,font,color,align='left',max)=>{g.font=font;g.fillStyle=color;g.textAlign=align;if(max)g.fillText(s,x,y,max);else g.fillText(s,x,y);};
     g.fillStyle='#ffffff';g.fillRect(0,0,w,hh);g.fillStyle='#FA4616';g.fillRect(0,0,w,7);
-    text('PRODUÇÃO GRÁFICA · WEEKLY',pad,40,'600 15px Poppins, Arial','#284081');
+    text('PRODUÇÃO GRÁFICA',pad,40,'600 15px Poppins, Arial','#284081');
     text('Consumo de orçamento por marca · Reentradas V1-27',pad,79,'700 30px Poppins, Arial','#0C2340');
-    const widths=[210,171,171,157,171,143,143,198],right=widths.reduce((a,x)=>(a.push((a.at(-1)||pad)+x),a),[]);
+    const widths=[216,174,178,128,168,148,212,140],right=widths.reduce((a,x)=>(a.push((a.at(-1)||pad)+x),a),[]);
     g.fillStyle='#0C2340';g.fillRect(pad,top,w-pad*2,line);
     chR27BudgetHeaders.forEach((h,i)=>text(h,i?right[i]-14:pad+13,top+line/2,'600 15px Poppins, Arial','#FFFFFF',i?'right':'left',widths[i]-22));
     rows.forEach((r,j)=>{
       const y=top+line*(j+1);
       g.fillStyle=r.total?'#E6EFFA':j%2?'#F2F6FA':'#FFFFFF';g.fillRect(pad,y,w-pad*2,line);
-      chR27BudgetCells(r).forEach((s,i)=>text(s,i?right[i]-14:pad+13,y+line/2,(r.total||!i?'600 ':'400 ')+'15px Poppins, Arial',i===3?'#284081':'#0C2340',i?'right':'left',widths[i]-22));
+      chR27BudgetCells(r).forEach((s,i)=>text(s,i?right[i]-14:pad+13,y+line/2,(r.total||!i?'600 ':'400 ')+'15px Poppins, Arial',(i===4||i===5)?'#284081':'#0C2340',i?'right':'left',widths[i]-22));
     });
     notes.forEach((s,i)=>text(s,pad,top+line*(rows.length+1)+27+i*20,'400 13px Poppins, Arial','#475569','left',w-pad*2));
     const a=document.createElement('a');a.download='consumo-orcamento-reentradas-v1-27.png';a.href=cv.toDataURL('image/png');document.body.appendChild(a);a.click();a.remove();
