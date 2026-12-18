@@ -708,3 +708,47 @@ function pgR27Compose_(seed, approved, tickets, estimate, ocSpg={accepted:new Ma
  if(real===null||!Number.isSafeInteger(real+est))throw Error('Total fora da faixa monetária.');
  return {rows,real,estimate:est,total:real+est,ocRev:PG_R27_OC_REV,ocCalls:oc.applied.size,ocCents:oc.addCents,byCall:pgR27PorChamado_(oc.moneyRows,byEstimate,pending,real),validatedCalls:includedCalls.size,estimatedCalls:projected,pendingCalls:pending.size,adopted};
 }
+function pgR27BudgetBrand_(v){
+ const token=String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ return /^(?:SAS|SASADAPT|SAD|SASBRADESCO)$/.test(token)?'SAS':/^(?:NAVE|NAVEAVELA|NAV)$/.test(token)?'NAV':/^(?:MESALVA|SELONEUTRO|NEU|SLN)$/.test(token)?'SLN':pgChMarca_(v);
+}
+function pgR27BudgetParse_(rows){
+ if(!Array.isArray(rows)||rows.length!==23)throw Error('Estrutura do orçamento não reconhecida');
+ const get=i=>rows[i-9]||[], name=i=>String(get(i)[0]||'').trim(), amount=i=>get(i)[4];
+ if(pgR27Norm_(name(9))!=='ARCO'||pgR27Norm_(name(20))!=='NSE')throw Error('Agrupamentos de orçamento não reconhecidos');
+ const wanted=[11,12,13,14,15,16,17,18,21,22,23,24,25,26,27,28,29,30,31];
+ const seen=new Set();
+ const budget=wanted.map(i=>{
+   const label=name(i),key=pgR27BudgetBrand_(label),a=amount(i);
+   if(!key||seen.has(key)||(a!==''&&(!Number.isFinite(a)||a<0)))throw Error('Linha inválida no orçamento');
+   seen.add(key);return {key,label,cents:Math.round(Number(a)*100)};
+ });
+ const gross=wanted.reduce((s,i)=>s+Number(amount(i)),0);
+ const total=amount(9);
+ if(!Number.isFinite(total)||total<=0||Math.abs(total-gross)>0.02)throw Error('Total ARCO não concilia com as marcas');
+ return {budget,total:Math.round(total*100)};
+}
+function pgR27BudgetLoad_(){
+ const key='PG_R27_BUDGET_V1_V1',props=PropertiesService.getScriptProperties(),cache=CacheService.getScriptCache();
+ try{
+   const hit=cache.get(key);if(hit)return JSON.parse(hit);
+   const configured=props.getProperty('PG_R27_BUDGET_SHEET_ID');
+   let id=configured;
+   if(!id){
+     const files=DriveApp.getFilesByName('Orçamento col.27 - Reentrada'); let choices=[];
+     while(files.hasNext()&&choices.length<2){const file=files.next();if(!file.isTrashed()&&file.getMimeType()==='application/vnd.google-apps.spreadsheet')choices.push(file.getId());}
+     if(choices.length!==1)throw Error('Fonte de orçamento não identificada');
+     id=choices[0];
+   }
+   const tab=SpreadsheetApp.openById(id).getSheetByName('Reentrada');if(!tab)throw Error('Aba de orçamento indisponível');
+   const out={...pgR27BudgetParse_(tab.getRange('B9:F31').getValues()),at:new Date().toISOString(),stale:false};
+   const serialized=JSON.stringify(out);props.setProperty(key,serialized);cache.put(key,serialized,300);return out;
+ }catch(_err){
+   try{const last=props.getProperty(key);return last?{...JSON.parse(last),stale:true}:null;}catch(_e){return null;}
+ }
+}
+function getOrcamentoReentradasV127(){
+ try{pgR27Admin_();}catch(_e){return {allowed:false};}
+ const current=pgR27BudgetLoad_();
+ return current?{allowed:true,available:true,...current}:{allowed:true,available:false};
+}
