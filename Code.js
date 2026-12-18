@@ -88,7 +88,18 @@ function getMatrizSLAPortal() {
   var resposta = Sheets.Spreadsheets.Values.get(id, "'Matriz_SLA'!A1:K", {
     valueRenderOption: 'UNFORMATTED_VALUE'
   });
-  return resposta.values || [];
+  var linhas = resposta.values || [];
+  var chave = function(v) { return String(v || '').trim().toUpperCase(); };
+  var cab = linhas.findIndex(function(r) { return chave(r[0]) === 'FORNECEDOR'; });
+  if (cab < 0) return linhas;
+  var log = linhas.slice(cab + 1).find(function(r) { return chave(r[0]) === 'LOGPRINT'; });
+  if (!log) return linhas;
+  var ftd = linhas.slice(cab + 1).find(function(r) { return chave(r[0]) === 'FTD'; });
+  if (!ftd) { ftd = ['FTD']; linhas.push(ftd); }
+  linhas[cab].forEach(function(destino, i) {
+    if (i && chave(destino) && log[i] != null && String(log[i]).trim() !== '') ftd[i] = log[i];
+  });
+  return linhas;
 }
 
 // ======================================================
