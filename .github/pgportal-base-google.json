@@ -1,6 +1,6 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-17T21:28:07.154Z",
+  "lido_em": "2026-12-18T11:40:44.460Z",
   "files": {
     "HTML:abaCentralChamados": "8ff6e9963c30568b104eaa4017531cc41080ed94c1ba6488040e5c89ead3b409",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
@@ -45,7 +45,7 @@
     "HTML:Cockpit": "a65c8dfabf5de840075f985dabae4b3096b8fc4e1ecec6f92c2e7ce676063f12",
     "SERVER_JS:Code": "09ea6c0c6577a06eb15886493e3885174a3f61e1ac32a9ae2fd1495933117e4e",
     "SERVER_JS:Código": "74cbcdb7ae26466a909fa5fa6deba2d3c41a24bb9a5972f71d5f46afa67fb0f8",
-    "SERVER_JS:CustosReentradasV127": "a1c867c7431e6a1415c11417ee48580ebdcf8e8c46a87b3aefe32fe6580deb4c",
+    "SERVER_JS:CustosReentradasV127": "1994e19acf4cee6c2b5a5ffbcaa50900216d36b63a89f8ba1de5bd24fa7591ad",
     "HTML:Eficiencia_Aging_Extras": "809573fd0d9ba2a42c595ef556b35c039e8945af5229ca9ac117bd69c7a69ceb",
     "HTML:Eficiencia_Aging_UI": "672189dfb8a638c6df946f944a26a7accdcbe13018857f62286ebdce260204bd",
     "SERVER_JS:EntregasCDPrevisoes": "09face1702c77f9b2f33bfa550d07e47adce1ea08d6b21fdc733a52245a46db0",
