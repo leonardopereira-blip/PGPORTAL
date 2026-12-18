@@ -1,17 +1,17 @@
 {
-  "solicitado_em": "2026-12-17T11:32:54.591Z",
+  "solicitado_em": "2026-12-18T11:40:58.801Z",
   "autorizado": true,
-  "commit_validado": "65e23fd7dc0ad87085e4ae042cb13d1ffe42ce60",
-  "versao_ativa_esperada": 223,
-  "descricao_ativa_esperada": "Versão 223 - Filtros V1 (Nardo)",
-  "versao_nova_esperada": 224,
+  "commit_validado": "f345b07f6266edf58f2f0895e3a207bc03d0fdf1",
+  "base_do_patch": "8a7768897d0267d68d7f7eb70a8c5b3b0519425c",
+  "versao_ativa_esperada": 224,
+  "descricao_ativa_esperada": "Versão 224 - Filtros de Produção (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Corrigir os filtros existentes no mesmo /exec em todos os envios, incluindo V2. V2 conferido no Funil do DEV.",
+  "motivo": "Publicação expressamente solicitada no mesmo /exec. Reentradas V1-27: OC do SPG e somente seis calculadoras validadas, estimativa em separado.",
   "somente_inspecao": false,
-  "titulo_versao": "Filtros de Produção (Nardo)",
-  "suite_espec_todos_envios": true,
+  "titulo_versao": "Custos de Reentradas V1-27 (Nardo)",
+  "suite_reentradas_spg": true,
   "arquivos_do_patch": [
-    "HTML:Main"
+    "SERVER_JS:CustosReentradasV127"
   ],
-  "testes_direcionados": 18
+  "testes_direcionados": 1
 }
