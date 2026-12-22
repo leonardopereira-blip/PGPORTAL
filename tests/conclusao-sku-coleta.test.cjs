@@ -307,3 +307,17 @@ test('coleta futura não comprova progresso hoje e série divergente impede comp
   assert.equal(state(corrigida,corrigida.dadosGlobais[0]).motivo,'sku-com-envio-ou-serie-ambiguos');
   assert.equal(complemento(corrigida,corrigida.dadosGlobais).size,0);
 });
+
+test('V2: parcelas da mesma linha de mapa atribuídas ao SKU em dois kits não se anulam',()=>{
+  const comum={ENVIO:'V2',_PG_V2_FONTE_DIRETA:true,_PG_V2_MAPA_VINCULO_VALIDADO:true,_PG_V2_COLETA_FONTE:'TRANSPORTES'};
+  const parcel=v=>({data:'2026-11-01',volume:v,linhaMapa:2000002,codigoMapa:'MP-123',kit:'KIT-A'});
+  const a=row(2,{...comum,KIT:'KIT-A',TIRAGEM:80,'TIRAGEM COLETADA':80,_PG_V2_EVENTOS_TP:{coleta:[parcel(80)],entrega:[]}});
+  const b=row(3,{...comum,KIT:'KIT-B',TIRAGEM:20,'TIRAGEM COLETADA':20,_PG_V2_EVENTOS_TP:{coleta:[parcel(20)],entrega:[]}});
+  const outro=row(4,{...comum,SKU:'SKU-B',SKU_REAL:'SKU-B',TIRAGEM:100,_PG_V2_EVENTOS_TP:{coleta:[],entrega:[]}});
+  const w=portal([a,b,outro]);
+  assert.equal(state(w,a).coletado,100);
+  assert.equal(state(w,b).concluido,true);
+  assert.equal(state(w,outro).concluido,false);
+  const invalido={...a,_PG_V2_MAPA_VINCULO_VALIDADO:false};
+  assert.equal(state(portal([invalido]),invalido).concluido,false);
+});
