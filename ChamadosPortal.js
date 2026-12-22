@@ -337,6 +337,8 @@ function pgChAtualizarCache_(retry){
     check('gravação de custos');
     if(custosV127)try{pgR27Salvar_(result,custosV127,token);}
     catch(e){console.warn('[REENTRADA V1-27] cache financeiro anterior preservado: '+String(e.message||e));}
+    if(custosV127)try{pgR27UiPublish_(custosV127.values,result.gen,result.now);}
+    catch(e){console.warn('[REENTRADA V1-27] JSON financeiro anterior preservado: '+String(e.message||e));}
     folder=DriveApp.getFolderById(PASTA_CACHE_ID).createFolder('PG_CH_JSON_'+result.gen);
     const index={};let lotes=0;
     for(const batch of pgChJsonLotes_(tickets.entries())){

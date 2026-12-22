@@ -8648,7 +8648,18 @@ window.pgGiroSaldoPrazosV41 = function(linha, hoje, coletada) {
         totalPendente: vencido + futuro + semData, coletaTP: p.dtColeta || '' };
 };
 
+function pgHojeGiroISO(agora = new Date()) {
+    const partes = new Intl.DateTimeFormat('pt-BR', {timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(agora);
+    const p = Object.fromEntries(partes.map(({type,value}) => [type,value]));
+    return p.year + '-' + p.month + '-' + p.day;
+}
+function pgDiasAtrasoGiro(valor, hoje) {
+    const data = valor instanceof Date && Number.isFinite(valor.getTime()) ? pgHojeGiroISO(valor) : window.pgNormalizarDataColeta(valor, hoje);
+    const dias = pgDiffPrazoDiaFunil(data, hoje);
+    return dias === 0 ? 0 : dias === null ? null : -dias;
+}
 window.reFiltrarTabelaGiro = function() {
+    const hojeGiro = pgHojeGiroISO();
     function pgClassificacaoMaterialGiro(linha) {
         const cliente = linha?.CLIENTE_PERSONALIZADO;
         const capa = linha?.CAPA_PERSONALIZADA;
@@ -8758,7 +8769,7 @@ window.reFiltrarTabelaGiro = function() {
     linhasGiroFiltradas.forEach(l => {
         if (semTiragemTotalGiro(l)) return;
         const estadoMapa = estadosMapa.get(l);
-        const prazoGiro = window.pgGiroSaldoPrazosV41(l, dtHojeISO, estadoMapa.coletada);
+        const prazoGiro = window.pgGiroSaldoPrazosV41(l, hojeGiro, estadoMapa.coletada);
         const statusColetaFonte = String(window.pgCampoColeta(l, 'STATUS COLETA') || '')
             .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
         const totalColeta = tiragemOriginalGiro(l);
@@ -8849,7 +8860,7 @@ window.reFiltrarTabelaGiro = function() {
                 const prazoTexto = e.dias === null ? 'sem data' :
                     (e.dias > 0 ? `vencido há ${e.dias} dias` :
                     e.dias < 0 ? `vence em ${Math.abs(e.dias)} dias` : 'vence hoje');
-                pendenciasFormatadas.push(`<div class="text-[9px] mt-0.5 ${e.dias !== null && e.dias >= 0 ? 'text-rose-600' : 'text-blue-600'}">${e.categoria}: ${qtd} un. (${prazoTexto})</div>`);
+                pendenciasFormatadas.push(`<div class="text-[9px] mt-0.5 ${e.dias > 0 ? 'text-rose-600' : e.dias === 0 ? 'text-emerald-600' : 'text-blue-600'}">${e.categoria}: ${qtd} un. (${prazoTexto})</div>`);
             });
             l.__GIRO_DIAS_POS = diasDesdeColeta;
         }
@@ -8867,10 +8878,9 @@ window.reFiltrarTabelaGiro = function() {
                 let valPlan = getValFromCols(l, e.plan);
 
                 if (!isDateFilled(valReal) && isDateFilled(valPlan)) {
-                    let dPlan = parseValidDate(valPlan);
-                    if (dPlan) {
-                        let dHoje = new Date(); dHoje.setHours(0,0,0,0); dPlan.setHours(0,0,0,0);
-                        diasProd = Math.floor((dHoje - dPlan) / (1000 * 60 * 60 * 24));
+                    const dias = pgDiasAtrasoGiro(valPlan, hojeGiro);
+                    if (dias !== null) {
+                        diasProd = dias;
                         etapaProd = e.nome;
                         break;
                     }
@@ -8885,10 +8895,9 @@ window.reFiltrarTabelaGiro = function() {
                 let valReal = getValFromCols(l, e.real);
                 let valPlan = getValFromCols(l, e.plan);
                 if (!isDateFilled(valReal) && isDateFilled(valPlan)) {
-                    let dPlan = parseValidDate(valPlan);
-                    if (dPlan) {
-                        let dHoje = new Date(); dHoje.setHours(0,0,0,0); dPlan.setHours(0,0,0,0);
-                        diasCustos = Math.floor((dHoje - dPlan) / (1000 * 60 * 60 * 24));
+                    const dias = pgDiasAtrasoGiro(valPlan, hojeGiro);
+                    if (dias !== null) {
+                        diasCustos = dias;
                         etapaCustos = e.nome;
                         break;
                     }
@@ -8904,10 +8913,9 @@ window.reFiltrarTabelaGiro = function() {
                     let valReal = getValFromCols(l, e.real);
                     let valPlan = getValFromCols(l, e.plan);
                     if (!isDateFilled(valReal) && isDateFilled(valPlan)) {
-                        let dPlan = parseValidDate(valPlan);
-                        if (dPlan) {
-                            let dHoje = new Date(); dHoje.setHours(0,0,0,0); dPlan.setHours(0,0,0,0);
-                            diasOC = Math.floor((dHoje - dPlan) / (1000 * 60 * 60 * 24));
+                        const dias = pgDiasAtrasoGiro(valPlan, hojeGiro);
+                        if (dias !== null) {
+                            diasOC = dias;
                             etapaOC = e.nome;
                             break;
                         }
@@ -8956,8 +8964,8 @@ window.reFiltrarTabelaGiro = function() {
             selecionadas.forEach(s => {
                 let lbl = '';
                 let escala = -s.dias;
-                if (escala <= -3) lbl = `<span class="font-bold text-red-600 block text-[9px] mt-0.5 mb-1">Vencido há ${Math.abs(escala)} dias</span>`;
-                else if (escala < 0) lbl = `<span class="font-bold text-amber-600 block text-[9px] mt-0.5 mb-1">Vencido há ${Math.abs(escala)} dias</span>`;
+                if (escala <= -3) lbl = `<span class="font-bold text-red-600 block text-[9px] mt-0.5 mb-1">Vencido há ${Math.abs(escala)} ${escala === -1 ? 'dia' : 'dias'}</span>`;
+                else if (escala < 0) lbl = `<span class="font-bold text-amber-600 block text-[9px] mt-0.5 mb-1">Vencido há ${Math.abs(escala)} ${escala === -1 ? 'dia' : 'dias'}</span>`;
                 else if (escala > 0) lbl = `<span class="font-bold text-blue-600 block text-[9px] mt-0.5 mb-1">Vence em ${escala} dias</span>`;
                 else lbl = `<span class="font-bold text-emerald-600 block text-[9px] mt-0.5 mb-1">Vence hoje</span>`;
                 
@@ -9278,8 +9286,8 @@ let arrGrupos = Object.values(grupos);
                 ? `<span class="text-xs font-bold text-slate-500 block mt-0.5">Data da coleta não disponível</span>`
                 : `<span class="text-xs font-black text-rose-600 block mt-0.5">Coleta realizada há ${g.diasPos} ${g.diasPos === 1 ? 'dia' : 'dias'}</span>`;
         } else if (g.statusGrupo === 'Em Aberto' && g.piorEscala !== 999) {
-            if (g.piorEscala <= -3) prazoMasterLabel = `<span class="text-xs font-black text-red-600 block mt-0.5">Vencido há ${Math.abs(g.piorEscala)} dias</span>`;
-            else if (g.piorEscala < 0) prazoMasterLabel = `<span class="text-xs font-black text-amber-600 block mt-0.5">Vencido há ${Math.abs(g.piorEscala)} dias</span>`;
+            if (g.piorEscala <= -3) prazoMasterLabel = `<span class="text-xs font-black text-red-600 block mt-0.5">Vencido há ${Math.abs(g.piorEscala)} ${g.piorEscala === -1 ? 'dia' : 'dias'}</span>`;
+            else if (g.piorEscala < 0) prazoMasterLabel = `<span class="text-xs font-black text-amber-600 block mt-0.5">Vencido há ${Math.abs(g.piorEscala)} ${g.piorEscala === -1 ? 'dia' : 'dias'}</span>`;
             else if (g.piorEscala > 0) prazoMasterLabel = `<span class="text-xs font-black text-blue-600 block mt-0.5">Vence em ${g.piorEscala} dias</span>`;
             else prazoMasterLabel = `<span class="text-xs font-black text-emerald-600 block mt-0.5">Vence hoje</span>`;
         }

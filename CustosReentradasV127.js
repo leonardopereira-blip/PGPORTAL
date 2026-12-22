@@ -559,13 +559,18 @@ function pgR27ResumoSPG_(values){
    return null;
  }
 }
+// Somente leitura para quem já acessa o portal interno. Geração e XLSX seguem restritos ao administrador.
+function pgR27Leitor_(){
+ const email=String(Session.getActiveUser().getEmail()||'').trim().toLowerCase();
+ return /^[^@\s]+@arcoeducacao\.com\.br$/.test(email);
+}
+function pgR27PodeExtrair_(){try{pgR27Admin_();return true;}catch(_e){return false;}}
 function getResumoReentradasV127(){
- try{pgR27Admin_();}catch(_e){return {allowed:false};}
- let d=null;
- try{d=pgR27PublicData_();}catch(e){console.warn('[REENTRADA V1-27] leitura do cache: '+String(e.message||e));}
- const resumo=pgR27ResumoSPG_(d?.values);
- return resumo?{allowed:true,available:true,stale:d?.stale,gen:d?.gen||PG_R27_BASE_GEN,at:d?.at,...resumo}
-   :{allowed:true,available:false,reason:'BASE_LEITURA'};
+ if(!pgR27Leitor_())return {allowed:false};
+ const d=pgR27UiRead_();
+ if(d)return {allowed:true,available:true,...d.values,gen:d.gen,at:d.at,canExport:pgR27PodeExtrair_()};
+ let last=null;try{last=pgR27PublicData_();}catch(_e){}
+ return last?{allowed:true,available:true,...last.values,gen:last.gen,at:last.at,stale:true,canExport:pgR27PodeExtrair_()}:{allowed:true,available:false,reason:'BASE_LEITURA'};
 }
 function pgR27Escape_(s){
  return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -707,4 +712,49 @@ function pgR27Compose_(seed, approved, tickets, estimate, ocSpg={accepted:new Ma
  const calculatorTotal=pgR27MoneyCents_(sum),real=calculatorTotal===null?null:calculatorTotal+oc.addCents;
  if(real===null||!Number.isSafeInteger(real+est))throw Error('Total fora da faixa monetária.');
  return {rows,real,estimate:est,total:real+est,ocRev:PG_R27_OC_REV,ocCalls:oc.applied.size,ocCents:oc.addCents,byCall:pgR27PorChamado_(oc.moneyRows,byEstimate,pending,real),validatedCalls:includedCalls.size,estimatedCalls:projected,pendingCalls:pending.size,adopted};
+}
+
+function pgR27BudgetBrand_(v){
+ const token=String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ return /^(?:SAS|SASADAPT|SAD|SASBRADESCO)$/.test(token)?'SAS':/^(?:NAVE|NAVEAVELA|NAV)$/.test(token)?'NAV':/^(?:MESALVA|SELONEUTRO|NEU|SLN)$/.test(token)?'SLN':pgChMarca_(v);
+}
+function pgR27BudgetParse_(rows){
+ if(!Array.isArray(rows)||rows.length!==23)throw Error('Estrutura do orçamento não reconhecida');
+ const get=i=>rows[i-9]||[], name=i=>String(get(i)[0]||'').trim(), amount=i=>get(i)[4];
+ if(pgR27Norm_(name(9))!=='ARCO'||pgR27Norm_(name(20))!=='NSE')throw Error('Agrupamentos de orçamento não reconhecidos');
+ const wanted=[11,12,13,14,15,16,17,18,21,22,23,24,25,26,27,28,29,30,31],seen=new Set();
+ const budget=wanted.map(i=>{const label=name(i),key=pgR27BudgetBrand_(label),a=amount(i); if(!key||seen.has(key)||(a!==''&&(!Number.isFinite(a)||a<0)))throw Error('Linha inválida no orçamento');seen.add(key);return {key,label,cents:Math.round(Number(a)*100)};});
+ const gross=wanted.reduce((s,i)=>s+Number(amount(i)),0),total=amount(9);
+ if(!Number.isFinite(total)||total<=0||Math.abs(total-gross)>0.02)throw Error('Total ARCO não concilia com as marcas');
+ return {budget,total:Math.round(total*100)};
+}
+// A interface usa apenas a última fotografia financeira válida, sem Sheets ou SPG.
+const PG_R27_UI_PTR='PG_R27_UI_JSON_V1';
+function pgR27UiValid_(d){
+ return !!(d&&pgR27SumValid_(d.values)&&Array.isArray(d.values.byCall)&&d.budget&&Number.isSafeInteger(d.budget.total)&&d.budget.total>0&&Array.isArray(d.budget.budget)&&d.budget.budget.length===19&&d.budget.budget.every(r=>r.key&&r.label&&Number.isSafeInteger(r.cents)&&r.cents>=0)&&new Set(d.budget.budget.map(r=>r.key)).size===19&&Math.abs(d.budget.budget.reduce((s,r)=>s+r.cents,0)-d.budget.total)<=10);
+}
+function pgR27UiRead_(){
+ const props=PropertiesService.getScriptProperties(),cache=CacheService.getScriptCache();
+ let ids=[];try{ids=JSON.parse(props.getProperty(PG_R27_UI_PTR)||'[]');}catch(_e){}
+ for(const id of ids){try{const key='r27ui:'+id,raw=cache.get(key),d=raw?JSON.parse(raw):pgChJsonRead_(id);if(!pgR27UiValid_(d))continue;if(!raw)try{cache.put(key,JSON.stringify(d),600);}catch(_e){}return d;}catch(_e){}}
+ return null;
+}
+function pgR27UiPublish_(values,gen,at){
+ if(!pgR27SumValid_(values)||!Array.isArray(values.byCall))throw Error('Apuração inválida.');
+ const budget=pgR27BudgetParse_(SpreadsheetApp.openById('18BX_gJUN1Ebnh1DONxUHv8vLxJH2RssiDq0E-a2t-tU').getSheetByName('Reentrada').getRange('B9:F31').getValues());
+ const d={values,budget,gen,at};if(!pgR27UiValid_(d))throw Error('Fotografia financeira inválida.');
+ const lock=LockService.getScriptLock();if(!lock.tryLock(4000))throw Error('Já existe publicação em curso.');
+ try{const props=PropertiesService.getScriptProperties(),ids=JSON.parse(props.getProperty(PG_R27_UI_PTR)||'[]'),prior=pgR27UiRead_();if(prior&&prior.at>at)return {ok:false,reason:'GERACAO_ANTERIOR'};
+ const file=pgChJsonWrite_(pgR27PastaPrivada_(),'financeiro_reentradas_v127_'+Utilities.getUuid()+'.json',d);
+ try{const read=pgChJsonRead_(file.id);if(!pgR27UiValid_(read)||JSON.stringify(read)!==JSON.stringify(d))throw Error('Leitura de validação divergente.');props.setProperty(PG_R27_UI_PTR,JSON.stringify([file.id,...ids].slice(0,3)));}catch(err){try{DriveApp.getFileById(file.id).setTrashed(true);}catch(_e){}throw err;}
+ ids.slice(2).forEach(id=>{try{DriveApp.getFileById(id).setTrashed(true);}catch(_e){}});return {ok:true,real:values.real,estimate:values.estimate,total:values.total,budget:budget.total};
+ }finally{lock.releaseLock();}
+}
+function gerarJsonFinanceiroReentradasV127(){
+ pgR27Admin_();const d=pgR27PublicData_(),at=new Date().toISOString(),snap=pgChSnapshot_(),source=pgChLerFonte_('spg');
+ const values=pgR27ComEstimativaAberta_(d?.values,source.rows,snap);return pgR27UiPublish_(values,d?.gen||PG_R27_BASE_GEN,at);
+}
+function getOrcamentoReentradasV127(){
+ if(!pgR27Leitor_())return {allowed:false};
+ const d=pgR27UiRead_();return d?{allowed:true,available:true,...d.budget,at:d.at}:{allowed:true,available:false};
 }
