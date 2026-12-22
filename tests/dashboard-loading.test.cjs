@@ -427,3 +427,22 @@ test('falha da Espec mantém os valores originais sem aplicar classificação pa
   assert.deepEqual(chamadas,[5000,1]);
   assert.equal(obtido,dados);
 });
+
+test('mês grande exclusivo V1 usa transporte mensal por partes e preserva envios', async () => {
+  const v1=Array.from({length:5},(_,i)=>({ENVIO:'V1',id:i,detalhe:'x'.repeat(200)}));
+  const v2=[{ENVIO:'V2',id:10}];
+  const servidor=mensal({'2026-10':v1,'2027-01':v2});
+  servidor.indice.cargaPorEnvio=true;
+  servidor.indice.meses[0].envios={V2:0,LEGADO:v1.length};
+  servidor.indice.meses[1].envios={V2:v2.length,LEGADO:0};
+  const p=portal((nome,mes,...args)=>{
+    if(nome==='getDadosDashboardMes' && mes==='2026-10') throw Error('mensagem grande');
+    return servidor.responder(nome,mes,...args);
+  });
+  const atual=await p.carregar();
+  assert.deepEqual(JSON.parse(JSON.stringify(atual)),v2);
+  const legado=await p.contexto.window.PG_CARGA_CICLOS.iniciar();
+  assert.deepEqual(JSON.parse(JSON.stringify(legado)),v1);
+  assert.ok(p.chamadas.some(c=>c.nome==='getDadosDashboardMesParte'&&c.args[0]==='2026-10'));
+  assert.ok(!p.chamadas.some(c=>c.nome==='getDadosDashboardMesEnvioParte'));
+});

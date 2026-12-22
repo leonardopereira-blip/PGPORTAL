@@ -500,3 +500,18 @@ test('opções de personalização só vêm de valores presentes e sem classific
   p.w.checkAllGeral('Capapersonalizada',true);
   assert.deepEqual(p.linhas,[sim,indefinido,vazio]);
 });
+
+test('Cliente personalizado não muda o envio V2 durante a chegada da V1', () => {
+  const v2sim={...pcp('v2-sim'), ENVIO:'V2', CLIENTE_PERSONALIZADO:'Sim'};
+  const v2nao={...pcp('v2-nao'), ENVIO:'V2', CLIENTE_PERSONALIZADO:'Não'};
+  const v1sim={...pcp('v1-sim'), ENVIO:'V1', CLIENTE_PERSONALIZADO:'Sim'};
+  const p=portal([v2sim,v2nao]);
+  p.w.checkOnlyGeral('Clientepersonalizado','Sim');
+  assert.deepEqual(p.linhas,[v2sim]);
+  p.anexar([v1sim]);
+  assert.deepEqual(p.checks.get('Envio').map(c=>[c.value,c.checked]), [['V1',false],['V2',true]]);
+  assert.deepEqual(p.linhas,[v2sim]);
+  assert.deepEqual(Array.from(p.w.pgBaseGeralReportExecutiva),[v2sim]);
+  p.w.checkOnlyGeral('Envio','V1');
+  assert.deepEqual(p.linhas,[v1sim]);
+});

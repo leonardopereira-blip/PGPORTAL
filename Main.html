@@ -478,6 +478,39 @@ window.exportarSkusFiltradosSheets = function() {
                 const chave='PG_DASH_ENVIO_'+indice.geradoEm+':'+grupo+':'+item.mes;
                 try{const local=JSON.parse(localStorage.getItem(chave)||'null');if(local)return validar(item,local);}catch(e){}
                 let p;
+                // Meses exclusivos de um envio podem usar o transporte mensal
+                // que recupera apenas os chunks solicitados, sem reserializar e
+                // recalcular o hash do mês inteiro em cada RPC.
+                if (item.envios?.[grupo] === item.registros) {
+                    try {
+                        let json;
+                        try {
+                            json=await rpc('getDadosDashboardMes',item.mes);
+                            validar(item,{mes:item.mes,grupo,geradoEm:indice.geradoEm,totalMes:item.registros,registros:item.registros,json});
+                        } catch(e) {
+                            let inicio=0,identidade='',total;
+                            const partes=[];
+                            while(inicio!==null) {
+                                const q=await comRetry(()=>rpc('getDadosDashboardMesParte',item.mes,inicio,identidade),2);
+                                if(!q||q.mes!==item.mes||q.inicio!==inicio||!q.identidade||
+                                    typeof q.json!=='string'||!q.json.length||q.json.length>500000||
+                                    !Number.isSafeInteger(q.totalCaracteres)||q.totalCaracteres<1||
+                                    (identidade&&(identidade!==q.identidade||total!==q.totalCaracteres)))
+                                    throw Error('Parte mensal inválida: '+item.mes);
+                                identidade=q.identidade;total=q.totalCaracteres;
+                                const fim=inicio+q.json.length;
+                                if(fim>total||(q.proximo===null?fim!==total:q.proximo!==fim||fim>=total))
+                                    throw Error('Parte mensal incompleta: '+item.mes);
+                                partes.push(q.json);inicio=q.proximo;
+                            }
+                            json=partes.join('');
+                        }
+                        p={mes:item.mes,grupo,geradoEm:indice.geradoEm,totalMes:item.registros,registros:item.registros,json};
+                        const l=validar(item,p);
+                        try{localStorage.setItem(chave,JSON.stringify(p));}catch(e){}
+                        return l;
+                    } catch(e) { /* Recuperação mantém o transporte por envio validado. */ }
+                }
                 try{p=await rpc('getDadosDashboardMesEnvio',item.mes,grupo,indice.geradoEm);validar(item,p);}
                 catch(e){
                     let inicio=0,identidade='',total,quantidade;
