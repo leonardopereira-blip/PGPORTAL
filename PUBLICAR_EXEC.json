@@ -1,10 +1,10 @@
 {
-  "solicitado_em": "2026-12-22T15:17:30.903Z",
+  "solicitado_em": "2026-12-22T15:18:20.982Z",
   "autorizado": true,
   "commit_validado": "4ef2aa17c7d61fe8909725ff81bd0e9d08169258",
   "base_do_patch": "b86b87eb01292f1d15453f8402a44ca171a94562",
-  "versao_ativa_esperada": 232,
-  "descricao_ativa_esperada": "Versão 232 - Giro Diario KIT e SKU (Nardo)",
+  "versao_ativa_esperada": 233,
+  "descricao_ativa_esperada": "Versão 233 - Giro Diario KIT e SKU (Nardo)",
   "deployment_sufixo": "UbCXgp",
   "motivo": "Publicação solicitada: pendências de início e fim de impressão, recorte de coleta por marca e gráfica, compensação por SKU com prova TP, e correções de carga V1 e filtros já validadas no DEV.",
   "somente_inspecao": false,
