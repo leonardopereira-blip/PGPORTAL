@@ -478,6 +478,21 @@ window.exportarSkusFiltradosSheets = function() {
                 const chave='PG_DASH_ENVIO_'+indice.geradoEm+':'+grupo+':'+item.mes;
                 try{const local=JSON.parse(localStorage.getItem(chave)||'null');if(local)return validar(item,local);}catch(e){}
                 let p;
+                if (grupo==='LEGADO' && typeof DecompressionStream==='function' && typeof atob==='function') {
+                    try {
+                        const q=await rpc('getDadosDashboardMesEnvioCompactado',item.mes,grupo,indice.geradoEm);
+                        if(!q||q.formato!=='gzip-base64'||typeof q.compactado!=='string'||!q.compactado.length)
+                            throw Error('Fatia compactada inválida: '+item.mes);
+                        const bytes=Uint8Array.from(atob(q.compactado),c=>c.charCodeAt(0));
+                        const json=await new Response(new Blob([bytes]).stream()
+                            .pipeThrough(new DecompressionStream('gzip'))).text();
+                        p={...q,json};
+                        const l=validar(item,p);
+                        delete p.compactado;
+                        try{localStorage.setItem(chave,JSON.stringify(p));}catch(e){}
+                        return l;
+                    } catch(e) { console.warn('[DASHBOARD] Transporte compacto indisponível:',item.mes,e); }
+                }
                 // Meses exclusivos de um envio podem usar o transporte mensal
                 // que recupera apenas os chunks solicitados, sem reserializar e
                 // recalcular o hash do mês inteiro em cada RPC.
@@ -610,6 +625,7 @@ window.exportarSkusFiltradosSheets = function() {
             const pronto=estado.status==='pronto',erro=estado.status==='erro';
             status.textContent=pronto?'':erro?'V1 indisponível':'V1 carregando…';
             detalhe.hidden=pronto;
+            detalhe.title=erro?(estado.erro||''):'';
             detalhe.textContent=pronto?'':erro?'Falha ao carregar V1 e demais envios. ':'V1 e demais envios carregando em segundo plano. Disponíveis após a carga completa.';
             if(erro){const b=document.createElement('button');b.type='button';b.className='font-bold underline';b.textContent='Tentar novamente';b.onclick=()=>pgIniciarLegadoDashboard(estado);detalhe.appendChild(b);}
         }
@@ -624,7 +640,7 @@ window.exportarSkusFiltradosSheets = function() {
                 return (window.dadosGlobais||[]).length;
             }).catch(e=>{
                 if(window.PG_CARGA_CICLOS!==estado)return;
-                estado.status='erro';pgAtualizarStatusCiclos();
+                estado.status='erro';estado.erro=String(e?.message||e);pgAtualizarStatusCiclos();
                 console.error('[DASHBOARD] V1/legado:',e);
                 showToast('V2 disponível. Falha na carga V1; tente novamente no filtro Envio.','error','Carga V1');
             }).finally(()=>{estado.tentativa=null;});
