@@ -191,7 +191,14 @@ const arquivos=fontesAtivas.map(f=>{
   [String(f.source).replace(/\r\n/g,'\n'),base,novo].forEach((src,i)=>fs.writeFileSync(args[i],src));
   try{return {...f,source:execFileSync('git',['merge-file','-p','--diff3',...args],
        {encoding:'utf8',maxBuffer:8*1024*1024,stdio:['ignore','pipe','pipe']})};}
-  catch{throw Error('Conflito em '+nome+' ao aplicar a correção sobre produção. Nada publicado.');}
+  catch(e){
+    // Diagnose only conflict ranges; do not print unrelated source files.
+    const conflito=String(e.stdout||'');
+    const blocos=conflito.match(/^<<<<<<<[^\n]*\n[\s\S]*?^>>>>>>>[^\n]*$/gm)||[];
+    console.error('Conflitos restritos de '+nome+': '+blocos.length);
+    blocos.forEach((b,i)=>console.error('Bloco '+(i+1)+':\n'+b.slice(0,14000)));
+    throw Error('Conflito em '+nome+' ao aplicar a correção sobre produção. Nada publicado.');
+  }
 });
 const esperado=mapa(arquivos);
 const diff=Object.keys(esperado).filter(k=>esperado[k]!==antesProd[k]);
