@@ -1,17 +1,17 @@
 {
-  "solicitado_em": "2026-12-22T16:45:32.929Z",
+  "solicitado_em": "2026-12-22T18:09:52.405Z",
   "autorizado": true,
-  "commit_validado": "9be3707b21cdc3fdd328326aafdb8781263a131d",
-  "base_do_patch": "f7332a44b4fdc70e5848fccc8923cabdde37fbbc",
-  "versao_ativa_esperada": 234,
-  "descricao_ativa_esperada": "Versão 234 - Funil e Coletas (Nardo)",
+  "commit_validado": "b84094030a6735b45c7b68d44002be3ddee14df8",
+  "base_do_patch": "60b694e64be3f522578c30b5d0021e783e9cbebc",
+  "versao_ativa_esperada": 235,
+  "descricao_ativa_esperada": "Versão 235 - Datas de Pre Producao V2 (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Corrigir perda de datas de pré-produção V2 no JSON do PCP, preservando o restante da produção.",
+  "motivo": "Eliminar duplicidade da Janela 3 de SAS Adapt na origem do JSON, preservando outras janelas e módulos.",
   "somente_inspecao": false,
-  "titulo_versao": "Datas de Pre Producao V2 (Nardo)",
+  "titulo_versao": "Janela 3 SAS Adapt (Nardo)",
   "suite_vinculo_op": false,
   "arquivos_do_patch": [
-    "SERVER_JS:Code"
+    "SERVER_JS:TempSasAdapt"
   ],
   "testes_direcionados": 9
 }
