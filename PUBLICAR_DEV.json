@@ -1,4 +1,4 @@
 {
-  "solicitado_em": "2026-12-16T13:49:07.064Z",
-  "motivo": "Conferir proteção contra carga parcial e regressão de Reentradas no DEV, sem publicar produção."
+  "solicitado_em": "2026-12-22T14:13:43.745Z",
+  "motivo": "Publicar somente DEV: pendências de início e fim da impressão, sem mudanças de layout."
 }
