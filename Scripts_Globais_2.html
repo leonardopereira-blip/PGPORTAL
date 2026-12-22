@@ -502,14 +502,23 @@ window.pgVolumesColetaUnificadosV37 = function(linha, corte = dtHojeISO) {
     const eventosColetaTP = base.eventos.coleta;
     const eventosEntregaTP = base.eventos.entrega;
     const ate = lista => lista.reduce((s, e) => s + (e.data <= corte ? e.volume : 0), 0);
+    // O PCP pode estar defasado em relação às parcelas de Transporte.
+    // Uma coleta comprovada por mapa já pertence ao solicitado; não somar
+    // novamente ao volume informado no PCP nem usar outro SKU para compensar.
+    const coletaConfirmada = ate(eventosColetaTP);
+    const coletaComMapa = ate(eventosColetaTP.filter(e =>
+        Number.isInteger(e.linhaMapa) && e.linhaMapa >= 2 &&
+        (linha._PG_V2_FONTE_DIRETA ? linha._PG_V2_MAPA_VINCULO_VALIDADO === true : true)));
+    // Preserva a quantidade já solicitada e reconhece eventos sem duplicar.
+    const solicitado = Math.max(base.bruto + (base.agendadaPCP ?? 0), coletaComMapa);
     return {
         bruto: base.bruto,
-        mapa: base.bruto + (base.agendadaPCP ?? 0),
+        mapa: solicitado,
         agendadaPCP: base.agendadaPCP,
         mapaAgendado: base.mapaAgendado,
         agendado: base.eventos.agendado.reduce((s, e) => s + (e.data >= corte ? e.volume : 0), 0),
         eventosAgendados: base.eventos.agendado,
-        coleta: ate(eventosColetaTP),
+        coleta: coletaConfirmada,
         entrega: ate(eventosEntregaTP),
         eventosColetaTP,
         eventosEntregaTP,
