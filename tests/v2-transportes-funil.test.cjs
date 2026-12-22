@@ -133,3 +133,28 @@ test('Ricargraf: avulso com vários kits, sem OP, destino Athos com hífen e TP 
  assert.equal(linhas.reduce((a,l)=>a+l.TIRAGEM,0)-19585,491);
  assert.equal(outro['TIRAGEM COLETADA'],0);
 });
+
+test('PCP Star 7: recupera datas de pré-produção omitidas sem concluir o boneco nem misturar kits ou CDs',()=>{
+ const headers=["ID","VERSÃO DE PPG","GRÁFICA","UNIDADE","CICLO","ENVIO","CARACTERÍSTICA DA SOLICITAÇÃO","KIT","SKU","SEGMENTO","SÉRIE","TIPO","DESCRIÇÃO","PAGINAÇÃO","ACABAMENTO","TIRAGEM","ENV ARQUIVO PLAN","ENV ARQUIVO REAL","REC BONECO PLAN","REC BONECO REAL","APV BONECO PLAN","APV BONECO REAL","CD DESTINO","META DE ENTREGA NO CD","DATA LIMITE DE COLETA","OP","Impressão Inicio (re) plan","Impressão Inicio Real","Impressão Final (re) plan","Impressão Final Real.","IMPRESSÃO FIM BASELINE","Acbto Inicio (re) plan","Acbto Inicio Real","Acbto Final (re) plan","Acbto Final Real","ACABAMENTO FIM BASELINE","Formação de kit/Encaixotamento início (re) plan","Formação de kit/Encaixotamento Início Real","Formação de kit/Encaixotamento Final (re) plan","Formação de kit/Encaixotamento Final Real","FORM DE KIT/ENCAIXOTAMENTO FIM BASELINE","Coleta/Internalização de estoque inicial (re) plan","Coleta/Internalização de estoque inicial Real","Coleta/Internalização de estoque final (re) plan","Coleta/Internalização de estoque Final Real","COLETA/INTERNALIZAÇÃO FIM BASELINE","Atraso impressão (dias)","Atraso acabamento (dias)","Atraso form de kit/encaixotamento (dias)","Atraso coleta/internalização de estoque (dias)","Maior atraso atual (dias)","Status da produção","Sobras produtivas","Total Geral","Validação de custo","Ultima data validada"];
+ const fonte=[[226,1,"STAR7","SAE",2027,"V2","SEM QUEBRA","SAE27AFASD25202BRDOM00","SAE27AFASD25202BRDOM00","ENSINO FUNDAMENTAL 1","5 ANO","ALUNO","SAE A 27 EF1 5O ANO FC DOM 02",136,"LOMBADA_QUADRADA_PUR",10,46363,46363,46365,46364,46367,"","CD FOR",46407,46399,46346,46378,46377,46379,"",46375,46379,"",46401,"",46394,46401,"",46402,"",46396,46403,"",46403,"",46399,-1,"","",-21,-1,"PENDENTE - NO PRAZO","","","",46373],[227,1,"STAR7","SAE",2027,"V2","SEM QUEBRA","SAE27AFASD25202BRDOM00","SAE27AFASD25202BRDOM00","ENSINO FUNDAMENTAL 1","5 ANO","ALUNO","SAE A 27 EF1 5O ANO FC DOM 02",136,"LOMBADA_QUADRADA_PUR",20,46363,46363,46365,46364,46367,"","CD JDI",46401,46399,46346,46378,46377,46379,"",46375,46379,"",46401,"",46394,46401,"",46402,"",46396,46403,"",46403,"",46399,-1,"","",-21,-1,"PENDENTE - NO PRAZO","","","",46373]];
+ const dados=[[],headers,...fonte.map(r=>r.map((v,i)=>i>=16&&i<=21?'':v))];
+ c.pgColunaCache_=n=>String.fromCharCode(64+n);
+ c.Sheets={Spreadsheets:{Values:{batchGet:(id,p)=>({valueRanges:[{values:fonte.map(r=>r.slice(0,23))}]})}}};
+ c.pgV2ConferirPreProducao_('pcp',"'CONSOLIDADO'!",headers,dados,[{inicio:3,fim:4}],5);
+ const result=c.pgV2AdaptarPCP_(dados,false,2).linhas;
+ assert.equal(result.length,2);
+ assert.equal(result.reduce((s,r)=>s+r.TIRAGEM,0),30);
+ assert.equal(result[0].CD_FINAL,'CD FOR');
+ assert.equal(result[1].CD_FINAL,'CD JDI');
+ for(const r of result){
+  assert.equal(r['ENV ARQUIVO REAL'],'2026-12-07');
+  assert.equal(r['REC BONECO REAL'],'2026-12-08');
+  assert.equal(r['APV BONECO PLAN'],'2026-12-11');
+  assert.equal(r['APV BONECO REAL'],undefined);
+  assert.equal(r['Impressão Inicio Real'],'2026-12-21');
+ }
+ const mudou=fonte.map(r=>[...r]);mudou[0][7]='OUTRO KIT';
+ c.Sheets.Spreadsheets.Values.batchGet=()=>({valueRanges:[{values:mudou}]});
+ assert.throws(()=>c.pgV2ConferirPreProducao_('pcp',"'CONSOLIDADO'!",headers,dados,[{inicio:3,fim:4}],5),/identidade mudou/);
+ delete c.Sheets;
+});
