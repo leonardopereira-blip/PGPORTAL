@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'Scripts_Globais_2.html'), 'utf8');
-const giro = source.slice(source.indexOf('window.reFiltrarTabelaGiro = function()'),
+const giro = source.slice(source.indexOf('function pgHojeGiroISO('),
   source.indexOf('\n</script>', source.indexOf('window.reFiltrarTabelaGiro = function()')));
 const servidor = fs.readFileSync(path.join(root, 'SalvaJson.js'), 'utf8');
 const exportacao = servidor.slice(servidor.indexOf('function pgResumoAtrasosGiro('),
@@ -42,8 +42,8 @@ function executarGiro({min=-90,max=15,eventos=[],estado={},serie='Série nova',e
     constructor(...args) { super(...(args.length ? args : [2026,9,15,12])); }
   }
   const make = new Function('window','document','dtHojeISO','ETAPAS_MAPA','getValFromCols',
-    'isDateFilled','parseValidDate','calcDiffDiasISO','FASES','Date',giro);
-  make(w,doc,'2026-10-15',[],()=>null,v=>Boolean(v),v=>v?new Date(v):null,()=>0,[],DataFixa);
+    'isDateFilled','parseValidDate','calcDiffDiasISO','FASES','Date','pgDiffPrazoDiaFunil',giro);
+  make(w,doc,'2026-10-15',[],()=>null,v=>Boolean(v),v=>v?new Date(v):null,()=>0,[],DataFixa,(a,b)=>a&&b?Math.round((new Date(a)-new Date(b))/86400000):null);
   configurarJanela?.(w);
   w.reFiltrarTabelaGiro();
   if (retornarContexto) return {w,doc,el};
@@ -370,11 +370,11 @@ test('Exportar Filtrados leva quantidades e porcentagens da tela por SKU e por g
   const r=executarExportacao('colega@empresa.com',{dados,opcoes:{resumoGiro:true,gruposGiro}});
   assert.equal(r.resultado.success,true,r.resultado.error);
   assert.deepEqual(Object.keys(r.abas).sort(),['Giro_Filtrado','Giro_Grupos','Resumo_Atrasos']);
-  assert.deepEqual(r.abas.Giro_Filtrado.conteudo[0].slice(10,14),
-    ['Tiragem total','Tiragem coletada','Tiragem pendente','% coletado']);
+  assert.deepEqual(r.abas.Giro_Filtrado.conteudo[0].slice(11,15),
+    ['Tiragem pendente','Tiragem total','Tiragem coletada','% coletado']);
   assert.deepEqual(r.abas.Giro_Grupos.conteudo[0].slice(7,14),
-    ['SKUs totais','SKUs coletados','SKUs pendentes',
-      'Tiragem total','Tiragem coletada','Tiragem pendente','% coletado']);
+    ['SKUs pendentes','SKUs totais','SKUs coletados',
+      'Tiragem pendente','Tiragem total','Tiragem coletada','% coletado']);
   assert.equal(r.resultado.url,'https://docs.google.com/spreadsheets/d/id#gid=1');
   const tabela=nome=>{
     const [cabecalho,...linhas]=r.abas[nome].conteudo;
