@@ -8924,10 +8924,10 @@ window.reFiltrarTabelaGiro = function() {
         }
 
         if (statusFinalStr === 'Em Aberto') {
-            let etapaProd = null;
-            let diasProd = 0;
+            const etapasProd = [];
             
-            // 1. Encontra a pendência de PRODUÇÃO
+            // 1. Encontra as pendências de PRODUÇÃO por etapa. Cada SKU
+            // permanece uma única linha; os filtros decidem quais prazos exibir.
             for (let i = 0; i < ETAPAS_MAPA.length; i++) {
                 let e = ETAPAS_MAPA[i];
                 if (e.nome === 'Coleta Mapa' || e.nome.includes('Val. Custos') || e.nome.includes('O.C.')) continue;
@@ -8938,9 +8938,7 @@ window.reFiltrarTabelaGiro = function() {
                 if (!isDateFilled(valReal) && isDateFilled(valPlan)) {
                     const dias = pgDiasAtrasoGiro(valPlan, hojeGiro);
                     if (dias !== null) {
-                        diasProd = dias;
-                        etapaProd = e.nome;
-                        break;
+                        etapasProd.push({nome:e.nome,dias});
                     }
                 }
             }
@@ -8989,9 +8987,10 @@ window.reFiltrarTabelaGiro = function() {
                 return (esc >= minRange && esc <= maxRange);
             };
 
-            if (etapaProd && window.GIRO_ETAPAS_SELECIONADAS.has(etapaProd) && validaNoSlider(diasProd)) {
-                selecionadas.push({ nome: etapaProd, dias: diasProd });
-            }
+            etapasProd.forEach(etapa => {
+                if (window.GIRO_ETAPAS_SELECIONADAS.has(etapa.nome) && validaNoSlider(etapa.dias))
+                    selecionadas.push(etapa);
+            });
             if (etapaCustos && window.GIRO_ETAPAS_SELECIONADAS.has(etapaCustos) && validaNoSlider(diasCustos)) {
                 selecionadas.push({ nome: etapaCustos, dias: diasCustos });
             } else if (etapaOC && window.GIRO_ETAPAS_SELECIONADAS.has(etapaOC) && validaNoSlider(diasOC)) {
