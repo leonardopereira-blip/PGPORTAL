@@ -1331,8 +1331,10 @@ function aplicarFiltros() {
             // Mantém o recorte de Origem também sem filtro de Destino.
             baseTPPortal = baseOrigem.slice();
         } else if (destinoExtra === 'ACAB') {
-            // Mantém a regra já validada para Destino Acabadora.
-            baseTPPortal = baseAcabadorasTP.slice();
+            // Destino Acabadora é a transferência da gráfica para a
+            // acabadora, não a saída da acabadora rumo ao CD.
+            // Usa as mesmas linhas do total por marca e por gráfica.
+            baseTPPortal = dadosFiltrados.filter(l => !window.pgEhFonteAcabadora(l));
         } else {
             // Mantém a regra já validada para Destino CD.
             baseTPPortal = [
@@ -3213,6 +3215,9 @@ function pgVolumesCumulativosFunil(base, corte, origemAcabadora) {
         marcos.forEach(f => {
             const elegivel = f.id === 'tra' ? transferencia : pgLinhaElegivelNoFunil(l, f.id);
             if (!elegivel || (transferencia && f.id === 'kit')) return;
+            // V2: coleta de planilha não prova o volume de uma etapa.
+            // A compensação vem exclusivamente das parcelas TP validadas.
+            if (l._PG_V2_FONTE_DIRETA && ['col','tra'].includes(f.id)) return;
             const colunas = [f.colReal, f.colRealAlt].filter(Boolean);
             const realizado = colunas.some(coluna => {
                 const data = window.pgNormalizarDataColeta(window.pgCampoColeta(l, coluna), corte);
@@ -3271,7 +3276,7 @@ window.pgPendenciasCaixaFunil = function(contexto) {
     if (contexto.coletaConcluida) return [];
     const norm = v => String(v || 'N/A').trim().toUpperCase();
     const casa = (g, m) => !contexto.grupo || norm(contexto.grupo) === norm(contexto.tipo === 'marca' ? m : g);
-    if (contexto.fase === 'col' || contexto.fase === 'col_mapa') {
+    if (contexto.fase === 'col') {
         return window.pgItensColetaDia(window.pgResumoColetaFunil, dtHojeISO, dtHojeISO, dtHojeISO, true)
             .filter(i => casa(i.graficaBase, i.marca) && (!contexto.atrasados || (i.dias !== null && i.dias < 0)));
     }
@@ -3280,7 +3285,7 @@ window.pgPendenciasCaixaFunil = function(contexto) {
     const tRef = document.getElementById('filtroReferencia').value;
     const volumes = window.pgAvancoProducaoFunil?.get(f.id);
     const basePendencias = volumes ? Array.from(volumes.keys())
-        : ['col_tp', 'ent_tp'].includes(f.id) ? (window.dadosBaseTPPortal || [])
+        : ['col_mapa', 'col_tp', 'ent_tp'].includes(f.id) ? (window.dadosBaseTPPortal || [])
         : f.id === 'ent_cd' ? (window.dadosBaseEntCDPortal || dadosFiltrados)
         : pgFasesIniciaisFunil.has(f.id) ? (window.dadosFasesEstaticas || [])
         : f.id === 'acab' ? (window.dadosAcabamentoOrigem || []) : dadosFiltrados;
@@ -3294,7 +3299,9 @@ window.pgPendenciasCaixaFunil = function(contexto) {
         const real = dataFoiPreenchida(l, f) || (volume > 0 && ['col_mapa', 'ent_cd'].includes(f.id));
         const saldo = Math.max(0, base - (volumes ? volumes.get(l) : (real ? volume : (complementos.get(l) || 0))));
         const pendenciaImp = f.id === 'imp' ? window.pgPendenciaImpressaoFunil(l,f,tRef,dtHojeISO,saldo) : null;
-        const dias = pendenciaImp ? pendenciaImp.dias : window.pgDiasParaPrazoFaseFunil(l, f, tRef);
+        const dias = f.id === 'col_mapa'
+            ? pgDiffPrazoDiaFunil(window.pgDataPlanoColetaLinha(l),dtHojeISO)
+            : pendenciaImp ? pendenciaImp.dias : window.pgDiasParaPrazoFaseFunil(l, f, tRef);
         const serie = String(window.pgSerieCorrigidaFunil(l) || '-');
         if (!window.pgLinhaNoRecorteAtrasoFunil(contexto,l,g,m,serie)) return [];
         if (saldo <= 0 || (contexto.atrasados && (dias === null || dias >= 0)) || (contexto.fase === 'series' && serie === '-')) return [];
@@ -3735,8 +3742,8 @@ let tRef = document.getElementById('filtroReferencia').value;
     };
 
     const dadosProcessamento = destinoCDAtivo
-        ? Array.from(new Set([...linhasBaseCanonica, ...dadosInicio, ...dadosFinalTotal, ...dadosFinalOrigem, ...dadosAcabamentoOrigem, ...dadosFasesEstaticas, ...dadosPadrao]))
-        : Array.from(new Set([...linhasBaseCanonica, ...dadosPadrao, ...dadosAcabamentoOrigem, ...dadosFasesEstaticas]));
+        ? Array.from(new Set([...linhasBaseCanonica, ...dadosInicio, ...dadosFinalTotal, ...dadosFinalOrigem, ...dadosAcabamentoOrigem, ...dadosFasesEstaticas, ...dadosPadrao, ...setTP]))
+        : Array.from(new Set([...linhasBaseCanonica, ...dadosPadrao, ...dadosAcabamentoOrigem, ...dadosFasesEstaticas, ...setTP]));
 
     const complementosPorFase = new Map(fasesAtivas.filter(f => !avancoProducao.has(f.id)).map(f => [f.id,
         window.pgComplementosParciaisSKUFunil(dadosProcessamento,f,dtHojeISO,
@@ -3766,7 +3773,9 @@ let tRef = document.getElementById('filtroReferencia').value;
             const real = volumes ? volumes.get(l) : (confirmado ? Math.min(base, Math.max(0, vol)) : parcial);
             const saldo = Math.max(0, base - real);
             const pendenciaImp = id === 'imp' ? window.pgPendenciaImpressaoFunil(l,fase,tRef,dtHojeISO,saldo) : null;
-            const dias = pendenciaImp ? pendenciaImp.dias : window.pgDiasParaPrazoFaseFunil(l, fase, tRef);
+            const dias = id === 'col_mapa'
+                ? pgDiffPrazoDiaFunil(window.pgDataPlanoColetaLinha(l),dtHojeISO)
+                : pendenciaImp ? pendenciaImp.dias : window.pgDiasParaPrazoFaseFunil(l, fase, tRef);
             if (saldo <= 0 || dias === null || dias >= 0) return;
             itens.push({
                 marca:pgNomeFunil(l,'marca'), grafica:pgNomeFunil(l,'grafica'),
@@ -3945,7 +3954,10 @@ let tRef = document.getElementById('filtroReferencia').value;
         const real = window.pgTiragemColetadaReal(l);
         const prazo = window.pgDataPlanoFaseFunil(l, pgFaseSeriesColeta, tRef);
         const vencido = !!prazo && prazo < dtHojeISO;
-        const chave = String(l.JOIN_KEY || l.Chave || l.CHAVE || l.SKU_REAL || l.SKU || getKey(l)).trim();
+        // V2 distribui quantidades por linha física (kit/SKU/destino).
+        // Não colapsar os kits de um mesmo SKU ao calcular séries.
+        const chave = l._PG_V2_FONTE_DIRETA ? getKey(l) :
+            String(l.JOIN_KEY || l.Chave || l.CHAVE || l.SKU_REAL || l.SKU || getKey(l)).trim();
         const marca = String(l.MARCA_FINAL || l.UNIDADE || 'N/A').trim().toUpperCase();
         const grafica = String(l.GRAFICA_FINAL || l['GRÁFICA'] || 'N/A').trim().toUpperCase();
         pgAddSerieColeta(pgSeriesColeta.geral, serie, chave, base, real, vencido);
@@ -4051,9 +4063,9 @@ let tRef = document.getElementById('filtroReferencia').value;
     const totaisUnificados = {};
     const marcasUnificadas = {};
     const graficasUnificadas = {};
-    const volumesUnificados = () => ({mapa:0, coleta:0, entrega:0, plan:0, saldoMapa:0});
+    const volumesUnificados = () => ({base:0, mapa:0, coleta:0, entrega:0, plan:0, saldoMapa:0, saldoColeta:0, saldoEntrega:0, planEntrega:0});
     const zeroUnificado = () => ({...volumesUnificados(), pcp:volumesUnificados(), acab:volumesUnificados()});
-    const acumularUnificado = (destino, chave, fonte, volumes, plan, saldoMapa) => {
+    const acumularUnificado = (destino, chave, fonte, volumes, plan, saldoMapa, base, saldoColeta, saldoEntrega, planEntrega) => {
         const k = chave || 'N/A';
         if (!destino[k]) destino[k] = zeroUnificado();
         ['mapa','coleta','entrega'].forEach(id => {
@@ -4064,6 +4076,10 @@ let tRef = document.getElementById('filtroReferencia').value;
         destino[k][fonte].saldoMapa += saldoMapa;
         destino[k].plan += plan;
         destino[k][fonte].plan += plan;
+        for (const [campo,valor] of Object.entries({base,saldoColeta,saldoEntrega,planEntrega})) {
+            destino[k][campo] += valor;
+            destino[k][fonte][campo] += valor;
+        }
     };
     (resumoColetaUnico.registros || []).forEach(r => {
         const l = r.linha || r.pcp;
@@ -4072,11 +4088,17 @@ let tRef = document.getElementById('filtroReferencia').value;
         const v = window.pgVolumesColetaUnificadosV37(l, dtHojeISO);
         const plan = r.dtPlan && r.dtPlan <= dtHojeISO ? Number(r.tiragem || 0) : 0;
         const saldoMapa = r.dtPlan && r.dtPlan < dtHojeISO ? Math.max(0, plan - v.mapa) : 0;
-        acumularUnificado(totaisUnificados, 'GERAL', fonte, v, plan, saldoMapa);
+        const base = Number(r.tiragem || 0);
+        const saldoColeta = r.dtPlan && r.dtPlan < dtHojeISO ? Math.max(0, base-v.coleta) : 0;
+        const dtEntrega = window.pgDataPlanoEntregaSLA(l);
+        const planEntrega = dtEntrega && dtEntrega <= dtHojeISO ? base : 0;
+        const saldoEntrega = dtEntrega && dtEntrega < dtHojeISO ? Math.max(0, base-v.entrega) : 0;
+        const dados = [fonte,v,plan,saldoMapa,base,saldoColeta,saldoEntrega,planEntrega];
+        acumularUnificado(totaisUnificados, 'GERAL', ...dados);
         acumularUnificado(marcasUnificadas,
-            String(l.MARCA_FINAL || l.UNIDADE || 'N/A').trim().toUpperCase(), fonte, v, plan, saldoMapa);
+            String(l.MARCA_FINAL || l.UNIDADE || 'N/A').trim().toUpperCase(), ...dados);
         acumularUnificado(graficasUnificadas,
-            String(l.GRAFICA_FINAL || l['GRÁFICA'] || 'N/A').trim().toUpperCase(), fonte, v, plan, saldoMapa);
+            String(l.GRAFICA_FINAL || l['GRÁFICA'] || 'N/A').trim().toUpperCase(), ...dados);
     });
     const aplicarUnificado = (cell, valores, id) => {
         if (!cell) return;
@@ -4085,16 +4107,13 @@ let tRef = document.getElementById('filtroReferencia').value;
         cell.real = v[campo];
         cell.pcp.real = v.pcp[campo];
         cell.acab.real = v.acab[campo];
-        // Entrega mantém o plano da própria etapa (META_PCP_POS), não o de coleta.
-        if (id !== 'ent_tp') {
-            cell.planAtHoje = v.plan;
-            cell.pcp.planAtHoje = v.pcp.plan;
-            cell.acab.planAtHoje = v.acab.plan;
-        }
-        if (id === 'col_mapa') {
-            cell.pendenteVencido = v.saldoMapa;
-            cell.pcp.pendenteVencido = v.pcp.saldoMapa;
-            cell.acab.pendenteVencido = v.acab.saldoMapa;
+        // Mesma base operacional nos três agrupamentos e mesma regra de saldo.
+        const plano = id === 'ent_tp' ? 'planEntrega' : 'plan';
+        const saldo = id === 'col_mapa' ? 'saldoMapa' : id === 'col_tp' ? 'saldoColeta' : 'saldoEntrega';
+        for (const [c,origem] of [[cell,v],[cell.pcp,v.pcp],[cell.acab,v.acab]]) {
+            c.base = origem.base;
+            c.planAtHoje = origem[plano];
+            c.pendenteVencido = origem[saldo];
         }
     };
     idsUnificados.forEach(id => {
