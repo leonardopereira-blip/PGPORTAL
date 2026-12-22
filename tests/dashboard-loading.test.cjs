@@ -446,3 +446,34 @@ test('mês grande exclusivo V1 usa transporte mensal por partes e preserva envio
   assert.ok(p.chamadas.some(c=>c.nome==='getDadosDashboardMesParte'&&c.args[0]==='2026-10'));
   assert.ok(!p.chamadas.some(c=>c.nome==='getDadosDashboardMesEnvioParte'));
 });
+
+test('V1 compactada atravessa o browser e backend sem perder nenhuma linha ou campo', async () => {
+  const zlib=require('node:zlib');
+  const dados={ '2026-10': Array.from({length:4328},(_,i)=>({ENVIO:'V1',id:i,descricao:'Produção gráfica '.repeat(315)})),
+    'sem-data':[{ENVIO:'V1',id:5000},{ENVIO:'V2',id:5001}] };
+  const servidor=mensal(dados);
+  servidor.indice.cargaPorEnvio=true;
+  servidor.indice.meses[0].envios={V2:0,LEGADO:4328};
+  servidor.indice.meses[1].envios={V2:1,LEGADO:1};
+  const b=backend(servidor.textos);
+  b.contexto.getDadosDashboardIndice=()=>JSON.stringify(servidor.indice);
+  Object.assign(b.contexto.Utilities,{
+    newBlob:s=>Buffer.from(s,'utf8'),gzip:b=>({getBytes:()=>zlib.gzipSync(b)}),
+    base64Encode:b=>Buffer.from(b).toString('base64')
+  });
+  let compactadas=0;
+  const p=portal((nome,mes,...args)=>{
+    if(nome==='getDadosDashboardMesEnvioCompactado') {
+      compactadas++;return b.contexto.getDadosDashboardMesEnvioCompactado(mes,...args);
+    }
+    if(nome==='getDadosDashboardMesEnvio')return b.contexto.getDadosDashboardMesEnvio(mes,...args);
+    return servidor.responder(nome,mes,...args);
+  });
+  Object.assign(p.contexto,{DecompressionStream,atob,Blob,Response,Uint8Array});
+  const atual=await p.carregar();
+  const legado=await p.contexto.window.PG_CARGA_CICLOS.iniciar();
+  assert.deepEqual(JSON.parse(JSON.stringify(atual)),[dados['sem-data'][1]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(legado)),[...dados['2026-10'],dados['sem-data'][0]]);
+  assert.equal(compactadas,2);
+  assert.equal(p.chamadas.filter(c=>c.nome==='getDadosDashboardMesEnvioParte').length,0);
+});
