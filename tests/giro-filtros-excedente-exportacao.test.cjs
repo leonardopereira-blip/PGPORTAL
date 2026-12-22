@@ -13,7 +13,7 @@ const exportacao = servidor.slice(servidor.indexOf('function pgResumoAtrasosGiro
 
 function executarGiro({min=-90,max=15,eventos=[],estado={},serie='Série nova',ee='',campos={},materiais=null,
   pos=false,temCampos=true,ordenacao=[],retornarTela=false,historico={master:{},sku:{}},
-  configurarJanela,retornarContexto=false,busca=''}) {
+  configurarJanela,retornarContexto=false,busca='',etapas=[]}) {
   const el = {};
   const linha = {TIRAGEM:100,SKU:'SKU-1',UNIDADE:'COC','GRÁFICA':'LOGPRINT',
     'CD DESTINO':'CD JDI',ENVIO:'V1','SÉRIE':'Série antiga',SERIE_CORRIGIDA:serie,
@@ -43,7 +43,7 @@ function executarGiro({min=-90,max=15,eventos=[],estado={},serie='Série nova',e
   }
   const make = new Function('window','document','dtHojeISO','ETAPAS_MAPA','getValFromCols',
     'isDateFilled','parseValidDate','calcDiffDiasISO','FASES','Date','pgDiffPrazoDiaFunil',giro);
-  make(w,doc,'2026-10-15',[],()=>null,v=>Boolean(v),v=>v?new Date(v):null,()=>0,[],DataFixa,(a,b)=>a&&b?Math.round((new Date(a)-new Date(b))/86400000):null);
+  make(w,doc,'2026-10-15',etapas,(r,cols)=>cols.map(c=>r[c]).find(x=>x!==undefined),v=>Boolean(v),v=>v?new Date(v):null,()=>0,[],DataFixa,(a,b)=>a&&b?Math.round((new Date(a)-new Date(b))/86400000):null);
   configurarJanela?.(w);
   w.reFiltrarTabelaGiro();
   if (retornarContexto) return {w,doc,el};
@@ -499,4 +499,20 @@ test('Giro mostra personalização e público da especificação no detalhe por 
   assert.match(res.html,/>Personalizado<\/th>/);
   assert.match(res.html,/>Público<\/th>/);
   assert.match(res.html,/>Sim<\/td>[\s\S]*>Aluno e professor<\/td>/);
+});
+
+test('Giro mostra formação de kit vencida mesmo quando acabamento também está vencido',()=>{
+  const etapas=[{nome:'Acabamento (Início)',real:['Acbto Inicio Real'],plan:['Acbto Inicio (re) plan']},
+    {nome:'Form. Kit (Início)',real:['Formação de kit/Encaixotamento Início Real'],plan:['Formação de kit/Encaixotamento início (re) plan']}];
+  const base={etapas,max:-1,estado:{pendente:true,saldo:100},
+    campos:{'Acbto Inicio (re) plan':'2026-10-09','Formação de kit/Encaixotamento início (re) plan':'2026-10-10'}};
+  const ambos=executarGiro({...base,configurarJanela:w=>w.GIRO_ETAPAS_SELECIONADAS=new Set(etapas.map(e=>e.nome))});
+  assert.equal(ambos.length,1);
+  assert.match(ambos[0].pendencia,/Acabamento \(Início\).*Form\. Kit \(Início\)/);
+  assert.equal(ambos[0].tiragem,100);
+  const kit=executarGiro({...base,configurarJanela:w=>w.GIRO_ETAPAS_SELECIONADAS=new Set(['Form. Kit (Início)'])});
+  assert.equal(kit.length,1);
+  assert.equal(kit[0].pendencia,'Form. Kit (Início)');
+  assert.equal(kit[0].dias,-5);
+  assert.equal(kit[0].tiragem,100);
 });
