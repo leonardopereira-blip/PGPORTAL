@@ -1,18 +1,17 @@
 {
-  "solicitado_em": "2026-12-22T15:21:25.014Z",
+  "solicitado_em": "2026-12-22T16:45:32.929Z",
   "autorizado": true,
-  "commit_validado": "4ef2aa17c7d61fe8909725ff81bd0e9d08169258",
-  "base_do_patch": "f485563e736a7f2b56161aa5d99b8a516071d569",
-  "versao_ativa_esperada": 233,
-  "descricao_ativa_esperada": "Versão 233 - Giro Diario KIT e SKU (Nardo)",
+  "commit_validado": "9be3707b21cdc3fdd328326aafdb8781263a131d",
+  "base_do_patch": "f7332a44b4fdc70e5848fccc8923cabdde37fbbc",
+  "versao_ativa_esperada": 234,
+  "descricao_ativa_esperada": "Versão 234 - Funil e Coletas (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Escopo solicitado nesta publicação: Funil por marca e gráfica, início/fim da impressão e compensação de etapas por coleta TP. Mantém demais módulos da versão ativa.",
+  "motivo": "Corrigir perda de datas de pré-produção V2 no JSON do PCP, preservando o restante da produção.",
   "somente_inspecao": false,
-  "titulo_versao": "Funil e Coletas (Nardo)",
+  "titulo_versao": "Datas de Pre Producao V2 (Nardo)",
   "suite_vinculo_op": false,
   "arquivos_do_patch": [
-    "HTML:Scripts_Globais_2",
-    "HTML:Scripts_Conclusao_SKU"
+    "SERVER_JS:Code"
   ],
   "testes_direcionados": 9
 }
