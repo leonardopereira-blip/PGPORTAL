@@ -392,6 +392,23 @@ function pgDashboardJsonEnvio_(mes,grupo,geracao) {
   }
   return {mes:mes,grupo:grupo,geradoEm:geracao,registros:quantidade,totalMes:ctx.item.registros,json:json};
 }
+// Transporte compacto de uma fatia publicada. Lê o JSON no Drive uma vez,
+ // preserva os campos e evita dezenas de chamadas para um único mês grande.
+function getDadosDashboardMesEnvioCompactado(mes,grupo,geracao) {
+  var ctx=pgDashboardContextoEnvio_(mes,grupo,geracao);
+  var original=JSON.parse(lerJSONDoDrive(pgArquivoMesDashboard_(mes),true));
+  if(!Array.isArray(original)||original.length!==ctx.item.registros)
+    throw Error('Quantidade do mês diverge do índice: '+mes);
+  var fatia=original.filter(function(l){return pgDashboardEhV2_(l)===(grupo==='V2');});
+  if(ctx.esperado!==null&&fatia.length!==ctx.esperado)
+    throw Error('Quantidade do envio diverge do índice: '+mes+' '+grupo);
+  if(JSON.parse(getDadosDashboardIndice()).geradoEm!==geracao)
+    throw Error('A geração do dashboard mudou durante a leitura.');
+  var json=JSON.stringify(fatia);
+  var dados=Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(json,'application/json')).getBytes());
+  return {mes:mes,grupo:grupo,geradoEm:geracao,registros:fatia.length,totalMes:ctx.item.registros,
+    compactado:dados,formato:'gzip-base64'};
+}
 function getDadosDashboardMesEnvio(mes,grupo,geracao) {
   return pgDashboardJsonEnvio_(mes,grupo,geracao);
 }
