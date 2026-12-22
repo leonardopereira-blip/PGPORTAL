@@ -857,11 +857,11 @@ function gerarPlanilhaGiroFiltrado(dados, opcoes) {
       ss.setSpreadsheetLocale('pt_BR');
       pgEscreverAbaTelaGiro_(aba, dados, [
         ['Gráfica', 'grafica'], ['Marca', 'marca'], ['Série', 'serie'], ['CD', 'cd'],
-        ['Envio', 'envio'], ['SKU', 'sku'], ['Descrição', 'desc'],
+        ['Envio', 'envio'], ['Kit PCP', 'kitPcp'], ['SKU', 'sku'], ['Descrição', 'desc'],
         ['Status', 'status'], ['Etapa Pendente', 'pendencia'],
         ['Dias de Atraso', 'dias', '#,##0'], ['Tiragem pendente', 'tiragem', '#,##0'],
         ['Tiragem total', 'tiragemOriginal', '#,##0'], ['Tiragem coletada', 'tiragemColetada', '#,##0'],
-        ['% coletado', 'percentualColetado', '0.00%'], ['Kit PCP', 'kitPcp'],
+        ['% coletado', 'percentualColetado', '0.00%'],
         ['Mapa de saída', 'mapasSaida'], ['NF Venda', 'nfsVenda'],
         ['Observações (Ação / Motivo)', 'observacaoGeral'],
         ['Observação Específica do SKU', 'observacaoSku'], ['Nova data', 'novaData', 'dd/mm/yyyy'],
