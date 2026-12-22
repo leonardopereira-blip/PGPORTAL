@@ -978,6 +978,44 @@ function pgV2AdaptarPCP_(matriz,acab,linhaCabecalho){
  return {linhas:out,auditoria:audit};
 }
 
+// Conferência independente das datas de pré-produção do PCP: a leitura larga
+// do consolidado pode omitir Q:V mesmo com as linhas e volumes presentes.
+// Ler a faixa estreita, por blocos, e conferir a identidade física antes de
+// aplicar as datas. Uma aprovação realmente vazia continua vazia.
+function pgV2ConferirPreProducao_(id,prefixo,cab,dados,grupos,envioIdx){
+ var campos=['ENV ARQUIVO PLAN','ENV ARQUIVO REAL','REC BONECO PLAN','REC BONECO REAL','APV BONECO PLAN','APV BONECO REAL'];
+ var identidade=['ID','KIT','SKU','CD DESTINO','GRÁFICA','UNIDADE','CICLO','ENVIO','TIRAGEM'];
+ var ix=campos.map(function(k){return cab.indexOf(k);});
+ var ids=identidade.map(function(k){return cab.indexOf(k);});
+ if(ix.concat(ids).some(function(n){return n<0;}))throw Error('V2 PCP: cabeçalho de pré-produção ou identidade ausente.');
+ var largura=Math.max.apply(null,ix.concat(ids))+1, col=pgColunaCache_(largura);
+ var blocos=[];
+ grupos.forEach(function(g){for(var n=g.inicio;n<=g.fim;n+=150)blocos.push({inicio:n,fim:Math.min(n+149,g.fim)});});
+ for(var j=0;j<blocos.length;j+=5){
+  var lote=blocos.slice(j,j+5),ranges=lote.map(function(g){return prefixo+'A'+g.inicio+':'+col+g.fim;});
+  var resp=Sheets.Spreadsheets.Values.batchGet(id,{ranges:ranges,valueRenderOption:'UNFORMATTED_VALUE',dateTimeRenderOption:'SERIAL_NUMBER'});
+  if(!resp.valueRanges||resp.valueRanges.length!==lote.length)throw Error('V2 PCP: conferência de pré-produção incompleta.');
+  lote.forEach(function(g,i){
+   var vals=resp.valueRanges[i].values||[];
+   for(var n=g.inicio;n<=g.fim;n++){
+    var row=dados[n-1];
+    if(!row||pgV2Norm_(row[envioIdx])!=='V2')continue;
+    var fonte=vals[n-g.inicio];
+    if(!fonte||ids.some(function(k){return pgV2Texto_(fonte[k])!==pgV2Texto_(row[k]);}))
+      throw Error('V2 PCP: identidade mudou na conferência de pré-produção, linha '+n+'. Cache anterior preservado.');
+    ix.forEach(function(k){
+      var raw=fonte[k],anterior=row[k];
+      var data=pgV2Data_(typeof raw==='string'&&/^\d{5}(?:\.\d+)?$/.test(raw.trim())?Number(raw):raw);
+      if(pgV2Texto_(raw)&&!data)throw Error('V2 PCP: data de pré-produção inválida, linha '+n+', '+cab[k]+'. Cache anterior preservado.');
+      if(pgV2Texto_(anterior)&&pgV2Data_(typeof anterior==='string'&&/^\d{5}(?:\.\d+)?$/.test(anterior.trim())?Number(anterior):anterior)!==data)
+        throw Error('V2 PCP: data de pré-produção divergente, linha '+n+', '+cab[k]+'. Cache anterior preservado.');
+      row[k]=data||'';
+    });
+   }
+  });
+ }
+}
+
 function pgV2LerDireto_(id,nome,largura){
  var meta=pgMetadadosPlanilhaCache_(id),aba=meta.abas.filter(function(s){return s.title===nome;})[0];
  if(!aba)throw Error("V2: aba ausente "+nome);
@@ -1009,6 +1047,7 @@ function pgV2LerDireto_(id,nome,largura){
  }
  var recebidos=dados.slice(header).filter(function(r){return pgV2Norm_(r[envioIdx])==='V2';}).length;
  if(recebidos!==alvos)throw Error("V2: fonte mudou durante leitura "+nome+" ("+alvos+"/"+recebidos+")");
+ if(nome==='CONSOLIDADO')pgV2ConferirPreProducao_(id,prefixo,cab[0],dados,grupos,envioIdx);
  return dados;
 }
 function pgV2CodigoMapaTP_(v) {
