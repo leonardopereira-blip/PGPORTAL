@@ -8748,8 +8748,9 @@ window.reFiltrarTabelaGiro = function() {
         const previsto = tiragemOriginalGiro(l);
         const coletado = estadoMapa.coletada;
         const sku = String(l['SKU_REAL'] || l['SKU'] || '-').trim().toUpperCase();
-        if (!total.porSku.has(sku)) total.porSku.set(sku, {previsto: 0, coletado: 0});
-        const somaSku = total.porSku.get(sku);
+        const parKitSku = JSON.stringify([normalizarBuscaGiro(kitPcpGiro(l)), sku]);
+        if (!total.porSku.has(parKitSku)) total.porSku.set(parKitSku, {previsto: 0, coletado: 0});
+        const somaSku = total.porSku.get(parKitSku);
         somaSku.previsto += previsto;
         somaSku.coletado += coletado;
     });
@@ -9094,18 +9095,16 @@ window.reFiltrarTabelaGiro = function() {
         grupoAtual.tiragemTotal = grupoAtual.tiragemNormal + saldosUnicos;
     });
 
-    // KIT nao cria um novo SKU no Giro. Agrupar somente as linhas com
-    // TIRAGEM TOTAL positiva pela chave estavel grafica/marca/SKU/envio/CD.
-    // O detalhamento e o saldo do grupo usam exatamente os mesmos SKUs.
+    // KIT vem antes do SKU: não misturar componentes de kits distintos.
+    // A chave de observações permanece a histórica do SKU, sem perder anotações.
     Object.values(grupos).forEach(grupo => {
         const porSku = new Map();
         grupo.skus.forEach(item => {
-            const chave = item.chaveUnica;
+            const chave = JSON.stringify([normalizarBuscaGiro(item.kitPcp), item.chaveUnica]);
             if (!porSku.has(chave)) {
                 porSku.set(chave, {
                     ...item,
                     linhasPrevisao: [item.linhaPrevisao],
-                    _kits: new Set(item.kitPcp ? [item.kitPcp] : []),
                     _pendenciasHtml: new Set(item.pendenciaHtml && item.pendenciaHtml !== '-' ? [item.pendenciaHtml] : [])
                 });
                 return;
@@ -9116,7 +9115,6 @@ window.reFiltrarTabelaGiro = function() {
             unido.tiragemOriginal += item.tiragemOriginal;
             unido.tiragemColetada += item.tiragemColetada;
             unido.excedenteColeta += item.excedenteColeta;
-            if (item.kitPcp) unido._kits.add(item.kitPcp);
             if (item.pendenciaHtml && item.pendenciaHtml !== '-') unido._pendenciasHtml.add(item.pendenciaHtml);
             unido.mapasSaida = [...new Set([...unido.mapasSaida, ...item.mapasSaida])];
             unido.nfsVenda = [...new Set([...unido.nfsVenda, ...item.nfsVenda])];
@@ -9127,12 +9125,11 @@ window.reFiltrarTabelaGiro = function() {
             item.tiragem = Math.min(item.tiragem, Math.max(0, item.tiragemOriginal - coletado));
             item.tiragemColetada = coletado;
             item.percentualColetado = pctColetadoGiro(coletado, item.tiragemOriginal);
-            item.kitPcp = [...item._kits].join(' | ');
             item.pendenciaHtml = [...item._pendenciasHtml].join('') || '-';
-            delete item._kits;
             delete item._pendenciasHtml;
             return item;
         });
+        grupo.skus.sort((a,b) => a.kitPcp.localeCompare(b.kitPcp) || a.sku.localeCompare(b.sku));
         grupo.qtdSkusPendentes = grupo.skus.filter(item => item.tiragem > 0).length;
         grupo.tiragemTotal = grupo.skus.reduce((soma, item) => soma + item.tiragem, 0);
     });
@@ -9348,6 +9345,7 @@ let arrGrupos = Object.values(grupos);
         <thead class="bg-slate-100 text-slate-500 uppercase font-bold">
         <tr>
         <th class="p-1.5 border-r border-slate-200">Gráfica</th>
+        <th class="p-1.5 border-r border-slate-200">Kit PCP</th>
         <th class="p-1.5 border-r border-slate-200">SKU</th>
         <th class="p-1.5 border-r border-slate-200">CD Destino</th>
         <th class="p-1.5 border-r border-slate-200 w-1/3">Descrição</th>
@@ -9359,7 +9357,6 @@ let arrGrupos = Object.values(grupos);
         <th class="p-1.5 text-right border-r border-slate-200">Tiragem coletada</th>
         <th class="p-1.5 text-right border-r border-slate-200">Tiragem pendente</th>
         <th class="p-1.5 text-right border-r border-slate-200">% coletado</th>
-        <th class="p-1.5 border-r border-slate-200">Kit PCP</th>
         <th class="p-1.5 border-r border-slate-200">Mapa de saída</th>
         <th class="p-1.5 border-r border-slate-200">NF Venda</th>
         <th class="p-1.5 w-1/3">Observação Específica do SKU</th>
@@ -9397,6 +9394,7 @@ let arrGrupos = Object.values(grupos);
             html += `
             <tr class="hover:bg-slate-50">
             <td class="p-1.5 font-semibold border-r border-slate-100">${item.grafica}</td>
+            <td class="p-1.5 border-r border-slate-100">${escaparCodigoGiro(item.kitPcp) || '—'}</td>
             <td class="p-1.5 font-bold border-r border-slate-100">${item.sku}</td>
             <td class="p-1.5 font-semibold border-r border-slate-100 text-indigo-700">${item.cd}</td>
             <td class="p-1.5 truncate border-r border-slate-100" title="${item.descricao}">${item.descricao}</td>
@@ -9408,7 +9406,6 @@ let arrGrupos = Object.values(grupos);
             <td class="p-1.5 text-right font-bold border-r border-slate-100">${window.formatarBR ? window.formatarBR(item.tiragemColetada) : item.tiragemColetada}</td>
             <td class="p-1.5 text-right font-bold border-r border-slate-100">${window.formatarBR ? window.formatarBR(item.tiragem) : item.tiragem}</td>
             <td class="p-1.5 text-right font-extrabold ${corPctColetadoGiro(item.percentualColetado)} border-r border-slate-100" title="Cobertura da tiragem prevista, limitada a 100% por SKU">${fmtPctColetadoGiro(item.percentualColetado)}</td>
-            <td class="p-1.5 border-r border-slate-100">${escaparCodigoGiro(item.kitPcp) || '—'}</td>
             <td class="p-1.5 border-r border-slate-100">${item.mapasSaida.map(escaparCodigoGiro).join(', ') || '—'}</td>
             <td class="p-1.5 border-r border-slate-100">${item.nfsVenda.map(escaparCodigoGiro).join(', ') || '—'}</td>
             <td class="p-1.5">
