@@ -1,18 +1,20 @@
 {
-  "solicitado_em": "2026-12-22T13:45:22.124Z",
+  "solicitado_em": "2026-12-22T15:17:30.903Z",
   "autorizado": true,
-  "commit_validado": "e7e87d3cb56b0b1d20f65fad8f347a9d49efb977",
-  "base_do_patch": "3af1237e40b690f706342c209251b702044ea305",
-  "versao_ativa_esperada": 231,
-  "descricao_ativa_esperada": "Versão 231 - Coletas V2 sem OP (Nardo)",
+  "commit_validado": "4ef2aa17c7d61fe8909725ff81bd0e9d08169258",
+  "base_do_patch": "b86b87eb01292f1d15453f8402a44ca171a94562",
+  "versao_ativa_esperada": 232,
+  "descricao_ativa_esperada": "Versão 232 - Giro Diario KIT e SKU (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Continuação da correção do Giro solicitada para o exec: KIT antes do SKU, sem unir kits distintos; mesma ordem na exportação.",
+  "motivo": "Publicação solicitada: pendências de início e fim de impressão, recorte de coleta por marca e gráfica, compensação por SKU com prova TP, e correções de carga V1 e filtros já validadas no DEV.",
   "somente_inspecao": false,
-  "titulo_versao": "Giro Diario KIT e SKU (Nardo)",
+  "titulo_versao": "Funil, Coletas e Filtros (Nardo)",
   "suite_vinculo_op": true,
   "arquivos_do_patch": [
     "HTML:Scripts_Globais_2",
+    "HTML:Scripts_Conclusao_SKU",
+    "HTML:Main",
     "SERVER_JS:SalvaJson"
   ],
-  "testes_direcionados": 50
+  "testes_direcionados": 54
 }
