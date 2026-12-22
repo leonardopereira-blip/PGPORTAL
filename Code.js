@@ -936,7 +936,7 @@ function pgV2Norm_(v){return pgV2Texto_(v).normalize("NFD").replace(/[\u0300-\u0
 
 function pgV2Grafica_(v){var n=pgV2Norm_(v);if(n==="ANTIHAS")return "ANTILHAS";if(/^(MAXI|MAXI\s*GR[ÁA]FICA)$/.test(n))return "MAXI";if(n.replace(/[\s._&-]/g,"")==="LOGPRINT")return "LOGPRINT";if(n.replace(/[\s._-]/g,"")==="STAR7")return "STAR 7";if(n==="EMBALART")return "EMBALARTE";if(pgCanonFornecedorTratto_(n)==="TRATTO")return "TRATTO";return n;}
 
-function pgV2Destino_(v){var n=pgV2Norm_(v);if(/^(CD\s*)?(JDI|JUNDIAI)(\s*-\s*SP)?$/.test(n))return "CD JDI";if(/^(CD\s*)?(FOR|FORTALEZA|ITAITINGA)(\s*-\s*CE)?$/.test(n))return "CD FOR";if(/^(CD\s*)?(RP|RIBEIRAO PRETO)(\s*-\s*SP)?$/.test(n))return "CD RP";if(/^(CJUN)$/.test(n))return "CD JDI";if(n==="CITA")return "CD FOR";if(/^(?:ACABADORA\s*-\s*)?ATHOS(?:\s+OSASCO)?$/.test(n))return "ATHOS";if(n==="CRPR")return "CD RP";if(/^(KN ACABADORA|CLOV|LOUVEIRA(?:\s*-\s*SP)?)$/.test(n))return "KN";if(/^(RAIZES ACABADORA|CSJR|SAO JOSE DO RIO PRETO(?:\s*-\s*SP)?)$/.test(n))return "RAIZES";if(/^(CCWB|CURITIBA(?:\s*-\s*PR)?)$/.test(n))return "POSIGRAF";return pgV2Grafica_(n);}
+function pgV2Destino_(v){var n=pgV2Norm_(v);if(/^(CD\s*)?(JDI|JUNDIAI)(\s*-\s*SP)?$/.test(n))return "CD JDI";if(/^(CD\s*)?(FOR|FORTALEZA|ITAITINGA)(\s*-\s*CE)?$/.test(n))return "CD FOR";if(/^(CD\s*)?(RP|RIBEIRAO PRETO)(\s*-\s*SP)?$/.test(n))return "CD RP";if(/^(CJUN)$/.test(n))return "CD JDI";if(n==="CITA")return "CD FOR";if(/^(?:ACABADORA\s*-\s*)?ATHOS(?:\s*(?:-\s*)?OSASCO)?$/.test(n))return "ATHOS";if(n==="CRPR")return "CD RP";if(/^(KN ACABADORA|CLOV|LOUVEIRA(?:\s*-\s*SP)?)$/.test(n))return "KN";if(/^(RAIZES ACABADORA|CSJR|SAO JOSE DO RIO PRETO(?:\s*-\s*SP)?)$/.test(n))return "RAIZES";if(/^(CCWB|CURITIBA(?:\s*-\s*PR)?)$/.test(n))return "POSIGRAF";return pgV2Grafica_(n);}
 
 function pgV2Data_(v){if(v===""||v==null)return "";var s=pgV2Texto_(v);if(v instanceof Date)return isNaN(v.getTime())?"":v.toISOString().slice(0,10);if(typeof v==="number"){if(v<1||v>73050)return "";return new Date(Date.UTC(1899,11,30)+Math.floor(v)*86400000).toISOString().slice(0,10);}var m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);if(m)s=m[3]+"-"+("0"+m[2]).slice(-2)+"-"+("0"+m[1]).slice(-2);var a=/^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(s);if(!a)return "";var d=new Date(a[1]+"T00:00:00Z");return !isNaN(d.getTime())&&d.toISOString().slice(0,10)===a[1]?a[1]:"";}
 
@@ -1037,11 +1037,6 @@ function pgV2IndexarTransportes_(linhas, hoje) {
   return indice;
 }
 
-// A etiqueta V2 e uma chave de produto não provam a OP da tiragem principal.
-function pgV2OPMapa_(v) {
-  var s = pgV2Norm_(v);
-  return /^(?:[1-9][0-9]{3,}|OP-[0-9]+(?:-[0-9]+)+)$/.test(s) ? s : '';
-}
 function pgV2VetoTipoMapa_(o) {
   var nao = /^(NAO|FALSE|0)$/;
   var sim = /^(SIM|TRUE|1)$/;
@@ -1059,7 +1054,7 @@ function pgV2EventosApp_(matriz, linhas, transportes) {
   var h = (matriz[0] || []).map(pgV2Texto_);
   ['INFO_MAPA_CODE', '1. ID_Código SKU', '2. INF_Marca', 'QTD_SCAN', 'OUT_ENVIO',
     'OUT_CODIGO_GRAFICA', 'DESTINO_OUT', 'OUT_IS_CANCELADO', 'OUT_STATUS',
-    'IS_REENTRADA', 'IS_REENTRADA_ITEM', 'OUT_NUMERO_OP'].forEach(function(k) {
+    'IS_REENTRADA', 'IS_REENTRADA_ITEM'].forEach(function(k) {
     if (h.indexOf(k) < 0) throw Error('V2 APP: cabeçalho ausente ' + k);
   });
   var identidades = Object.create(null), vistos = new Set(), eventos = [], porIdentidade = Object.create(null);
@@ -1070,10 +1065,8 @@ function pgV2EventosApp_(matriz, linhas, transportes) {
   linhas.forEach(function(l) {
     var k = pgV2Identidade_(l.MARCA_FINAL, l.GRAFICA_FINAL, l.SKU, l.CD_MAPA, 'V2');
     l._PG_V2_MAPA_VINCULO_VALIDADO = false;
-    var op = pgV2OPMapa_(l.OP);
-    if (pgV2Norm_(l.ENVIO) !== 'V2' || pgV2Texto_(l.CICLO) !== '2027' || !op ||
+    if (pgV2Norm_(l.ENVIO) !== 'V2' || pgV2Texto_(l.CICLO) !== '2027' ||
         !/^(SEM QUEBRA|MATERIAL ACABADORA|PRODUCAO COM ACABADORA|QUEBRAS - 50%)$/.test(pgV2Norm_(l['CARACTERÍSTICA DA SOLICITAÇÃO']))) return;
-    k = JSON.stringify([k,op]);
     (identidades[k] || (identidades[k] = [])).push(l);
   });
   var vetosMapa = Object.create(null);
@@ -1099,8 +1092,7 @@ function pgV2EventosApp_(matriz, linhas, transportes) {
     if (q === 0) { audit.semTiragem = (audit.semTiragem || 0) + 1; return; }
     if (!scan) audit.semScan++;
     var k = pgV2Identidade_(marca, grafica, sku, destino, 'V2');
-    var op = pgV2OPMapa_(o.OUT_NUMERO_OP);
-    var movimento = JSON.stringify([codigo, scan || ('LINHA:' + (i + 2)), k, kit, nf, q, op]);
+    var movimento = JSON.stringify([codigo, scan || ('LINHA:' + (i + 2)), k, kit, nf, q]);
     if (vistos.has(movimento)) { audit.duplicados++; return; }
     vistos.add(movimento);
     var tp = transportes[codigo], col = tp && tp.coleta || null, ent = tp && tp.entrega || null;
@@ -1117,22 +1109,24 @@ function pgV2EventosApp_(matriz, linhas, transportes) {
       statusTP:ent?'Entregue':col?'Coletado':'Sem data na Transportes',
       marcaOriginal:o['2. INF_Marca'], graficaOriginal:o.OUT_CODIGO_GRAFICA, destinoOriginal:o.DESTINO_OUT };
     eventos.push(evento);
-    var chaveOP = JSON.stringify([k,op]), alvo = identidades[chaveOP] || [];
+    var alvo = identidades[k] || [];
     var motivo = vetosMapa[codigo] || '';
-    if (!motivo && !op) motivo = 'OP_AUSENTE_OU_INVALIDA';
-    if (!motivo && (!evento.chaveMapa || !alvo.length)) motivo = 'SEM_OP_CORRESPONDENTE_NO_PCP_V2_2027';
-    if (!motivo && alvo.length !== 1) motivo = 'OP_AMBIGUA_NO_PCP_V2_2027';
+    if (!motivo && (!evento.chaveMapa || !alvo.length)) motivo = 'SEM_IDENTIDADE_CORRESPONDENTE_NO_PCP_V2_2027';
+    // Um SKU avulso pode abastecer vários kits no mesmo destino. A OP não
+    // identifica a remessa; o volume físico deve ser rateado uma única vez.
+    if (!motivo && alvo.some(function(l){return l._SOURCE === 'PCP';}) &&
+        alvo.some(function(l){return l._SOURCE === 'ACABADORA';})) motivo = 'IDENTIDADE_AMBIGUA_ENTRE_FONTES_V2_2027';
     evento._PG_V2_MAPA_VINCULO_VALIDADO = !motivo;
     if (motivo) {
       evento.motivoSemVinculo = motivo;
       audit.naoValidados++;
       audit.volumeNaoValidado += q;
       audit.naoValidadosDetalhe.push({linha:i+2,mapa:codigo,marca:marca,grafica:grafica,sku:sku,destino:destino,volume:q,motivo:motivo});
-      if (motivo === 'OP_AMBIGUA_NO_PCP_V2_2027') audit.volumeAmbiguo += q;
-      if (motivo === 'SEM_OP_CORRESPONDENTE_NO_PCP_V2_2027') { audit.semCorrespondencia++; audit.volumeSemCorrespondencia += q; }
+      if (motivo === 'IDENTIDADE_AMBIGUA_ENTRE_FONTES_V2_2027') audit.volumeAmbiguo += q;
+      if (motivo === 'SEM_IDENTIDADE_CORRESPONDENTE_NO_PCP_V2_2027') { audit.semCorrespondencia++; audit.volumeSemCorrespondencia += q; }
       return;
     }
-    (porIdentidade[chaveOP] || (porIdentidade[chaveOP] = [])).push(evento);
+    (porIdentidade[k] || (porIdentidade[k] = [])).push(evento);
   });
   var alocar = function(eventosGrupo, tipo, grupo) {
     var campo = tipo === 'coleta' ? 'coletaTP' : 'entregaTP';
