@@ -3233,6 +3233,27 @@ function pgVolumesCumulativosFunil(base, corte, origemAcabadora) {
     }));
 }
 
+// A linha de Impressão mantém o percentual de conclusão (fim), mas
+// o saldo em atraso considera os dois marcos. Um lote entra uma única vez.
+window.pgPendenciaImpressaoFunil = function(l, fase, referencia, corte, saldo) {
+    if (!(saldo > 0)) return null;
+    const campo = nome => window.pgCampoColeta(l, nome);
+    const normalizar = valor => window.pgNormalizarDataColeta(valor, corte);
+    const inicioReal = normalizar(campo(fase.colIniReal || 'Impressão Inicio Real'));
+    const inicioPlan = normalizar(campo(referencia === 'baseline'
+        ? 'IMPRESSÃO INÍCIO BASELINE' : 'Impressão Inicio (re) plan'));
+    const diasInicio = pgDiffPrazoDiaFunil(inicioPlan, corte);
+    const diasFim = pgDiffPrazoDiaFunil(window.pgDataPlanoFaseFunil(l, fase, referencia), corte);
+    const inicioAberto = (!inicioReal || inicioReal > corte) && diasInicio !== null;
+    if (inicioAberto && diasInicio < 0)
+        return {nome:'Impressão (Início)', dias:diasInicio, saldo};
+    if (diasFim !== null && diasFim < 0)
+        return {nome:'Impressão (Fim)', dias:diasFim, saldo};
+    if (inicioAberto)
+        return {nome:'Impressão (Início)', dias:diasInicio, saldo};
+    return {nome:'Impressão (Fim)', dias:diasFim, saldo};
+};
+
 window.pgLinhaNoRecorteAtrasoFunil = function(ctx, l, grafica, marca, serie) {
     const norm = v => String(v ?? '').trim().toUpperCase();
     const igual = (filtro, valor) => !norm(filtro) || norm(filtro) === norm(valor);
@@ -3268,14 +3289,15 @@ window.pgPendenciasCaixaFunil = function(contexto) {
         const volume = window.getVolFase(l, f, base);
         const real = dataFoiPreenchida(l, f) || (volume > 0 && ['col_mapa', 'ent_cd'].includes(f.id));
         const saldo = Math.max(0, base - (volumes ? volumes.get(l) : (real ? volume : (complementos.get(l) || 0))));
-        const dias = window.pgDiasParaPrazoFaseFunil(l, f, tRef);
+        const pendenciaImp = f.id === 'imp' ? window.pgPendenciaImpressaoFunil(l,f,tRef,dtHojeISO,saldo) : null;
+        const dias = pendenciaImp ? pendenciaImp.dias : window.pgDiasParaPrazoFaseFunil(l, f, tRef);
         const serie = String(window.pgSerieCorrigidaFunil(l) || '-');
         if (!window.pgLinhaNoRecorteAtrasoFunil(contexto,l,g,m,serie)) return [];
         if (saldo <= 0 || (contexto.atrasados && (dias === null || dias >= 0)) || (contexto.fase === 'series' && serie === '-')) return [];
         return [{grafica:String(g || 'N/A'), marca:String(m || 'N/A'), serie,
             cd:String(l.CD_FINAL || l.CD_MAPA || l['CD DESTINO'] || ''),
             sku:String(l.SKU_REAL || l.SKU || '-'), desc:String(l.DESC_REAL || l['DESCRIÇÃO'] || l.PRODUTO || '-'),
-            status:'Em Aberto', pendencia: contexto.fase === 'series' ? 'Série pendente' : f.nome,
+            status:'Em Aberto', pendencia: contexto.fase === 'series' ? 'Série pendente' : (pendenciaImp?.nome || f.nome),
             dias, tiragem:saldo}];
     });
 };
@@ -3731,8 +3753,6 @@ let tRef = document.getElementById('filtroReferencia').value;
         const volumes = avancoProducao.get(id);
         if (fase) dadosProcessamento.forEach(l => {
             if (!linhaPermitidaNaFase(l, id) || (!volumes && id !== 'col_mapa' && !belongsToPhase(l, id))) return;
-            const dias = window.pgDiasParaPrazoFaseFunil(l, fase, tRef);
-            if (dias === null || dias >= 0) return;
             const base = window.arredondar(l.TIRAGEM || l.QUANTIDADE || 0);
             if (base <= 0) return;
             const vol = window.getVolFase(l, fase, base);
@@ -3741,10 +3761,12 @@ let tRef = document.getElementById('filtroReferencia').value;
             const parcial = complementosPorFase.get(id)?.get(l) || 0;
             const real = volumes ? volumes.get(l) : (confirmado ? Math.min(base, Math.max(0, vol)) : parcial);
             const saldo = Math.max(0, base - real);
-            if (saldo <= 0) return;
+            const pendenciaImp = id === 'imp' ? window.pgPendenciaImpressaoFunil(l,fase,tRef,dtHojeISO,saldo) : null;
+            const dias = pendenciaImp ? pendenciaImp.dias : window.pgDiasParaPrazoFaseFunil(l, fase, tRef);
+            if (saldo <= 0 || dias === null || dias >= 0) return;
             itens.push({
                 marca:pgNomeFunil(l,'marca'), grafica:pgNomeFunil(l,'grafica'),
-                serie:pgNomeFunil(l,'serie'), linha:l, saldo
+                serie:pgNomeFunil(l,'serie'), linha:l, saldo, etapa:pendenciaImp?.nome
             });
         });
         pgItensAtrasadosPorFase.set(id, itens);
@@ -3760,9 +3782,10 @@ let tRef = document.getElementById('filtroReferencia').value;
         let total = 0;
         pgAtrasosFaseFunil(faseId).forEach(item => {
             if (!window.pgLinhaNoRecorteAtrasoFunil(contexto,item.linha,item.grafica,item.marca,item.serie)) return;
-            const nome = porSerie ? item.grafica + ' / ' + item.marca :
+            const grupo = porSerie ? item.grafica + ' / ' + item.marca :
                 contexto.tipo === 'grafica' ? item.marca + ' / ' + item.serie :
                 item.grafica + ' / ' + item.serie;
+            const nome = item.etapa ? grupo + ' / ' + item.etapa : grupo;
             grupos.set(nome, (grupos.get(nome) || 0) + item.saldo);
             total += item.saldo;
         });
@@ -3862,8 +3885,10 @@ let tRef = document.getElementById('filtroReferencia').value;
                 if (f.id === 'kit') linhasKitAuditoriaPortal.push({ linha: l, volume: tBase,
                     dtPlan: dtP, dtReal: window.pgDataRealFaseFunil(l, f),
                     plan: isMetaVencida ? tPlan : 0, real: isReal ? tFaseReal : 0 });
-                if (diasParaPrazo !== null && diasParaPrazo < 0 && (!isReal || tFaseReal < tBase)) {
-                    const pendente = Math.max(0, tBase - (isReal ? tFaseReal : 0));
+                const pendente = Math.max(0, tBase - (isReal ? tFaseReal : 0));
+                const pendenciaImp = f.id === 'imp' ? window.pgPendenciaImpressaoFunil(l,f,tRef,dtHojeISO,pendente) : null;
+                const diasPendencia = pendenciaImp ? pendenciaImp.dias : diasParaPrazo;
+                if (diasPendencia !== null && diasPendencia < 0 && pendente > 0) {
                     [fTotais[f.id], mGrid[m][f.id], gGrid[g][f.id]].forEach(c => {
                         c.pendenteVencido += pendente;
                         c[src].pendenteVencido += pendente;
