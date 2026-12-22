@@ -501,18 +501,18 @@ test('Giro mostra personalização e público da especificação no detalhe por 
   assert.match(res.html,/>Sim<\/td>[\s\S]*>Aluno e professor<\/td>/);
 });
 
-test('Giro mostra formação de kit vencida mesmo quando acabamento também está vencido',()=>{
+test('Giro mostra a primeira etapa e o impacto subsequente sem duplicar o SKU',()=>{
   const etapas=[{nome:'Acabamento (Início)',real:['Acbto Inicio Real'],plan:['Acbto Inicio (re) plan']},
     {nome:'Form. Kit (Início)',real:['Formação de kit/Encaixotamento Início Real'],plan:['Formação de kit/Encaixotamento início (re) plan']}];
-  const base={etapas,max:-1,estado:{pendente:true,saldo:100},
+  const base={etapas,max:-1,estado:{pendente:true,saldo:100},retornarTela:true,
     campos:{'Acbto Inicio (re) plan':'2026-10-09','Formação de kit/Encaixotamento início (re) plan':'2026-10-10'}};
   const ambos=executarGiro({...base,configurarJanela:w=>w.GIRO_ETAPAS_SELECIONADAS=new Set(etapas.map(e=>e.nome))});
-  assert.equal(ambos.length,1);
-  assert.match(ambos[0].pendencia,/Acabamento \(Início\).*Form\. Kit \(Início\)/);
-  assert.equal(ambos[0].tiragem,100);
-  const kit=executarGiro({...base,configurarJanela:w=>w.GIRO_ETAPAS_SELECIONADAS=new Set(['Form. Kit (Início)'])});
-  assert.equal(kit.length,1);
-  assert.equal(kit[0].pendencia,'Form. Kit (Início)');
-  assert.equal(kit[0].dias,-5);
-  assert.equal(kit[0].tiragem,100);
+  assert.equal(ambos.linhas.length,1);
+  assert.equal(ambos.linhas[0].pendencia,'Acabamento (Início)');
+  assert.match(ambos.html,/Impacto na próxima etapa/);
+  assert.doesNotMatch(ambos.html,/Form\. Kit \(Início\)/);
+  assert.equal(ambos.linhas[0].tiragem,100);
+  const futuro=executarGiro({...base,campos:{...base.campos,'Formação de kit/Encaixotamento início (re) plan':'2026-10-30'},
+    configurarJanela:w=>w.GIRO_ETAPAS_SELECIONADAS=new Set(etapas.map(e=>e.nome))});
+  assert.doesNotMatch(futuro.html,/Impacto na próxima etapa/);
 });
