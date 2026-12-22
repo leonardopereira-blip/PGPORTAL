@@ -8873,7 +8873,8 @@ window.reFiltrarTabelaGiro = function() {
 
         let etapaPendente = '-';
         let diasAtraso = 0;
-        let pendenciasFormatadas = []; 
+        let pendenciasFormatadas = [];
+        let impactoProximaEtapa = false;
 
         if (statusFinalStr === 'Coletado a menos') {
             if (!window.GIRO_ETAPAS_SELECIONADAS.has('Coletado a menos') && !window.GIRO_ETAPAS_SELECIONADAS.has('Coleta Mapa')) return;
@@ -8987,10 +8988,19 @@ window.reFiltrarTabelaGiro = function() {
                 return (esc >= minRange && esc <= maxRange);
             };
 
-            etapasProd.forEach(etapa => {
-                if (window.GIRO_ETAPAS_SELECIONADAS.has(etapa.nome) && validaNoSlider(etapa.dias))
-                    selecionadas.push(etapa);
-            });
+            const primeiraProd = etapasProd[0];
+            if (primeiraProd) {
+                // A primeira pendência bloqueia o fluxo; não multiplicar o
+                // mesmo SKU nas fases seguintes. Sinalizar apenas se outro
+                // marco de produção subsequente já venceu ou vence hoje.
+                impactoProximaEtapa = etapasProd.slice(1).some(etapa => {
+                    const fase = nome => nome.replace(/ \(Início\)| \(Fim\)/g,'');
+                    return fase(etapa.nome) !== fase(primeiraProd.nome) && etapa.dias >= 0;
+                });
+                if (window.GIRO_ETAPAS_SELECIONADAS.has(primeiraProd.nome) && validaNoSlider(primeiraProd.dias)) {
+                    selecionadas.push({...primeiraProd,impacto:impactoProximaEtapa});
+                } else impactoProximaEtapa = false;
+            }
             if (etapaCustos && window.GIRO_ETAPAS_SELECIONADAS.has(etapaCustos) && validaNoSlider(diasCustos)) {
                 selecionadas.push({ nome: etapaCustos, dias: diasCustos });
             } else if (etapaOC && window.GIRO_ETAPAS_SELECIONADAS.has(etapaOC) && validaNoSlider(diasOC)) {
@@ -9048,6 +9058,7 @@ window.reFiltrarTabelaGiro = function() {
                     }
                 }
 
+                if (s.impacto) lbl += '<span class="block text-[9px] font-bold text-amber-700">Impacto na próxima etapa</span>';
                 const volLabel = s.volume > 0 ?
                     `<span class="block text-[9px] text-slate-600">${window.formatarBR ? window.formatarBR(s.volume) : s.volume} un.</span>` : '';
                 pendenciasFormatadas.push(`<div class="leading-tight">${s.nome}${s.tipoPrazo ? ' — ' + s.tipoPrazo : ''}${lbl}${volLabel}</div>`);
@@ -9081,6 +9092,7 @@ window.reFiltrarTabelaGiro = function() {
                 statusGrupo: statusFinalStr, pendencias: new Set() 
             };
         }
+        if (impactoProximaEtapa) grupos[chaveGrupo].impactoProximaEtapa = true;
         if (skuPendente) grupos[chaveGrupo].qtdSkusPendentes++;
 
         if (ehLinhaColeta) {
@@ -9344,6 +9356,9 @@ let arrGrupos = Object.values(grupos);
             else if (g.piorEscala > 0) prazoMasterLabel = `<span class="text-xs font-black text-blue-600 block mt-0.5">Vence em ${g.piorEscala} dias</span>`;
             else prazoMasterLabel = `<span class="text-xs font-black text-emerald-600 block mt-0.5">Vence hoje</span>`;
         }
+
+        if (g.impactoProximaEtapa)
+            prazoMasterLabel += '<span class="block text-[9px] font-bold text-amber-700">Impacto na próxima etapa</span>';
 
         // CHAVE 100% BLINDADA PARA A LINHA MASTER (Exclusiva ao item)
         let chaveMaster = window.pgGiroChaveObs('MASTER', `${g.grafica}|${g.marca}|${g.serie}|${g.envio}|${g.cd}`);
