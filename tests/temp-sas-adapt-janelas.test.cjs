@@ -170,3 +170,30 @@ test('previsão de entrega usa a data da aba física e preserva volumes por data
   assert.deepEqual(rows,[['Janela 1','CD FOR',25,'25/08/2026'],['Janela 1','CD JDI',165,'25/08/2026 (100) | 29/09/2026 (40) | 13/10/2026 (10) | 15/10/2026 (15)'],['Janela 2','CD JDI',50,'13/10/2026 (30) | 29/10/2026 (20)'],['Janela 3','CD JDI',5,'28/10/2026']]);
   assert.equal(r.tiragemJanelas,245);
 });
+
+test('Janela 3 usa a correção em lugar da original e mantém Rio Branco', () => {
+  const orig = janela('1758854262', [linha('ERRADO','K','S',45484,'Fortaleza - CE'), linha('ERRADO','K','S',25399)], 'Janela_3 - 23-11');
+  const corr = janela('1181224967', [linha('CERTO','K','S',45484,'Fortaleza - CE'), linha('CERTO','K','S',25399)], 'Janela_3 - 23-11 - CORREÇÃO');
+  const rio = janela('1262350947', [linha('RIO','K','S',14070)], 'Janela_3 - 18-12 - Colégio Rio Branco');
+  const prior = janela('0',[linha('P1','K','S',50)],'Janela_1 - 25-08');
+  function carregar(tabs) {
+    const api = vm.createContext({ Date, Sheets: { Spreadsheets: {
+      get: () => ({sheets: tabs.map(t => ({properties:{sheetId:Number(t.id),title:t.titulo,gridProperties:{rowCount:1000}}}))}),
+      Values: { batchGet: (_, opts) => ({valueRanges: opts.ranges.map(r => ({values: tabs.find(t => r.startsWith("'" + t.titulo + "'!")).valores}))}) }
+    } } });
+    vm.runInContext(source, api);
+    return api.pgTempSasAdaptLerJanelas_();
+  }
+  const js=carregar([prior,orig,corr,rio]);
+  assert.deepEqual(Array.from(js,x=>x.id),['0','1181224967','1262350947']);
+  assert.equal(js[1].valores[1][0],'CERTO');
+  const r=contexto.pgTempSasAdaptConciliarJanelas_(js,[],{});
+  assert.equal(r.entregasPorJanela.find(x=>x.id==='3').total,84953);
+  assert.equal(r.janelasPorCD.find(x=>x.titulo==='Janela 3'&&x.destino==='CD FOR').total,45484);
+  assert.equal(r.janelasPorCD.find(x=>x.titulo==='Janela 3'&&x.destino==='CD JDI').total,39469);
+  assert.equal(r.athosPorSku.find(x=>x.janela==='Janela 3'&&x.destino==='CD JDI').previsaoEntrega,'23/11/2026 (25399) | 18/12/2026 (14070)');
+  assert.equal(r.entregasPorJanela.find(x=>x.id==='1').total,50);
+  assert.equal(calcular(js).find(x=>x.id==='3').total,84953);
+  assert.deepEqual(Array.from(carregar([orig,rio]),x=>x.id),['1758854262','1262350947']);
+  assert.deepEqual(Array.from(carregar([corr,rio]),x=>x.id),['1181224967','1262350947']);
+});
