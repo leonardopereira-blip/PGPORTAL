@@ -512,3 +512,17 @@ test('Impressão: início vencido e fim futuro aparecem no farol, tooltip e expo
   p.w.extrairCaixaFunil(id);
   assert.equal(p.exportados.reduce((sum,l)=>sum+l.tiragem,0),2800);
 });
+
+test('Destino Acabadora: Marca e Gráfica mostram o mesmo mapa, coleta e atraso',()=>{
+  const l=row('transferencia',{CD_MAPA:'HR',CD_FINAL:'HR','CD DESTINO':'HR',TIRAGEM:100,
+    'TIRAGEM COLETADA':80,'TIRAGEM AGENDADA':0,Coleta_TP:hoje,[plan]:'2026-10-13'});
+  const p=portal([l],['col_mapa','col_tp'],{destino:'ACAB'});
+  for(const nome of ['01 - Mapa Solicitado','02 - Coleta TP']){
+    const marca=linhaIndicador(p,'MarcaPct',nome),grafica=linhaIndicador(p,'GraficaPct',nome);
+    assert.equal(marca.length,2);assert.equal(grafica.length,2);
+    for(const html of [...marca,...grafica])assert.match(html,/>80%<\/span>/);
+  }
+  const ctx={fase:'col_tp',atrasados:true};
+  assert.match(p.w.pgTooltipAtrasosFunil({...ctx,tipo:'marca',grupo:'SAS'}),/^Em atraso: 20\n/);
+  assert.match(p.w.pgTooltipAtrasosFunil({...ctx,tipo:'grafica',grupo:'LOGPRINT'}),/^Em atraso: 20\n/);
+});
