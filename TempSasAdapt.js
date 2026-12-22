@@ -774,6 +774,11 @@ function pgTempSasAdaptLerJanelas_() {
   });
   var abas = (meta.sheets || []).map(function(s) { return s.properties; })
     .filter(function(s) { return /^JANELA[\s_-]*\d/.test(pgTempSasAdaptNormalizar_(s.title)); });
+  // A aba CORREÇÃO substitui integralmente a Janela 3 de 23/11.
+  // Os IDs identificam a revisão, sem deduplicar pedidos legítimos por kit ou SKU.
+  if (abas.some(function(s) { return String(s.sheetId) === '1181224967'; })) {
+    abas = abas.filter(function(s) { return String(s.sheetId) !== '1758854262'; });
+  }
   if (!abas.length) throw new Error('Nenhuma janela encontrada na planilha de referência.');
   var retorno = Sheets.Spreadsheets.Values.batchGet(id, {
     ranges: abas.map(function(s) {
@@ -880,7 +885,7 @@ function pgTempSasAdaptConciliarJanelas_(janelas, saidasMapa, internalizado) {
   }
   function previsaoAba(titulo) {
     // O nome da aba representa a previsão de entrega no ciclo V1 2027 (ano de produção 2026).
-    var m=/(\d{1,2})-(\d{1,2})(?:-(\d{4}))?\s*$/.exec(String(titulo||''));
+    var m=/(\d{1,2})-(\d{1,2})(?:-(\d{4}))?\s*$/.exec(String(titulo||'').replace(/\s+-\s+(?:CORREÇÃO|Colégio Rio Branco)\s*$/i,''));
     return m ? pgTempSasAdaptDiaISO_(m[1]+'/'+m[2]+'/'+(m[3]||'2026')) : '';
   }
   function previsaoDemanda(datas) {
