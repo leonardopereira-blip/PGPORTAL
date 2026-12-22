@@ -76,7 +76,7 @@ test('De-para de gráfica e acabadora preserva todo o solicitado, inclusive acim
  assert.equal(p['TIRAGEM COLETADA'],0);
 });
 
-test('V2 não herda volume de reentrada, ciclo diverso, OP ausente, divergente ou ambígua', ()=>{
+test('V2 não herda reentrada nem outro ciclo e não depende de OP', ()=>{
  const linhas=[pcp('X',500),pcp('Y',100),pcp('Y',100)];
  const a=r('MP-RE','X',100,'s1');a[h.indexOf('IS_REENTRADA_ITEM')]='SIM';
  const b=r('MP-RE','X',100,'s2');
@@ -86,15 +86,15 @@ test('V2 não herda volume de reentrada, ciclo diverso, OP ausente, divergente o
  const m=c.pgV2EventosApp_([h,a,b,d,e,f,r('MP-VAZIO','X',100,'s5','CJUN','',''),
    r('MP-OP-ERRADA','X',100,'s6','CJUN','','54321'),r('MP-AMBIGUA','Y',100,'s7'),r('MP-BOA','X',10,'s8')], linhas,
    {'MP-RE': {coleta:'2026-12-08',entrega:'2026-12-09'}});
- assert.equal(m.auditoria.naoValidados,8);
- assert.equal(m.auditoria.volumeNaoValidado,800);
- assert.equal(m.auditoria.volumeVinculado,10);
- assert.equal(m.eventos.filter(e=>e._PG_V2_MAPA_VINCULO_VALIDADO).map(e=>e.codigoMapa).join(),'MP-BOA');
- assert.equal(linhas[0]['TIRAGEM AGENDADA'],10);
+ assert.equal(m.auditoria.naoValidados,5);
+ assert.equal(m.auditoria.volumeNaoValidado,500);
+ assert.equal(m.auditoria.volumeVinculado,310);
+ assert.equal(m.eventos.filter(e=>e._PG_V2_MAPA_VINCULO_VALIDADO).map(e=>e.codigoMapa).join(),'MP-VAZIO,MP-OP-ERRADA,MP-AMBIGUA,MP-BOA');
+ assert.equal(linhas[0]['TIRAGEM AGENDADA'],210);
  assert.equal(linhas[0]['TIRAGEM COLETADA'],0);
  assert.equal(linhas[0].Entrega_TP,'');
 });
-test('Cache de mapas antigo: V1 preservada, V2 sem OP bloqueada inclusive em linhas físicas', ()=>{
+test('Cache de mapas antigo: V1 preservada, V2 sem vínculo validado bloqueada inclusive em linhas físicas', ()=>{
  const v1={envio:'V1'}, v2={envio:'V2'}, valido={_PG_V2_APP:true,_PG_V2_MAPA_VINCULO_VALIDADO:true};
  const x=c.window.pgFiltrarMapaV2Validado({abc:[v1,v2,valido],__linhasFisicas:[v2,v1],__agendaTPCompleta:true});
  assert.equal(x.abc.length,2);
@@ -117,4 +117,19 @@ test('Dashboard antigo: zera V2 não auditada, preserva V1 e V2 com vínculo', (
  assert.equal(linhas[1]['TIRAGEM AGENDADA'],0);
  assert.equal(linhas[1].Coleta_TP,'');
  assert.equal(linhas[2],validada);
+});
+
+test('Ricargraf: avulso com vários kits, sem OP, destino Athos com hífen e TP confirmado', ()=>{
+ const sku='SAE27AFASD21202BRPDR00';
+ const volumes=[81,199,18742,127,30,66,347,102,51,20,214,97];
+ const linhas=volumes.map((q,i)=>({...pcp(sku,q,'ATHOS',''),MARCA_FINAL:'SAE',GRAFICA_FINAL:'RICARGRAF',KIT:'K'+i,'CARACTERÍSTICA DA SOLICITAÇÃO':'MATERIAL ACABADORA'}));
+ const outro={...pcp(sku,325,'CD JDI',''),MARCA_FINAL:'SAE',GRAFICA_FINAL:'LOGPRINT'};
+ const item=r('MP-298307-SAE-V2-RICARGRAF',sku,19585,'scan','Acabadora - ATHOS - OSASCO','completed','');
+ item[2]='SAE';item[5]='RICARGRAF';
+ const m=c.pgV2EventosApp_([h,item,item],[...linhas,outro],{'MP-298307-SAE-V2-RICARGRAF':{coleta:'2026-12-15',entrega:'2026-12-16'}});
+ assert.equal(m.auditoria.volumeVinculado,19585);
+ assert.equal(m.auditoria.duplicados,1);
+ assert.equal(linhas.reduce((a,l)=>a+l['TIRAGEM COLETADA'],0),19585);
+ assert.equal(linhas.reduce((a,l)=>a+l.TIRAGEM,0)-19585,491);
+ assert.equal(outro['TIRAGEM COLETADA'],0);
 });
