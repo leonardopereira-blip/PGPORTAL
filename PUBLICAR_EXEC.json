@@ -1,17 +1,17 @@
 {
-  "solicitado_em": "2026-12-18T11:40:58.801Z",
+  "solicitado_em": "2026-12-22T13:40:13.008Z",
   "autorizado": true,
-  "commit_validado": "f345b07f6266edf58f2f0895e3a207bc03d0fdf1",
-  "base_do_patch": "8a7768897d0267d68d7f7eb70a8c5b3b0519425c",
-  "versao_ativa_esperada": 224,
-  "descricao_ativa_esperada": "Versão 224 - Filtros de Produção (Nardo)",
+  "commit_validado": "6d2c5aa842f30e5d388cead5cec4afab91314112",
+  "base_do_patch": "1e66d026b012766b6b486faf7038f8d86cb03887",
+  "versao_ativa_esperada": 230,
+  "descricao_ativa_esperada": "Versão 230 - Prazos do Giro Diário (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Publicação expressamente solicitada no mesmo /exec. Reentradas V1-27: OC do SPG e somente seis calculadoras validadas, estimativa em separado.",
+  "motivo": "Publicação expressamente solicitada por Leonardo: correção da conciliação de coletas V2, sem exigência de OP e normalização de ATHOS, preservando as demais fontes do exec.",
   "somente_inspecao": false,
-  "titulo_versao": "Custos de Reentradas V1-27 (Nardo)",
-  "suite_reentradas_spg": true,
+  "titulo_versao": "Coletas V2 sem OP (Nardo)",
+  "suite_vinculo_op": true,
   "arquivos_do_patch": [
-    "SERVER_JS:CustosReentradasV127"
+    "SERVER_JS:Code"
   ],
-  "testes_direcionados": 1
+  "testes_direcionados": 50
 }
