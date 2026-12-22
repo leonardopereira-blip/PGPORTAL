@@ -1,6 +1,6 @@
 {
   "scriptId": "17bR5aRSRvo_tC8HC5O7tE5lnQyLdB2l4twefjEH4ynETaf0XTrsutbQG",
-  "lido_em": "2026-12-22T15:40:30.144Z",
+  "lido_em": "2026-12-22T16:32:37.598Z",
   "files": {
     "HTML:abaCentralChamados": "35f6c86f0f13fe9a38f49975259bb1e2cc3dafa5137d3295f482ff7cd04653eb",
     "HTML:abaColetas": "0a9c0db187678c89b2391714d37bd52e86eb67359653e650336caaf4966470f7",
@@ -43,7 +43,7 @@
     "SERVER_JS:ChamadosModelo": "edb8e968ed1a06902f4d46c6907d7def6736f5c1d9ae9584ac0d897a5f0cc0f0",
     "SERVER_JS:ChamadosPortal": "60b431d849d7f9300833969485f673d565f161541d94cc1ee0d4f8d92a18cbe2",
     "HTML:Cockpit": "a65c8dfabf5de840075f985dabae4b3096b8fc4e1ecec6f92c2e7ce676063f12",
-    "SERVER_JS:Code": "01efbc1b82457de1f9245b5df577f0442aac4be9bd31a05bcb04da42642f5d0c",
+    "SERVER_JS:Code": "f242c43e1ecb4ff99cc564290181993244cb2914432fcf9c8512147617672a84",
     "SERVER_JS:Código": "74cbcdb7ae26466a909fa5fa6deba2d3c41a24bb9a5972f71d5f46afa67fb0f8",
     "SERVER_JS:CustosReentradasV127": "59acab3ec5ba0cb2378dbb8ad3f74efa90a39404dbef924640326366d11207b0",
     "HTML:Eficiencia_Aging_Extras": "809573fd0d9ba2a42c595ef556b35c039e8945af5229ca9ac117bd69c7a69ceb",
