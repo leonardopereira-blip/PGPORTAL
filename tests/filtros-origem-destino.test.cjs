@@ -515,3 +515,13 @@ test('Cliente personalizado não muda o envio V2 durante a chegada da V1', () =>
   p.w.checkOnlyGeral('Envio','V1');
   assert.deepEqual(p.linhas,[v1sim]);
 });
+
+test('Destino Acabadora: coleta e mapa usam a perna da gráfica para a acabadora', () => {
+  const entrada={...pcp('entrada','LOGPRINT','HR'),TIRAGEM:100};
+  const saida={...acabadora('saida','HR'),TIRAGEM:100};
+  const direto=pcp('direto');
+  const p=portal([entrada,saida,direto],'TODOS','ACAB');
+  assert.deepEqual(p.linhas,[entrada]);
+  assert.deepEqual(Array.from(p.w.dadosBaseTPPortal),[entrada]);
+  assert.deepEqual(Array.from(p.w.dadosBaseForecastColeta),[entrada]);
+});
