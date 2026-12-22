@@ -99,7 +99,16 @@
           g.inseguro = 'parcela-de-coleta-invalida';return;
         }
         if (!quantidade || data > corte) return;
-        var chave = Number.isInteger(e.linhaMapa) && e.linhaMapa >= 2 ? 'MAPA:'+e.linhaMapa : linha+':LEGADO:'+i;
+        // APP V2 já distribui uma linha física de mapa entre as linhas PCP.
+        // A mesma parcela pode aparecer em vários kits: contar cada fração
+        // atribuída uma vez, sem confundir com duplicata da fonte legada.
+        if (l._PG_V2_FONTE_DIRETA &&
+            (l._PG_V2_MAPA_VINCULO_VALIDADO !== true || l._PG_V2_COLETA_FONTE !== 'TRANSPORTES' ||
+             !Number.isInteger(e.linhaMapa) || e.linhaMapa < 2 || !e.codigoMapa)) {
+          g.inseguro = 'parcela-v2-sem-prova-transportes'; return;
+        }
+        var chave = Number.isInteger(e.linhaMapa) && e.linhaMapa >= 2
+          ? 'MAPA:'+e.linhaMapa+(l._PG_V2_FONTE_DIRETA?':'+linha:'') : linha+':LEGADO:'+i;
         var anterior = g.eventos.get(chave);
         if (anterior && (anterior.data !== data || anterior.volume !== quantidade)) {
           g.inseguro = 'parcela-fisica-divergente';return;
