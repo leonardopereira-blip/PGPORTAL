@@ -108,8 +108,8 @@ test('acabadora soma TIRAGEM TOTAL e ignora a base CD de 50', () => {
   ],{pos:true});
   assert.deepEqual(valores(r),['1','2','20000','35000'],
     'Total soma TIRAGEM TOTAL das linhas, incluindo SKUs concluidos');
-  assert.equal(detalheSku(r,'ACAB-PARCIAL')[8],'20000');
-  assert.equal(detalheSku(r,'ACAB-PARCIAL')[6],'25000');
+  assert.equal(detalheSku(r,'ACAB-PARCIAL')[11],'20000');
+  assert.equal(detalheSku(r,'ACAB-PARCIAL')[9],'25000');
   assert.equal(r.linhas[0].tiragem,20000,'Saldo pendente nao deve mudar');
 });
 
@@ -175,7 +175,7 @@ test('kits da PCP Acabadoras nao multiplicam o total nem a coleta de um mesmo SK
   const r=tela([principal,...parcelas],{pos:true});
   assert.deepEqual(valores(r),['1','1','32954','52106']);
   assert.equal(r.linhas.length,1);
-  assert.deepEqual(detalheSku(r,sku).slice(6,10),['52106','19152','32954','36,76%']);
+  assert.deepEqual(detalheSku(r,sku).slice(9,13),['52106','19152','32954','36,76%']);
 });
 
 test('linha com TIRAGEM TOTAL zero fica fora, mesmo sem consolidado no SKU e CD', () => {
@@ -192,7 +192,7 @@ test('linha com TIRAGEM TOTAL zero fica fora, mesmo sem consolidado no SKU e CD'
 const celulasDetalhe = (resultado, sku) => {
   const linha = [...resultado.html.matchAll(/<tr class="hover:bg-slate-50">([\s\S]*?)<\/tr>/g)]
     .map(m => celulas(m[1]))
-    .find(c => c[1].texto === sku);
+    .find(c => c[2].texto === sku);
   assert(linha, 'Detalhe do SKU ' + sku + ' está presente');
   return linha;
 };
@@ -203,17 +203,17 @@ test('detalhe do SKU parcial distingue tiragem pendente e original sem alterar s
     _estado:{pendente:true,parcial:true,saldo:100,coletada:900},
     _eventos:[{categoria:'Vencida',volume:100,dias:0}]})],{pos:true});
   const detalhe = detalheSku(r,'PARCIAL');
-  assert.equal(detalhe.length,15,'Detalhe possui NF Venda, observação e nova data em colunas próprias');
-  assert.deepEqual(detalhe.slice(6,10),['1000','900','100','90,00%']);
-  assert.equal(detalhe[14],'—','Nova data permanece na última coluna');
+  assert.equal(detalhe.length,17,'Detalhe possui NF Venda, observação e nova data em colunas próprias');
+  assert.deepEqual(detalhe.slice(9,13),['1000','900','100','90,00%']);
+  assert.equal(detalhe[16],'—','Nova data permanece na última coluna');
   assert.deepEqual(valores(r),['1','1','100','1000'],
     'Coleta parcial mantém um SKU pendente, com somente o saldo na tiragem pendente');
   assert.equal(r.linhas[0].tiragem,100,'Saldo da exportação preservado');
   assert.equal(r.linhas[0].status,'Coletado a menos');
   const header = r.html.match(/<thead\b[^>]*>([\s\S]*?)<\/thead>/)?.[1] || '';
   const colunas = [...header.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map(m => texto(m[1]));
-  assert.deepEqual(colunas.slice(6),['Tiragem total','Tiragem coletada','Tiragem pendente',
-    '% coletado','Kit PCP','Mapa de saída','NF Venda','Observação Específica do SKU','Nova data']);
+  assert.deepEqual(colunas.slice(9),['Tiragem total','Tiragem coletada','Tiragem pendente',
+    '% coletado','Mapa de saída','NF Venda','Observação Específica do SKU','Nova data']);
 });
 
 test('detalhe nao apresenta SKU zerado, mesmo com QUANTIDADE e saldo', () => {
@@ -240,9 +240,9 @@ test('% coletado do grupo usa todos os SKUs da Tiragem total, mesmo concluídos 
   assert.deepEqual(linhasMaster(r.html)[0].slice(8,13),['1','3000','2400','100','80,00%'],
     'A tiragem coletada do PCP inclui os concluídos filtrados e o volume registrado sem data TP');
   const detalhe=detalheSku(r,'PARCIAL');
-  assert.equal(detalhe[8],'100','Pendente continua representando só o saldo');
-  assert.equal(detalhe[6],'1000','Total permanece inalterado');
-  assert.equal(detalhe[9],'90,00%','Coleta parcial de 900 / 1000');
+  assert.equal(detalhe[11],'100','Pendente continua representando só o saldo');
+  assert.equal(detalhe[9],'1000','Total permanece inalterado');
+  assert.equal(detalhe[12],'90,00%','Coleta parcial de 900 / 1000');
 });
 
 test('excesso é limitado a 100% do próprio SKU, nunca compensa outra tiragem', () => {
@@ -255,8 +255,8 @@ test('excesso é limitado a 100% do próprio SKU, nunca compensa outra tiragem',
   assert.deepEqual(linhasMaster(r.html)[0].slice(6,13),
     ['2','1','1','200','100','100','50,00%']);
   assert.equal(r.linhas.length,2);
-  assert.deepEqual(detalheSku(r,'EXCESSO').slice(6,10),['100','100','0','100,00%']);
-  assert.deepEqual(detalheSku(r,'SEM-COLETA').slice(6,10),['100','0','100','0,00%']);
+  assert.deepEqual(detalheSku(r,'EXCESSO').slice(9,13),['100','100','0','100,00%']);
+  assert.deepEqual(detalheSku(r,'SEM-COLETA').slice(9,13),['100','0','100','0,00%']);
 });
 
 test('Antilhas: coleta bruta acima do total nao inflaciona cobertura de 99,78%', () => {
@@ -284,7 +284,7 @@ test('percentual de acabadora usa TIRAGEM TOTAL, não a tiragem por CD', () => {
     _eventos:[{categoria:'Vencida',volume:20000,dias:0}]
   })],{pos:true});
   assert.equal(linhasMaster(r.html)[0][12],'20,00%');
-  assert.equal(detalheSku(r,'ACABADORA')[9],'20,00%');
+  assert.equal(detalheSku(r,'ACABADORA')[12],'20,00%');
 });
 
 test('tiragem total zero nao soma coleta bruta e nao aparece nem na planilha', () => {
@@ -309,10 +309,10 @@ test('Giro mantém 99,99% em amarelo quando falta um livro e preserva as anotaç
     sku:{[chaveSku]:[{obs:'Prazo do SKU registrado',data:'10/10/2026 12:00'}]}
   }});
   assert.deepEqual(linhasMaster(r.html)[0].slice(6,13),['1','0','1','26192','26191','1','99,99%']);
-  assert.deepEqual(detalheSku(r,'UM-LIVRO').slice(6,11),['26192','26191','1','99,99%','KIT-PCP-01']);
-  assert.deepEqual(detalheSku(r,'UM-LIVRO')[11].match(/MP-0[12]/g),['MP-01','MP-02']);
+  assert.deepEqual(detalheSku(r,'UM-LIVRO').slice(9,13),['26192','26191','1','99,99%']);
+  assert.deepEqual(detalheSku(r,'UM-LIVRO')[13].match(/MP-0[12]/g),['MP-01','MP-02']);
   assert.match(celulasMaster(r.html)[0][12].atributos,/\btext-amber-800\b/);
-  assert.match(celulasDetalhe(r,'UM-LIVRO')[9].atributos,/\btext-amber-800\b/);
+  assert.match(celulasDetalhe(r,'UM-LIVRO')[12].atributos,/\btext-amber-800\b/);
   assert.equal(r.linhas[0].chaveMaster,chaveMaster);
   assert.equal(r.linhas[0].chaveSku,chaveSku);
   assert.match(r.html,/value="Prazo geral registrado"/);
@@ -332,15 +332,15 @@ test('Giro aplica as cores do percentual ao grupo e ao SKU nos limites', () => {
       _eventos:saldo ? [{categoria:'Tiragem vencida',volume:saldo,dias:0}] : [],
       _mapas:['MP-LIMITE']
     })],{pos:true,concluido:true});
-    for (const celula of [celulasMaster(r.html)[0][12],celulasDetalhe(r,'LIMITE')[9]]) {
+    for (const celula of [celulasMaster(r.html)[0][12],celulasDetalhe(r,'LIMITE')[12]]) {
       assert.equal(celula.texto,percentual);
       assert(celula.atributos.includes(cor));
     }
-    assert.equal(detalheSku(r,'LIMITE')[11],'MP-LIMITE');
+    assert.equal(detalheSku(r,'LIMITE')[13],'MP-LIMITE');
   }
 });
 
-test('Giro apresenta apenas NFs de venda por SKU e une kits sem repetir notas ou alterar totais', () => {
+test('Giro apresenta KIT e SKU separados preservando notas e volumes por par', () => {
   const parcial=extra=>pendente('COM-NF',{
     KIT:'KIT-1','TIRAGEM TOTAL':100,'TIRAGEM COLETADA':50,Coleta_TP:'2026-10-10',
     _estado:{pendente:true,parcial:true,saldo:50},_mapas:['MP-1'],...extra
@@ -349,20 +349,20 @@ test('Giro apresenta apenas NFs de venda por SKU e une kits sem repetir notas ou
     parcial({KIT:'KIT-2',_mapas:['MP-2'],_nfs:{venda:['000123','000124'],remessa:['000789','000790']}})];
   const r=tela(materiais,{pos:true});
   const semNfs=tela(materiais.map(({_nfs,...linha})=>linha),{pos:true});
-  assert.equal(r.linhas.length,1);
-  assert.deepEqual(valores(r),valores(semNfs),'As notas apenas identificam os movimentos');
-  assert.equal(detalheSku(r,'COM-NF')[11],'MP-1, MP-2');
-  assert.equal(detalheSku(r,'COM-NF')[12],'000123, &lt;456&gt;, 000124');
-  assert.doesNotMatch(r.html,/NF Remessa|000789|000790/,'Notas de remessa não entram no detalhe');
-  assert.doesNotMatch(r.html,/<456>/,'Conteúdo da NF é exibido como texto');
-  assert.equal(r.linhas[0].nfsVenda,'000123, <456>, 000124');
-  assert.equal(Object.hasOwn(r.linhas[0],'nfsRemessa'),false);
-  assert.equal(detalheSku(semNfs,'COM-NF')[12],'—');
+  assert.equal(r.linhas.length,2);
+  assert.deepEqual(valores(r),valores(semNfs));
+  assert.deepEqual(Array.from(r.linhas, x=>[x.kitPcp,x.sku,x.tiragemOriginal,x.tiragemColetada,x.mapasSaida,x.nfsVenda]),[
+    ['KIT-1','COM-NF',100,50,'MP-1','000123, <456>'],
+    ['KIT-2','COM-NF',100,50,'MP-2','000123, 000124']]);
+  assert.match(r.html,/>Kit PCP<\/th>\s*<th[^>]*>SKU<\/th>/);
+  assert.doesNotMatch(r.html,/NF Remessa|000789|000790/);
+  assert.doesNotMatch(r.html,/<456>/);
+  assert.deepEqual(valores(r),['2','2','100','200']);
 });
 
 test('Giro mantém NFs ausentes quando o status não apresenta mapas de saída', () => {
   const r=tela([pendente('SEM-SAIDA',{_nfs:{venda:['123'],remessa:['456']}})]);
-  assert.deepEqual(detalheSku(r,'SEM-SAIDA').slice(11,13),['—','—']);
+  assert.deepEqual(detalheSku(r,'SEM-SAIDA').slice(13,15),['—','—']);
   assert.equal(r.linhas[0].nfsVenda,'');
   assert.equal(Object.hasOwn(r.linhas[0],'nfsRemessa'),false);
 });
