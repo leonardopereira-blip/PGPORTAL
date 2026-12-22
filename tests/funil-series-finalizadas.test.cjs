@@ -483,3 +483,32 @@ test('Principal V2: planejado de kit e entrega aparece igual no Report e no Funi
     assert.equal(report,'33');
   }
 });
+
+
+test('Impressão: início vencido e fim futuro aparecem no farol, tooltip e exportação, sem alterar conclusão', () => {
+  const inicio = 'Impressão Inicio (re) plan', fim = 'Impressão Final (re) plan';
+  const inicioReal = 'Impressão Inicio Real', fimReal = 'Impressão Final Real.';
+  const p = portal([
+    row('sao-francisco', {GRAFICA_FINAL:'SAO FRANCISCO','GRÁFICA':'SAO FRANCISCO', TIRAGEM:2500, [inicio]:'2026-10-08', [fim]:'2026-10-16'}),
+    row('ambos-vencidos', {TIRAGEM:100, [inicio]:'2026-10-08', [fim]:'2026-10-13'}),
+    row('fim-vencido', {TIRAGEM:200,[inicio]:'2026-10-08',[inicioReal]:'2026-10-09',[fim]:'2026-10-13'}),
+    row('adiantado', {TIRAGEM:20000,[inicio]:'2026-10-14',[fim]:'2026-10-16',[fimReal]:hoje}),
+    row('vence-hoje', {TIRAGEM:50,[inicio]:hoje,[fim]:'2026-10-16'}),
+    row('iniciado', {TIRAGEM:300,[inicio]:'2026-10-08',[inicioReal]:'2026-10-09',[fim]:'2026-10-16'}),
+    row('posterior-real', {TIRAGEM:500,[inicio]:'2026-10-08',[fim]:'2026-10-13','Acbto Final Real':hoje})
+  ], ['imp']);
+  const ctx = {fase:'imp',tipo:'marca',grupo:'SAS',atrasados:true};
+  assert.match(p.w.pgTooltipAtrasosFunil(ctx), /^Em atraso: 2800\n/);
+  assert.match(p.w.pgTooltipAtrasosFunil(ctx), /SAO FRANCISCO \/ 1 ANO \/ Impressão \(Início\): 2500/);
+  const itens = p.w.pgPendenciasCaixaFunil(ctx);
+  assert.equal(itens.length,3);
+  assert.equal(itens.find(l=>l.sku==='sao-francisco').pendencia,'Impressão (Início)');
+  assert.equal(itens.find(l=>l.sku==='sao-francisco').dias,-6);
+  assert.equal(itens.find(l=>l.sku==='ambos-vencidos').tiragem,100);
+  assert.equal(itens.find(l=>l.sku==='fim-vencido').pendencia,'Impressão (Fim)');
+  assert.match(p.controles.get('tbFunilMarcaPct').innerHTML,/text-amber-700/);
+  assert.match(p.controles.get('containerFunilVisual').innerHTML,/Impressão \(86\.7%\)/);
+  const id=p.w.pgCaixasFunil.push(ctx)-1;
+  p.w.extrairCaixaFunil(id);
+  assert.equal(p.exportados.reduce((sum,l)=>sum+l.tiragem,0),2800);
+});
