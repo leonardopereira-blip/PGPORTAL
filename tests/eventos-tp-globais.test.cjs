@@ -196,3 +196,15 @@ test('grafico diario desconta do Plan o que foi coletado em outros dias; acumula
   assert.equal(tudoColetado.plan,0,'o Plan diario nao pode ficar negativo');
   assert.equal(tudoColetado.gap,0);
 });
+
+test('Mapa solicitado inclui a coleta TP comprovada se a coluna PCP estiver defasada, sem somar duas vezes',()=>{
+  const line=row({'TIRAGEM COLETADA':50,'TIRAGEM AGENDADA':10,Coleta_TP:'',Entrega_TP:''});
+  const cache={key:[movement({volumeColetado:80})]};
+  const {w}=portal([line],cache);
+  const v=w.pgVolumesColetaUnificadosV37(line,hoje);
+  assert.equal(v.coleta,80);
+  assert.equal(v.mapa,80);
+  assert.equal(w.pgCalcularColetaFunil([line],hoje).mapaSolicitado,80);
+  line['TIRAGEM COLETADA']=80;
+  assert.equal(w.pgVolumesColetaUnificadosV37(line,hoje).mapa,90);
+});
