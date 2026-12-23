@@ -24,6 +24,25 @@ try {
   if(!locais.length)throw Error('FILES_MISSING');
   const base=JSON.parse(fs.readFileSync(basePath,'utf8'));
   if(base.scriptId!==clasp.options.project.scriptId)throw Error('BASE_TARGET_MISMATCH');
+
+  const pedido=JSON.parse(fs.readFileSync('PUBLICAR_DEV.json','utf8'));
+  if(pedido.snapshot_exec_237===true){
+    const d=(await clasp.project.listDeployments()).results.filter(x=>String(x.deploymentId||'').endsWith('UbCXgp')&&x.deploymentConfig?.versionNumber===237&&x.deploymentConfig?.description==='Versão 237 - Correção V1/V2 - Funil (Nardo)');
+    if(d.length!==1)throw Error('EXEC 237 não confirmado');
+    const ativos=await clasp.files.fetchRemote(237);
+    const localByKey=new Map(locais.map(f=>[key(f),f]));
+    const arquivos=[];
+    for(const f of ativos){const l=localByKey.get(key(f));if(!l)throw Error('Arquivo ativo sem caminho local: '+key(f));fs.writeFileSync(l.localPath,f.source,'utf8');arquivos.push(l.localPath);}
+    for(const l of locais){if(!ativos.some(f=>key(f)===key(l))){fs.unlinkSync(l.localPath);arquivos.push(l.localPath);}}
+    const relidos=(await clasp.files.collectLocalFiles()).files;
+    if(!equal(ativos,relidos))throw Error('Snapshot não corresponde à versão ativa');
+    git('config','user.name','github-actions[bot]');git('config','user.email','41898282+github-actions[bot]@users.noreply.github.com');
+    git('switch','-c','backup/exec-237-20261223');git('add','-A','--',...arquivos);
+    git('commit','--allow-empty','Snapshot íntegro do EXEC 237 antes da Athos');
+    git('push','origin','HEAD:refs/heads/backup/exec-237-20261223');
+    log('Snapshot EXEC 237 confirmado no GitHub: '+ativos.length+' arquivos; '+git('rev-parse','HEAD')+'. Google não alterado.');
+    process.exit(0);
+  }
   etapa='leitura atual do Google';
   const remotos=await clasp.files.fetchRemote();
   const mapaLocal=new Map(locais.map(f=>[key(f),f]));
