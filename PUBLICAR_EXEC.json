@@ -1,10 +1,10 @@
 {
-  "solicitado_em": "2026-12-23T12:56:56.534Z",
+  "solicitado_em": "2026-12-23T13:03:13.134Z",
   "autorizado": true,
   "commit_validado": "07feb1811978bb5c7e74e90fb8716046a1f05deb",
   "base_do_patch": "0004f30bc13323cae905e323b5ff87be237c3686",
-  "versao_ativa_esperada": 236,
-  "descricao_ativa_esperada": "Versão 236 - Janela 3 SAS Adapt (Nardo)",
+  "versao_ativa_esperada": 237,
+  "descricao_ativa_esperada": "Versão 237 - Correção V1/V2 - Funil (Nardo)",
   "deployment_sufixo": "UbCXgp",
   "motivo": "Classificar Athos como acabadora de V2 em diante, mantendo V1 e personalização intactos.",
   "somente_inspecao": false,
