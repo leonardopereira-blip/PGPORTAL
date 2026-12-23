@@ -27,15 +27,19 @@ try {
 
   const pedido=JSON.parse(fs.readFileSync('PUBLICAR_DEV.json','utf8'));
   if(pedido.snapshot_exec_237===true){
+    etapa='localizar versão ativa 237';
     const d=(await clasp.project.listDeployments()).results.filter(x=>String(x.deploymentId||'').endsWith('UbCXgp')&&x.deploymentConfig?.versionNumber===237&&x.deploymentConfig?.description==='Versão 237 - Correção V1/V2 - Funil (Nardo)');
     if(d.length!==1)throw Error('EXEC 237 não confirmado');
+    etapa='ler arquivos da versão ativa 237';
     const ativos=await clasp.files.fetchRemote(237);
     const localByKey=new Map(locais.map(f=>[key(f),f]));
     const arquivos=[];
     for(const f of ativos){const l=localByKey.get(key(f));if(!l)throw Error('Arquivo ativo sem caminho local: '+key(f));fs.writeFileSync(l.localPath,f.source,'utf8');arquivos.push(l.localPath);}
     for(const l of locais){if(!ativos.some(f=>key(f)===key(l))){fs.unlinkSync(l.localPath);arquivos.push(l.localPath);}}
+    etapa='validar cópia da versão ativa 237';
     const relidos=(await clasp.files.collectLocalFiles()).files;
     if(!equal(ativos,relidos))throw Error('Snapshot não corresponde à versão ativa');
+    etapa='registrar cópia 237 no GitHub';
     git('config','user.name','github-actions[bot]');git('config','user.email','41898282+github-actions[bot]@users.noreply.github.com');
     git('switch','-c','backup/exec-237-20261223');git('add','-A','--',...arquivos);
     git('commit','--allow-empty','Snapshot íntegro do EXEC 237 antes da Athos');
@@ -338,6 +342,7 @@ try {
     BASE_TARGET_MISMATCH:'Destino Apps Script não corresponde à base de proteção.',
     AUTH_MISSING:'Credencial ausente.'
   };
+  if(etapa.includes('237'))console.error('Snapshot: '+mensagem.slice(0,400));
   const seguro=problemas[mensagem]||('Falha na etapa de '+etapa+'. Verifique o log protegido e a autorização.');
   console.error('::error::'+seguro);
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Envio DEV não confirmado. '+seguro+'\n');
