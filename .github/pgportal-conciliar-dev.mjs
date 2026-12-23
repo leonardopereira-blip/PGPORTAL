@@ -42,7 +42,7 @@ try {
     etapa='registrar cópia 237 no GitHub';
     git('config','user.name','github-actions[bot]');git('config','user.email','41898282+github-actions[bot]@users.noreply.github.com');
     git('switch','-c','backup/exec-237-20261223');git('add','-A','--',...arquivos);
-    git('commit','--allow-empty','Snapshot íntegro do EXEC 237 antes da Athos');
+    git('commit','--allow-empty','-m','Snapshot íntegro do EXEC 237 antes da Athos');
     git('push','origin','HEAD:refs/heads/backup/exec-237-20261223');
     log('Snapshot EXEC 237 confirmado no GitHub: '+ativos.length+' arquivos; '+git('rev-parse','HEAD')+'. Google não alterado.');
     process.exit(0);
