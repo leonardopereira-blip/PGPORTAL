@@ -9658,16 +9658,9 @@ let arrGrupos = Object.values(grupos);
     function pgDestinoVazio(l) {
         return !pgCdDestinoRoteamento(l);
     }
-    // A exceção histórica é apenas V1; V2 e envios posteriores usam ATHOS como acabadora.
-    function pgAthosAcabadoraV2Mais(l, nome) {
-        const envio = pgNorm(l && l.ENVIO);
-        const m = /^V(\d+)$/.exec(envio);
-        return !!m && Number(m[1]) >= 2 && /^(?:ACABADORA\s*[-:]?\s*)?ATHOS(?:\s*[-:]?\s*OSASCO)?$/.test(pgNorm(nome));
-    }
     function pgDestinoForcaAcabadora(l) {
         return !window.pgEhFonteAcabadora(l) &&
-            (PG_DESTINOS_FORCAM_ACABADORA.has(pgCdDestinoRoteamento(l)) ||
-             pgAthosAcabadoraV2Mais(l, pgCdDestinoRoteamento(l)));
+            PG_DESTINOS_FORCAM_ACABADORA.has(pgCdDestinoRoteamento(l));
     }
     function pgEhAcabadora(l) {
         if (window.pgEhFonteAcabadora(l)) return false;
@@ -9678,8 +9671,7 @@ let arrGrupos = Object.values(grupos);
     window.pgDestinoForcaAcabadora = pgDestinoForcaAcabadora;
     window.pgEhDestinoAcabadora = pgEhAcabadora;
     window.pgEhDestinoCD = l => !pgEhAcabadora(l);
-    window.pgAcabadoraDaLista = l => PG_ACABADORAS.includes(pgGraficaLinha(l)) ||
-        pgAthosAcabadoraV2Mais(l, pgGraficaLinha(l));
+    window.pgAcabadoraDaLista = l => PG_ACABADORAS.includes(pgGraficaLinha(l));
 
     // EXCLUSIVO do filtro Origem = Gráfica + Destino = Acabadora.
     // Não altera a classificação dos demais filtros.
@@ -9702,8 +9694,7 @@ let arrGrupos = Object.values(grupos);
         const acab = window.pgEhFonteAcabadora(l);
         if (origem === 'ACABADORA') return acab;
         if (origem === 'GRAFICA') return !acab;
-        return !acab || pgAthosAcabadoraV2Mais(l, pgGraficaLinha(l)) ||
-            !['ATHOS', 'KN', 'RAIZES'].includes(pgGraficaLinha(l));
+        return !acab || !['ATHOS', 'KN', 'RAIZES'].includes(pgGraficaLinha(l));
     };
     window.pgLinhaDoDestino = function(l, destino, origem) {
         if (!window.pgLinhaDaOrigem(l, origem)) return false;
@@ -9753,13 +9744,10 @@ let arrGrupos = Object.values(grupos);
     // Não usar esta lista para filtrar coleta/forecast ou classificar Destino.
     window.pgDestinoAcabadoraCongelado = function(l) {
         const cd = pgCdDestinoRoteamento(l);
-        return ['ANTILHAS', 'ANTIHAS', 'TRATTO', 'EMBALARTE', 'HR'].includes(cd) || cd.includes('ACABADORA') ||
-            pgAthosAcabadoraV2Mais(l, cd);
+        return ['ANTILHAS', 'ANTIHAS', 'TRATTO', 'EMBALARTE', 'HR'].includes(cd) || cd.includes('ACABADORA');
     };
     window.pgAthosCongelado = function(l) {
-        return window.pgEhFonteAcabadora(l) &&
-            !pgAthosAcabadoraV2Mais(l, pgGraficaLinha(l)) &&
-            (pgGraficaLinha(l).includes('ATHOS') || pgCdLinha(l).includes('ATHOS'));
+        return window.pgEhFonteAcabadora(l) && (pgGraficaLinha(l).includes('ATHOS') || pgCdLinha(l).includes('ATHOS'));
     };
     window.pgLinhaTotalCongelado = function(l, origem) {
         const acab = window.pgEhFonteAcabadora(l);
@@ -10362,7 +10350,11 @@ window.pgREPercentualEntregaFunil = function(realizadoOuPlano, total) {
 // PCP -> acabadora e PCP_ACABADORAS nao podem ocupar duas vezes o denominador.
 window.pgREBaseEtapasCD = function(base) {
     return window.pgLinhasUnicas((base || []).filter(l =>
-        window.pgLinhaDoDestino(l, 'CD', 'TODOS')));
+        window.pgLinhaDoDestino(l, 'CD', 'TODOS') &&
+        (!window.pgEhFonteAcabadora(l) ||
+            !['ATHOS', 'KN', 'RAIZES'].includes(String(
+                l.GRAFICA_FINAL || l['GRÁFICA'] || l.GRAFICA || l.BQ || ''
+            ).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase()))));
 };
 
 // Preserva o Acabamento registrado no PCP para rotas que depois passam pela
