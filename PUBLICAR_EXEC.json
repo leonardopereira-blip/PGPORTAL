@@ -1,17 +1,17 @@
 {
-  "solicitado_em": "2026-12-22T18:09:52.405Z",
+  "solicitado_em": "2026-12-23T12:55:35.317Z",
   "autorizado": true,
-  "commit_validado": "b84094030a6735b45c7b68d44002be3ddee14df8",
-  "base_do_patch": "60b694e64be3f522578c30b5d0021e783e9cbebc",
-  "versao_ativa_esperada": 235,
-  "descricao_ativa_esperada": "Versão 235 - Datas de Pre Producao V2 (Nardo)",
+  "commit_validado": "07feb1811978bb5c7e74e90fb8716046a1f05deb",
+  "base_do_patch": "0004f30bc13323cae905e323b5ff87be237c3686",
+  "versao_ativa_esperada": 236,
+  "descricao_ativa_esperada": "Versão 236 - Janela 3 SAS Adapt (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Eliminar duplicidade da Janela 3 de SAS Adapt na origem do JSON, preservando outras janelas e módulos.",
+  "motivo": "Classificar Athos como acabadora de V2 em diante, mantendo V1 e personalização intactos.",
   "somente_inspecao": false,
-  "titulo_versao": "Janela 3 SAS Adapt (Nardo)",
+  "titulo_versao": "Athos V2 em diante (Nardo)",
   "suite_vinculo_op": false,
   "arquivos_do_patch": [
-    "SERVER_JS:TempSasAdapt"
+    "HTML:Scripts_Globais_2"
   ],
   "testes_direcionados": 9
 }
