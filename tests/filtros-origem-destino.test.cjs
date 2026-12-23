@@ -525,3 +525,40 @@ test('Destino Acabadora: coleta e mapa usam a perna da gráfica para a acabadora
   assert.deepEqual(Array.from(p.w.dadosBaseTPPortal),[entrada]);
   assert.deepEqual(Array.from(p.w.dadosBaseForecastColeta),[entrada]);
 });
+
+test('ATHOS é CD em V1 e acabadora de V2 em diante, sem cruzar as bases',()=>{
+  const p1={...pcp('athos-v1','RICARGRAF','ATHOS'), ENVIO:'V1'};
+  const p2={...pcp('athos-v2','RICARGRAF','ATHOS'), ENVIO:'V2'};
+  const p3={...pcp('athos-v3','RICARGRAF','ATHOS'), ENVIO:'V3'};
+  const p4={...pcp('athos-v4','BERCROM','ACABADORA - ATHOS - OSASCO'), ENVIO:'V4'};
+  const a1={...acabadora('athos-a1','ATHOS'), ENVIO:'V1'};
+  const a2={...acabadora('athos-a2','ATHOS'), ENVIO:'V2'};
+  const a3={...acabadora('athos-a3','ATHOS'), ENVIO:'V3'};
+  const kn={...acabadora('kn-v2','KN'),ENVIO:'V2'};
+  const direto={...pcp('direto','ATHOS'),ENVIO:'V2'};
+  const p=portal([p1,p2,p3,p4,a1,a2,a3,kn,direto],'TODOS','CD');
+  p.w.checkAllGeral('Envio',true);
+  assert.equal(p.w.pgEhDestinoCD(p1),true);
+  assert.equal(p.w.pgEhDestinoAcabadora(p1),false);
+  for(const l of [p2,p3,p4]){
+    assert.equal(p.w.pgEhDestinoCD(l),false);
+    assert.equal(p.w.pgEhDestinoAcabadora(l),true);
+    assert.equal(p.w.pgDestinoAcabadoraCongelado(l),true);
+    assert.equal(p.w.pgLinhaDoDestino(l,'CD','TODOS'),false);
+  }
+  assert.equal(p.w.pgLinhaDaOrigem(a1,'TODOS'),false);
+  assert.equal(p.w.pgLinhaDaOrigem(kn,'TODOS'),false);
+  assert.equal(p.w.pgEhDestinoCD(direto),true);
+  assert.equal(p.w.pgAcabadoraDaLista(a1),false);
+  for(const l of [a2,a3]){
+    assert.equal(p.w.pgLinhaDaOrigem(l,'TODOS'),true);
+    assert.equal(p.w.pgAcabadoraDaLista(l),true);
+    assert.equal(p.w.pgAthosCongelado(l),false);
+  }
+  assert.deepEqual(p.linhas,[p1,a2,a3,direto]);
+  assert.deepEqual(Array.from(p.w.dadosBaseTPPortal),[p1,direto,a2,a3]);
+  p.selecionar('TODOS','ACAB');
+  assert.deepEqual(p.linhas,[p2,p3,p4]);
+  p.selecionar('TODOS','CD');
+  assert.deepEqual(p.linhas,[p1,a2,a3,direto]);
+});
