@@ -19,7 +19,7 @@
   function unicos(valores) { return Array.from(new Set(valores.filter(function(v) { return v !== ''; }))); }
   function juntar(linhas, nome) { return unicos(linhas.map(function(l) { return String(campo(l, nome) == null ? '' : campo(l, nome)).trim(); })).join(' | '); }
   function parcelas(owners, tipo, corte) {
-    var movimentos = new Map(), diagnosticos = [];
+    var movimentos = new Map(), fisicas = new Map(), diagnosticos = [];
     owners.forEach(function(owner) {
       var v = window.pgVolumesColetaUnificadosV37(owner, corte), lista = v[tipo === 'entrega' ? 'eventosEntregaTP' : 'eventosColetaTP'] || [];
       var motivo = lista.conciliacao && lista.conciliacao.motivo || '';
@@ -28,7 +28,11 @@
         var dt = data(e.data), quantidade = numero(e.volume);
         if (!dt || dt > corte || !quantidade) return;
         var fisica = Number.isInteger(e.linhaMapa) && e.linhaMapa >= 2;
-        var id = fisica ? 'MAPA:' + e.linhaMapa : window.pgMAIdLinhaRealizado(owner) + ':LEGADO:' + i;
+        var direto = !!(owner._PG_V2_FONTE_DIRETA && owner._PG_V2_EVENTOS_TP && Number.isInteger(Number(owner._PG_TP_LINHA)) && Number(owner._PG_TP_LINHA) >= 2);
+        var anteriorFisico = fisica ? fisicas.get(e.linhaMapa) : null;
+        if (anteriorFisico && (anteriorFisico.data !== dt || normal(anteriorFisico.kit) !== normal(e.kit) || anteriorFisico.direto !== direto)) throw new Error('Parcela TP divergente na linha do mapa ' + e.linhaMapa + '. Atualize a base antes de apurar.');
+        if (fisica && !anteriorFisico) fisicas.set(e.linhaMapa, {data:dt, kit:e.kit, direto:direto});
+        var id = fisica ? 'MAPA:' + e.linhaMapa + (direto ? ':TP:' + window.pgMAIdLinhaRealizado(owner) : '') : window.pgMAIdLinhaRealizado(owner) + ':LEGADO:' + i;
         if (movimentos.has(id)) {
           var anterior = movimentos.get(id);
           if (anterior.data !== dt || anterior.volume !== quantidade || normal(anterior.kit) !== normal(e.kit)) {
