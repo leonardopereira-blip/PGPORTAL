@@ -228,7 +228,7 @@ test('Ricargraf COC 8º ano: as quatro saídas confirmadas para Tratto Barueri v
 });
 
 test('Aliases V2 inequívocos de acabadoras: Tratto Barueri, Trato, HR Acabamentos; nunca cidade isolada ou destino genérico',()=>{
- for(const d of ['TRATTO','Acabadora - TRATTO','Acabadora - TRATTO BARUERI','Acabadora - TRATTO - BARUERI','Acabadora - Trato','Acabadora - TRATTO / FELK','Acabadora - FELK'])
+ for(const d of ['TRATTO','Acabadora - TRATTO','Acabadora - TRATTO BARUERI','Acabadora - TRATTO - BARUERI','Acabadora - Trato','Acabadora - TRATTO / FELK','Acabadora - FELK','FELC','FELK MANUSEIO LTDA','FELK Prestação de Serviços de Manuseio em Embalagens','TRATTO MANUSEIO LTDA','FELK / TRATTO BARUERI'])
    assert.equal(c.pgV2Destino_(d),'TRATTO',d);
  for(const d of ['HR','HR ACABAMENTOS','Acabadora - HR ACABAMENTOS'])
    assert.equal(c.pgV2Destino_(d),'HR',d);
@@ -252,4 +252,32 @@ test('V2 acabadora: TP não confirmado continua zero; parcial é rateada por rot
  assert.equal(l2['STATUS COLETA'],'Coletado a menos');
  assert.equal(l2['TIRAGEM AGENDADA'],30);
  assert.equal(outro['TIRAGEM COLETADA'],0);
+});
+
+
+test('Normalização de gráficas na V2 converge grafias e nomes de cadastro sem trocar empresas',()=>{
+ const aliases={
+  'SAO FRANCISCO':['São Francisco','SÃO FRANCISCO','  sao   francisco ','SÃO FRANCISCO GRÁFICA'],
+  'TRATTO':['FELK','FELC','Tratto','Trato','TRATTO MANUSEIO LTDA','FELK MANUSEIO LTDA','TRATTO BARUERI','FELK / TRATTO BARUERI'],
+  'HR':['HR','HR ACABAMENTOS'],
+  'ATHOS':['ATHOS','ATHOS OSASCO','ATHOS - OSASCO'],
+  'LOGPRINT':['Logprint','LOG PRINT','LOGPRINT VINHEDO'],
+  'MAXI':['MAXI','MAXI GRÁFICA','MAXIGRAFICA'],
+  'PIFFER':['Piffer','PIFFERPRINT','PITFER'],
+  'STAR 7':['STAR7','STAR 7','STAR-7'],
+  'CASA DA GRAFICA':['CASA DA GRÁFICA','CASADAGRAFICA','CDG'],
+  'ANTILHAS':['ANTIHAS','ANTILHAS'],
+  'EMBALARTE':['EMBALART','EMBALARTE']
+ };
+ for(const [canon,nomes] of Object.entries(aliases))for(const nome of nomes)
+  assert.equal(c.pgV2Grafica_(nome),canon,nome);
+ for(const nome of ['SAO FRANCISCO OUTRA','RICARGRAF','MARGRAF','LOGPRINT OUTRA','TRATTO OUTRA','BARUERI','ACABADORA','Gráfica - TRATTO'])
+  assert.ok(!Object.keys(aliases).includes(c.pgV2Grafica_(nome)),nome);
+ const p={...pcp('X',50,'TRATTO',''),GRAFICA_FINAL:'SÃO FRANCISCO',MARCA_FINAL:'SAS'};
+ const item=r('MP-SF','X',40,'SF','Acabadora - FELK');item[5]='SAO FRANCISCO GRAFICA';
+ c.pgV2EventosApp_([h,item],[p],{'MP-SF':{coleta:'2026-12-08'}});
+ assert.equal(p['TIRAGEM COLETADA'],40);
+ assert.equal(p['STATUS COLETA'],'Coletado a menos');
+ // HR e São Francisco são empresas distintas mesmo em triangulação.
+ assert.notEqual(c.pgV2Grafica_('HR ACABAMENTOS'),c.pgV2Grafica_('São Francisco'));
 });
