@@ -1,17 +1,18 @@
 {
-  "solicitado_em": "2026-12-23T13:03:13.134Z",
+  "solicitado_em": "2026-12-29T12:33:04.166Z",
   "autorizado": true,
-  "commit_validado": "07feb1811978bb5c7e74e90fb8716046a1f05deb",
-  "base_do_patch": "0004f30bc13323cae905e323b5ff87be237c3686",
-  "versao_ativa_esperada": 237,
-  "descricao_ativa_esperada": "Versão 237 - Correção V1/V2 - Funil (Nardo)",
+  "commit_validado": "5214a6cdeb202b39d7a8adc20bc321397ff9c8a4",
+  "base_do_patch": "7a13f317bed973e8a6b1901625ebe50c455aa8b5",
+  "versao_ativa_esperada": 238,
+  "descricao_ativa_esperada": "Versão 238 - Athos V2 em diante (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Classificar Athos como acabadora de V2 em diante, mantendo V1 e personalização intactos.",
+  "motivo": "Corrigir as parcelas da coleta V2 e duplicação física no APP, mantendo V1 e filtros.",
   "somente_inspecao": false,
-  "titulo_versao": "Athos V2 em diante (Nardo)",
-  "suite_vinculo_op": false,
+  "titulo_versao": "Coleta V2 parcial e mapas (Nardo)",
+  "suite_vinculo_op": true,
   "arquivos_do_patch": [
+    "SERVER_JS:Code",
     "HTML:Scripts_Globais_2"
   ],
-  "testes_direcionados": 9
+  "testes_direcionados": 58
 }
