@@ -934,9 +934,25 @@ function pgV2Texto_(v){return String(v==null?"":v).trim();}
 
 function pgV2Norm_(v){return pgV2Texto_(v).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").toUpperCase();}
 
-function pgV2Grafica_(v){var n=pgV2Norm_(v);if(n==="ANTIHAS")return "ANTILHAS";if(/^(MAXI|MAXI\s*GR[ÁA]FICA)$/.test(n))return "MAXI";if(n.replace(/[\s._&-]/g,"")==="LOGPRINT")return "LOGPRINT";if(n.replace(/[\s._-]/g,"")==="STAR7")return "STAR 7";if(n==="EMBALART")return "EMBALARTE";if(pgCanonFornecedorTratto_(n)==="TRATTO")return "TRATTO";return n;}
+// Canonicidade de fornecedor V2 somente: aliases de cadastro/rota conhecidos,
+// sem inferir cidade isolada, destino genérico ou fornecedor por substring.
+function pgV2Grafica_(v){
+  var n=pgV2Norm_(v), compacto=n.replace(/[^A-Z0-9]/g,''), acab=compacto.replace(/^ACABADORA/,'');
+  if(/^(?:TRATT?O(?:MANUSEIO(?:LTDA)?|FEL[KC])?|FEL[KC](?:MANUSEIO(?:LTDA)?|PRESTACAODESERVICOSDEMANUSEIOEMEMBALAGENS(?:LTDA)?|TRATTO)?)(?:BARUERI(?:SP)?)?$/.test(acab))return "TRATTO";
+  if(/^(?:ACABADORA)?HR(?:ACABAMENTOS(?:LTDA)?)?$/.test(compacto))return "HR";
+  if(/^(?:ACABADORA)?ATHOS(?:OSASCO)?$/.test(compacto))return "ATHOS";
+  if(n==="ANTIHAS")return "ANTILHAS";
+  if(compacto==="MAXI"||compacto==="MAXIGRAFICA")return "MAXI";
+  if(compacto==="LOGPRINT"||compacto==="LOGPRINTVINHEDO")return "LOGPRINT";
+  if(compacto==="STAR7")return "STAR 7";
+  if(compacto==="PIFFERPRINT"||compacto==="PIFFER"||compacto==="PITFER")return "PIFFER";
+  if(compacto==="SAOFRANCISCO"||compacto==="SAOFRANCISCOGRAFICA"||compacto==="GRAFICASAOFRANCISCO")return "SAO FRANCISCO";
+  if(compacto==="CASADAGRAFICA"||compacto==="CDG")return "CASA DA GRAFICA";
+  if(compacto==="EMBALART"||compacto==="EMBALARTE")return "EMBALARTE";
+  return n;
+}
 
-function pgV2Destino_(v){var n=pgV2Norm_(v);if(/^(CD\s*)?(JDI|JUNDIAI)(\s*-\s*SP)?$/.test(n))return "CD JDI";if(/^(CD\s*)?(FOR|FORTALEZA|ITAITINGA)(\s*-\s*CE)?$/.test(n))return "CD FOR";if(/^(CD\s*)?(RP|RIBEIRAO PRETO)(\s*-\s*SP)?$/.test(n))return "CD RP";if(/^(CJUN)$/.test(n))return "CD JDI";if(n==="CITA")return "CD FOR";if(/^(?:ACABADORA\s*-\s*)?ATHOS(?:\s*(?:-\s*)?OSASCO)?$/.test(n))return "ATHOS";if(n==="CRPR")return "CD RP";if(/^(KN ACABADORA|CLOV|LOUVEIRA(?:\s*-\s*SP)?)$/.test(n))return "KN";if(/^(RAIZES ACABADORA|CSJR|SAO JOSE DO RIO PRETO(?:\s*-\s*SP)?)$/.test(n))return "RAIZES";if(/^(CCWB|CURITIBA(?:\s*-\s*PR)?)$/.test(n))return "POSIGRAF";return pgV2Grafica_(n);}
+function pgV2Destino_(v){var n=pgV2Norm_(v);if(/^(CD\s*)?(JDI|JUNDIAI)(\s*-\s*SP)?$/.test(n))return "CD JDI";if(/^(CD\s*)?(FOR|FORTALEZA|ITAITINGA)(\s*-\s*CE)?$/.test(n))return "CD FOR";if(/^(CD\s*)?(RP|RIBEIRAO PRETO)(\s*-\s*SP)?$/.test(n))return "CD RP";if(/^(CJUN)$/.test(n))return "CD JDI";if(n==="CITA")return "CD FOR";if(n==="CRPR")return "CD RP";if(/^(KN ACABADORA|CLOV|LOUVEIRA(?:\s*-\s*SP)?)$/.test(n))return "KN";if(/^(RAIZES ACABADORA|CSJR|SAO JOSE DO RIO PRETO(?:\s*-\s*SP)?)$/.test(n))return "RAIZES";if(/^(CCWB|CURITIBA(?:\s*-\s*PR)?)$/.test(n))return "POSIGRAF";return pgV2Grafica_(n);}
 
 function pgV2Data_(v){if(v===""||v==null)return "";var s=pgV2Texto_(v);if(v instanceof Date)return isNaN(v.getTime())?"":v.toISOString().slice(0,10);if(typeof v==="number"){if(v<1||v>73050)return "";return new Date(Date.UTC(1899,11,30)+Math.floor(v)*86400000).toISOString().slice(0,10);}var m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);if(m)s=m[3]+"-"+("0"+m[2]).slice(-2)+"-"+("0"+m[1]).slice(-2);var a=/^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(s);if(!a)return "";var d=new Date(a[1]+"T00:00:00Z");return !isNaN(d.getTime())&&d.toISOString().slice(0,10)===a[1]?a[1]:"";}
 
