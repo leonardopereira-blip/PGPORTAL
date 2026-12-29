@@ -1,18 +1,17 @@
 {
-  "solicitado_em": "2026-12-29T12:33:04.166Z",
+  "solicitado_em": "2026-12-29T21:28:53.118Z",
   "autorizado": true,
-  "commit_validado": "5214a6cdeb202b39d7a8adc20bc321397ff9c8a4",
-  "base_do_patch": "7a13f317bed973e8a6b1901625ebe50c455aa8b5",
-  "versao_ativa_esperada": 238,
-  "descricao_ativa_esperada": "Versão 238 - Athos V2 em diante (Nardo)",
+  "commit_validado": "fab35c697d311bf97755b48cce95a042b39dca87",
+  "base_do_patch": "e99041ef7e269b4cd5f8bc0611ae8ec2a018837f",
+  "versao_ativa_esperada": 239,
+  "descricao_ativa_esperada": "Versão 239 - Coleta V2 parcial e mapas (Nardo)",
   "deployment_sufixo": "UbCXgp",
-  "motivo": "Corrigir as parcelas da coleta V2 e duplicação física no APP, mantendo V1 e filtros.",
+  "motivo": "Corrigir normalização das gráficas e acabadoras V2, incluindo Tratto/Felk, São Francisco e demais aliases validados. Preservar V1 e filtros.",
   "somente_inspecao": false,
-  "titulo_versao": "Coleta V2 parcial e mapas (Nardo)",
+  "titulo_versao": "Aliases V2 de gráficas e acabadoras (Nardo)",
   "suite_vinculo_op": true,
   "arquivos_do_patch": [
-    "SERVER_JS:Code",
-    "HTML:Scripts_Globais_2"
+    "SERVER_JS:Code"
   ],
-  "testes_direcionados": 58
+  "testes_direcionados": 62
 }
