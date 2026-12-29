@@ -196,3 +196,60 @@ test('Giro V2 usa parcelas TP validadas; V1 mantém volume escalar e não altera
  assert.equal(w.pgEstadoColetaMapa({...src,_PG_V2_EVENTOS_TP:{coleta:[{linhaMapa:2000001,data:'2026-12-21',volume:870}]}}).concluida,true);
  assert.equal(w.pgEstadoColetaMapa({...src,ENVIO:'V1',GIRO_COLETADA_AZ:22}).coletada,22);
 });
+
+
+test('Ricargraf COC 8º ano: as quatro saídas confirmadas para Tratto Barueri vinculam por SKU, sem exigir kit PCP',()=>{
+ const sku1='CCP27AP28210204',sku2='CCP27AP28210205',kit='CCKPO0127L28202';
+ const p=(sku,cd,grafica='RICARGRAF',envio='V2')=>({...pcp(sku,17503,cd,''),MARCA_FINAL:'COC',GRAFICA_FINAL:grafica,ENVIO:envio,KIT:kit,'CARACTERÍSTICA DA SOLICITAÇÃO':'MATERIAL ACABADORA'});
+ const l1=p(sku1,'TRATTO'),l2=p(sku2,'TRATTO'),outroCD=p(sku1,'CD JDI'),outraGrafica=p(sku1,'TRATTO','OUTRA'),v1=p(sku1,'TRATTO','RICARGRAF','V1');
+ const rows=[
+  ricRow('MP-437093-COC-V2-RICARGRAF',sku1,17503,'a','Acabadora - TRATTO BARUERI',sku1,1,17503,'48362'),
+  ricRow('MP-697556-COC-V2-RICARGRAF',sku2,5603,'b','Acabadora - TRATTO BARUERI',sku2,1,5603,'48363'),
+  ricRow('MP-551345-COC-V2-RICARGRAF',sku2,11900,'c','Acabadora - TRATTO BARUERI',sku2,1,11900,'48363'),
+  ricRow('MP-642440-COC-V2-RICARGRAF',sku2,1232,'d','Acabadora - TRATTO - BARUERI',sku2,1,1232,'48363')
+ ];
+ rows.forEach(r=>r[2]='COC');
+ const tp=Object.fromEntries(rows.map((r,i)=>[r[0],{coleta:i===3?'2026-12-15':'2026-12-14',entrega:'2026-12-15'}]));
+ const result=c.pgV2EventosApp_([hp,...rows,rows[0]],[l1,l2,outroCD,outraGrafica,v1],tp);
+ assert.equal(result.auditoria.volumeVinculado,36238);
+ assert.equal(result.auditoria.volumeAcimaPCP,1232);
+ assert.equal(result.auditoria.duplicados,1);
+ assert.equal(result.eventos.filter(e=>e._PG_V2_MAPA_VINCULO_VALIDADO).length,4);
+ assert.equal(l1['TIRAGEM COLETADA'],17503);
+ assert.equal(l2['TIRAGEM COLETADA'],18735);
+ assert.equal(l1['STATUS COLETA'],'Coleta OK');
+ assert.equal(l2['STATUS COLETA'],'Coleta OK');
+ assert.equal([l1,l2].reduce((s,l)=>s+Math.min(l.TIRAGEM,l['TIRAGEM COLETADA']),0),35006);
+ assert.equal(l1._PG_V2_EVENTOS_TP.coleta[0].codigoMapa,rows[0][0]);
+ assert.equal(l2._PG_V2_EVENTOS_TP.coleta.length,3);
+ assert.equal(outroCD['TIRAGEM COLETADA'],0);
+ assert.equal(outraGrafica['TIRAGEM COLETADA'],0);
+ assert.equal(v1['TIRAGEM COLETADA'],undefined);
+});
+
+test('Aliases V2 inequívocos de acabadoras: Tratto Barueri, Trato, HR Acabamentos; nunca cidade isolada ou destino genérico',()=>{
+ for(const d of ['TRATTO','Acabadora - TRATTO','Acabadora - TRATTO BARUERI','Acabadora - TRATTO - BARUERI','Acabadora - Trato','Acabadora - TRATTO / FELK','Acabadora - FELK'])
+   assert.equal(c.pgV2Destino_(d),'TRATTO',d);
+ for(const d of ['HR','HR ACABAMENTOS','Acabadora - HR ACABAMENTOS'])
+   assert.equal(c.pgV2Destino_(d),'HR',d);
+ for(const d of ['Barueri','Barueri - SP','Acabadora','Acabadora - TRATTO OUTRA CIDADE','Acabadora - OUTRA HR ACABAMENTOS','Gráfica - TRIAPACK','CD FOR'])
+   assert.ok(!['TRATTO','HR'].includes(c.pgV2Destino_(d)),d);
+ // A normalização legada V1 não é alterada.
+ assert.equal(c.pgCanonFornecedorTratto_('Acabadora - TRATTO BARUERI'),'Acabadora - TRATTO BARUERI');
+});
+
+test('V2 acabadora: TP não confirmado continua zero; parcial é rateada por rota sem duplicar kits',()=>{
+ const p=(kit,q,cd='TRATTO')=>({...pcp('S',q,cd,''),GRAFICA_FINAL:'RICARGRAF',MARCA_FINAL:'COC',KIT:kit,'CARACTERÍSTICA DA SOLICITAÇÃO':'MATERIAL ACABADORA'});
+ const l1=p('K1',50),l2=p('K2',50),outro=p('K1',50,'CD JDI');
+ const row=(map,q,scan,d)=>{const v=ricRow(map,'S',q,scan,d,'S',1,q,'1');v[2]='COC';return v;};
+ const rows=[row('MP-A',70,'a','Acabadora - TRATTO BARUERI'),row('MP-B',30,'b','Acabadora - Trato'),row('MP-ERRADO',999,'c','Acabadora')];
+ const tp=c.pgV2IndexarTransportes_([{map:'MP-A',pick:'08/12/2026',delivery:'09/12/2026',confirmacaoColeta:'SIM'},{map:'MP-B',pick:'08/12/2026',confirmacaoColeta:'NÃO'},{map:'MP-ERRADO',pick:'08/12/2026',confirmacaoColeta:'SIM'}],today);
+ const a=c.pgV2EventosApp_([hp,...rows],[l1,l2,outro],tp);
+ assert.equal(a.auditoria.volumeVinculado,100);
+ assert.equal(a.auditoria.volumeSemCorrespondencia,999);
+ assert.equal(l1['TIRAGEM COLETADA'],50);
+ assert.equal(l2['TIRAGEM COLETADA'],20);
+ assert.equal(l2['STATUS COLETA'],'Coletado a menos');
+ assert.equal(l2['TIRAGEM AGENDADA'],30);
+ assert.equal(outro['TIRAGEM COLETADA'],0);
+});
