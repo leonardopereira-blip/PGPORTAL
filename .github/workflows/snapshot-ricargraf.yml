@@ -1,0 +1,78 @@
+name: Inspecionar base Ricargraf
+on:
+  push:
+    branches: ['fix/ricargraf-validator-20261229']
+    paths: ['.github/workflows/snapshot-ricargraf.yml']
+permissions:
+  contents: write
+concurrency:
+  group: pgportal-testes
+  cancel-in-progress: false
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Preservar HEAD e versão ativa sem editar Google
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import os from 'node:os';
+          import path from 'node:path';
+          import {createHash} from 'node:crypto';
+          import {execFileSync} from 'node:child_process';
+          import {initAuth} from './node_modules/@google/clasp/build/src/auth/auth.js';
+          import {initClaspInstance} from './node_modules/@google/clasp/build/src/core/clasp.js';
+          const git=(...a)=>execFileSync('git',a,{encoding:'utf8'}).trim();
+          const auth=JSON.parse(process.env.CLASPRC_JSON||'{}');
+          if(!(auth?.tokens?.default?.refresh_token||auth?.token?.refresh_token||auth?.refresh_token))throw Error('Credencial ausente');
+          const config=JSON.parse(fs.readFileSync('.clasp.json','utf8'));
+          config.rootDir='.';config.skipSubdirectories=true;
+          fs.writeFileSync('.clasp.json',JSON.stringify(config));
+          fs.writeFileSync(os.homedir()+'/.clasprc.json',JSON.stringify(auth),{mode:0o600});
+          const {credentials}=await initAuth({});
+          const clasp=await initClaspInstance({credentials});
+          const d=(await clasp.project.listDeployments()).results.filter(d=>d.deploymentId.endsWith('UbCXgp')&&(d.entryPoints||[]).some(e=>e.entryPointType==='WEB_APP'));
+          if(d.length!==1)throw Error('Exec não identificado de forma única');
+          const v=d[0].deploymentConfig.versionNumber;
+          console.log('ATIVO='+JSON.stringify({version:v,description:d[0].deploymentConfig.description}));
+          const ativo=await clasp.files.fetchRemote(v), head=await clasp.files.fetchRemote();
+          const {files:local}=await clasp.files.collectLocalFiles();
+          const key=f=>f.type+':'+f.remotePath,hash=f=>createHash('sha256').update(String(f.source||'').replace(/\r\n/g,'\n')).digest('hex');
+          const digest=files=>Object.fromEntries(files.map(f=>[key(f),hash(f)]).sort((a,b)=>a[0].localeCompare(b[0])));
+          const cmp=(a,b)=>{let x=digest(a),y=digest(b);return Object.keys({...x,...y}).filter(k=>x[k]!==y[k]);};
+          console.log('HEAD_DIFF_MAIN='+JSON.stringify(cmp(head,local)));
+          console.log('ATIVO_DIFF_MAIN='+JSON.stringify(cmp(ativo,local)));
+          console.log('HEAD_HASHES='+JSON.stringify(digest(head)));
+          console.log('ATIVO_HASHES='+JSON.stringify(digest(ativo)));
+          if(cmp(local,head).length===0&&cmp(local,ativo).length===0) console.log('O GitHub preserva integralmente HEAD e EXEC.');
+          const map=new Map(local.map(f=>[key(f),f]));
+          const original=git('rev-parse','HEAD');
+          git('config','user.name','github-actions[bot]');git('config','user.email','41898282+github-actions[bot]@users.noreply.github.com');
+          for(const [prefix,files] of [['exec-'+v,ativo],['head-google',head]]){
+            if(files.some(f=>!map.has(key(f))))throw Error('Arquivo Google sem caminho local');
+            const ref='backup/ricargraf-'+prefix+'-20261229';
+            git('switch','-c',ref,original);
+            const paths=[];
+            for(const f of files){const l=map.get(key(f));fs.writeFileSync(l.localPath,f.source,'utf8');paths.push(l.localPath);}
+            for(const f of local)if(!files.some(x=>key(x)===key(f))){fs.rmSync(f.localPath,{force:true});paths.push(f.localPath);}
+            const relidos=(await clasp.files.collectLocalFiles()).files;
+            if(cmp(relidos,files).length)throw Error('Snapshot não validado');
+            git('add','-A','--',...paths);git('commit','--allow-empty','-m','Copia verificada '+prefix+' antes da correção Ricargraf');
+            git('push','origin','HEAD:refs/heads/'+ref);
+            console.log('SNAPSHOT '+ref+' '+git('rev-parse','HEAD'));
+            git('switch','--detach',original);
+          }
+          fs.rmSync(os.homedir()+'/.clasprc.json',{force:true});
+          NODE
+      - name: Remover credencial temporária
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"
