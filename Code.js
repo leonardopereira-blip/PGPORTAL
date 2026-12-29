@@ -1115,6 +1115,32 @@ function pgV2EventosApp_(matriz, linhas, transportes) {
     var veto = pgV2VetoTipoMapa_(o);
     if (codigo && veto) vetosMapa[codigo] = veto;
   });
+  // consolidado_app pode repetir o item físico em cada KIT que contém o SKU.
+  // Só colapsar projeções quando o próprio OUT_ID comprovar contagem e quantidade.
+  var projecoesPorSaida = Object.create(null), projecoesConfirmadas = Object.create(null);
+  var ixKit = h.indexOf('1. ID_Código Kit'), ixDescKit = h.indexOf('1. ID_Descrição Kit');
+  function pgProjecaoFisica_(row) { return JSON.stringify(h.map(function(_,j){return j===ixKit || j===ixDescKit ? null : (row[j] == null ? '' : row[j]);})); }
+  matriz.slice(1).forEach(function(row) {
+    if (pgV2Norm_(row[h.indexOf('OUT_ENVIO')]) !== 'V2') return;
+    var o = pgV2Objeto_(h,row), codigo = pgV2CodigoMapaTP_(o.INFO_MAPA_CODE || o.OUT_MAPA_CODE);
+    var saida = pgV2Texto_(o.OUT_ID);
+    if (!codigo || !saida || ixKit < 0) return;
+    var kSaida = JSON.stringify([codigo,saida]);
+    var grupo = projecoesPorSaida[kSaida] || (projecoesPorSaida[kSaida] = {itens: new Map(), linhas:0, valido:true, qtd:pgV2Numero_(o.OUT_TOTAL_QUANTITY), n:pgV2Numero_(o.OUT_ITEM_COUNT)});
+    var q = pgV2Numero_(o.QTD_SCAN);
+    if (!pgV2Texto_(o.INFO_SCAN_ID || o.OUT_SCAN_ID) || !pgV2Texto_(o.NF_ITEM) || !pgV2Texto_(o['1. ID_Código SKU']) || !pgV2Texto_(o['1. ID_Código Kit']) || !q || grupo.qtd!==pgV2Numero_(o.OUT_TOTAL_QUANTITY) || grupo.n!==pgV2Numero_(o.OUT_ITEM_COUNT) || ['TRUE','SIM','1'].indexOf(pgV2Norm_(o.OUT_IS_CANCELADO)) >= 0 || /CANCELAD/.test(pgV2Norm_(o.OUT_STATUS))) { grupo.valido=false; return; }
+    var chave = pgProjecaoFisica_(row), item = grupo.itens.get(chave);
+    if (!item) { item={q:q,kits:new Set()}; grupo.itens.set(chave,item); }
+    item.kits.add(pgV2Texto_(o['1. ID_Código Kit']));
+    grupo.linhas++;
+  });
+  Object.keys(projecoesPorSaida).forEach(function(k) {
+    var g=projecoesPorSaida[k];
+    if (!g.valido || !g.n || !g.qtd || g.linhas<=g.itens.size || g.itens.size!==g.n) return;
+    var total=0, temMultiKit=false;
+    g.itens.forEach(function(item){total+=item.q; if(item.kits.size>1) temMultiKit=true;});
+    if (temMultiKit && total===g.qtd) projecoesConfirmadas[k]=g.itens;
+  });
   matriz.slice(1).forEach(function(row, i) {
     if (pgV2Norm_(row[h.indexOf('OUT_ENVIO')]) !== 'V2') return;
     var o = pgV2Objeto_(h, row);
@@ -1131,7 +1157,11 @@ function pgV2EventosApp_(matriz, linhas, transportes) {
     if (q === 0) { audit.semTiragem = (audit.semTiragem || 0) + 1; return; }
     if (!scan) audit.semScan++;
     var k = pgV2Identidade_(marca, grafica, sku, destino, 'V2');
-    var movimento = JSON.stringify([codigo, scan || ('LINHA:' + (i + 2)), k, kit, nf, q]);
+    var projecoes = projecoesConfirmadas[JSON.stringify([codigo,pgV2Texto_(o.OUT_ID)])];
+    var projecao = projecoes && pgProjecaoFisica_(row);
+    var itemFisico = projecoes && projecoes.get(projecao);
+    var movimento = itemFisico ? JSON.stringify(['PROJECAO_KIT', codigo, pgV2Texto_(o.OUT_ID), projecao]) : JSON.stringify([codigo, scan || ('LINHA:' + (i + 2)), k, kit, nf, q]);
+    if (itemFisico && itemFisico.kits.size>1) kit = '';
     if (vistos.has(movimento)) { audit.duplicados++; return; }
     vistos.add(movimento);
     var tp = transportes[codigo], col = tp && tp.coleta || null, ent = tp && tp.entrega || null;

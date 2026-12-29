@@ -158,3 +158,41 @@ test('PCP Star 7: recupera datas de pré-produção omitidas sem concluir o bone
  assert.throws(()=>c.pgV2ConferirPreProducao_('pcp',"'CONSOLIDADO'!",headers,dados,[{inicio:3,fim:4}],5),/identidade mudou/);
  delete c.Sheets;
 });
+
+// Ricargraf: uma saída de dois componentes aparece quatro vezes por incidência em kits.
+const hp=[...h,'1. ID_Código Kit','1. ID_Descrição Kit','OUT_ID','OUT_ITEM_COUNT','OUT_TOTAL_QUANTITY','NF_ITEM'];
+const ricSKU=['SAE27AFPSD21202BRPDR00','SAE27LSPIN21202BRPDR00'];
+const ricMps=['MP-875696-SAE-V2-RICARGRAF','MP-686455-SAE-V2-RICARGRAF'];
+const ricRow=(map,sku,q,scan,cd,kit,count,total,nf)=>{
+ const a=r(map,sku,q,scan,cd,'completed','');a[2]='SAE';a[5]='RICARGRAF';
+ return [...a,kit,kit,map,count,total,nf];
+};
+const ricPcp=(sku,q,cd,kit)=>({...pcp(sku,q,cd,''),MARCA_FINAL:'SAE',GRAFICA_FINAL:'RICARGRAF',KIT:kit});
+test('Ricargraf: os dois mapas de professor têm exatamente 3.450 livros, sem duplicação DOM/PDR',()=>{
+ const [j,f]=ricMps, linhas=ricSKU.flatMap(s=>[ricPcp(s,135,'CD JDI','DOM'),ricPcp(s,735,'CD JDI','DOM'),ricPcp(s,30,'CD FOR','PDR'),ricPcp(s,825,'CD FOR','PDR')]);
+ const dados=ricSKU.flatMap(s=>['DOM','PDR'].flatMap(k=>[
+  ricRow(j,s,870,'scanJ','Jundiaí - SP',k,2,1740,48389),ricRow(f,s,855,'scanF','Itaitinga - CE',k,2,1710,48390)
+ ]));
+ const a=c.pgV2EventosApp_([hp,...dados],linhas,{[j]:{coleta:'2026-12-21',entrega:'2026-12-21'},[f]:{coleta:'2026-12-21'}});
+ assert.equal(a.auditoria.duplicados,4);assert.equal(a.auditoria.volumeVinculado,3450);assert.equal(a.auditoria.volumeAcimaPCP,0);
+ for(const l of linhas){assert.equal(l['TIRAGEM COLETADA'],l.TIRAGEM);assert.equal(l['STATUS COLETA'],'Coleta OK');assert.equal(l.Entrega_TP,l.CD_MAPA==='CD JDI'?'2026-12-21':'');}
+});
+test('Ricargraf: coleta parcial de 30 preserva saldo 70; scans distintos permanecem 60',()=>{
+ const [map]=ricMps, sku=ricSKU[0],tp={[map]:{coleta:'2026-12-21'}};
+ for(const [scan2,nf2,count,total,esperado] of [['A',1,1,30,30],['B',1,2,60,60],['A',2,2,60,60],['A',1,2,60,60],['A',1,'','',60]]){
+  const l=ricPcp(sku,100,'CD JDI','DOM');
+  c.pgV2EventosApp_([hp,ricRow(map,sku,30,'A','CJUN','DOM',count,total,1),ricRow(map,sku,30,scan2,'CJUN','PDR',count,total,nf2)],[l],tp);
+  assert.equal(l['TIRAGEM COLETADA'],esperado);assert.equal(l['STATUS COLETA'],'Coletado a menos');
+ }
+});
+test('Giro V2 usa parcelas TP validadas; V1 mantém volume escalar e não altera filtros',()=>{
+ const code=fs.readFileSync(path.join(base,'Scripts_Globais_2.html'),'utf8');
+ const ini=code.indexOf('window.pgEstadoColetaMapa = function(l)');const fim=code.indexOf('const pgCacheNormalizarDataColeta',ini);
+ const w={pgCampoColeta:(l,k)=>l[k]};const x=vm.createContext({window:w,dtHojeISO:'2026-12-29'});vm.runInContext(code.slice(ini,fim),x);
+ const src={ENVIO:'V2',_PG_V2_FONTE_DIRETA:true,_PG_V2_MAPA_VINCULO_VALIDADO:true,'TIRAGEM TOTAL':870,GIRO_COLETADA_AZ:0,GIRO_STATUS_AY:'PENDENTE',_PG_V2_EVENTOS_TP:{coleta:[{linhaMapa:2000001,data:'2026-12-21',volume:135}]}};
+ assert.equal(w.pgEstadoColetaMapa(src).coletada,135);assert.equal(w.pgEstadoColetaMapa(src).saldo,735);assert.equal(w.pgEstadoColetaMapa(src).parcial,true);
+ assert.equal(w.pgEstadoColetaMapa({...src,_PG_V2_MAPA_VINCULO_VALIDADO:false}).coletada,0);
+ assert.equal(w.pgEstadoColetaMapa({...src,_PG_V2_EVENTOS_TP:{coleta:[{linhaMapa:2000001,data:'2026-12-30',volume:870}]}}).coletada,0);
+ assert.equal(w.pgEstadoColetaMapa({...src,_PG_V2_EVENTOS_TP:{coleta:[{linhaMapa:2000001,data:'2026-12-21',volume:870}]}}).concluida,true);
+ assert.equal(w.pgEstadoColetaMapa({...src,ENVIO:'V1',GIRO_COLETADA_AZ:22}).coletada,22);
+});
