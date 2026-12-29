@@ -1,0 +1,14 @@
+name: Validar correção Ricargraf
+on:
+  push:
+    branches: ['fix/ricargraf-validator-20261229']
+    paths: ['Code.js','Scripts_Globais_2.html','tests/v2-transportes-funil.test.cjs']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/dashboard-loading.test.cjs tests/funil-series-finalizadas.test.cjs tests/v2-transportes-funil.test.cjs tests/giro-totais-grupo.test.cjs tests/giro-filtros-excedente-exportacao.test.cjs tests/giro-prazos-independentes.test.cjs tests/especificacao-personalizacao.test.cjs tests/especificacao-v1-spg.test.cjs
