@@ -1,0 +1,52 @@
+name: Validar coleta V2 acabadoras
+on:
+  push:
+    branches: ['fix/tratto-validator-tests-20261229']
+    paths: ['.github/workflows/test-tratto.yml']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Regressões do Giro e V1/V2
+        run: |
+          node --test tests/dashboard-loading.test.cjs tests/funil-series-finalizadas.test.cjs tests/v2-transportes-funil.test.cjs
+          node --test tests/giro-totais-grupo.test.cjs tests/giro-filtros-excedente-exportacao.test.cjs tests/giro-prazos-independentes.test.cjs tests/especificacao-personalizacao.test.cjs tests/especificacao-v1-spg.test.cjs tests/tratto-depara.test.cjs tests/filtros-origem-destino.test.cjs
+      - name: Bancada independente com os quatro mapas reais, aliases e controles negativos
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const fs=require('node:fs'),vm=require('node:vm'),a=require('node:assert/strict');
+          const c=vm.createContext({window:{},document:{addEventListener(){}},console});
+          vm.runInContext(fs.readFileSync('Code.js','utf8'),c);
+          for(const [,s] of fs.readFileSync('Scripts_Eventos_TP.html','utf8').matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))vm.runInContext(s,c);
+          const h=['INFO_MAPA_CODE','1. ID_Código SKU','2. INF_Marca','QTD_SCAN','OUT_ENVIO','OUT_CODIGO_GRAFICA','DESTINO_OUT','OUT_IS_CANCELADO','OUT_STATUS','INFO_SCAN_ID','IS_REENTRADA','IS_REENTRADA_ITEM','OUT_CICLO','1. ID_Código Kit','NF_ITEM'];
+          const row=(id,sku,q,d='Acabadora - TRATTO BARUERI',g='RICARGRAF',env='V2',marca='COC',cancel=false,re='Não')=>[id,sku,marca,q,env,g,d,cancel,'completed',id,re,'Não','2027',sku,'NF-'+id];
+          const p=(sku,q,d='TRATTO',g='RICARGRAF',env='V2',marca='COC',kit='KIT-A',source='PCP')=>({_PG_V2_FONTE_DIRETA:true,_SOURCE:source,MARCA_FINAL:marca,GRAFICA_FINAL:g,SKU:sku,CD_MAPA:d,TIRAGEM:q,'TIRAGEM TOTAL':q,ENVIO:env,CICLO:'2027',KIT:kit,'CARACTERÍSTICA DA SOLICITAÇÃO':'PRODUCAO COM ACABADORA'});
+          const u='SKU-A',v='SKU-B',data=[row('MP-A1',u,17503),row('MP-A2',v,5603),row('MP-A3',v,11900),row('MP-A4',v,1232,'Acabadora - TRATTO - BARUERI')];
+          const t=c.pgV2IndexarTransportes_([{map:'MP-A1',pick:'14/12/2026',delivery:'15/12/2026',confirmacaoColeta:'SIM'},{map:'MP-A2',pick:'14/12/2026',delivery:'14/12/2026',confirmacaoColeta:'SIM'},{map:'MP-A3',pick:'14/12/2026',delivery:'15/12/2026',confirmacaoColeta:'SIM'},{map:'MP-A4',pick:'15/12/2026',delivery:'15/12/2026',confirmacaoColeta:'SIM'},{map:'MP-A4',pick:'15/12/2026',delivery:'15/12/2026',confirmacaoColeta:'SIM'}],'2026-12-29');
+          const l=[p(u,17503),p(v,17503),p(u,100,'CD JDI'),p(u,100,'TRATTO','LOGPRINT'),p(v,100,'TRATTO','RICARGRAF','V1')];
+          const r=c.pgV2EventosApp_([h,...data,data[0]],l,t);
+          a.equal(r.auditoria.volumeVinculado,36238);a.equal(r.auditoria.duplicados,1);a.equal(r.auditoria.volumeAcimaPCP,1232);
+          a.equal(l[0]['TIRAGEM COLETADA'],17503);a.equal(l[1]['TIRAGEM COLETADA'],18735);a.equal(l[2]['TIRAGEM COLETADA'],0);a.equal(l[3]['TIRAGEM COLETADA'],0);a.equal(l[4]['TIRAGEM COLETADA'],undefined);
+          a.equal(l.slice(0,2).reduce((s,x)=>s+Math.min(x.TIRAGEM,x['TIRAGEM COLETADA']),0),35006);
+          const html=fs.readFileSync('Scripts_Globais_2.html','utf8'),ini=html.indexOf('window.pgEstadoColetaMapa = function(l)'),fim=html.indexOf('const pgCacheNormalizarDataColeta',ini);
+          const w={pgCampoColeta:(l,k)=>l[k]}; const x=vm.createContext({window:w,dtHojeISO:'2026-12-29'});vm.runInContext(html.slice(ini,fim),x);
+          for(const l0 of l.slice(0,2)){const stat=w.pgEstadoColetaMapa(l0);a.equal(stat.saldo,0);a.equal(stat.concluida,true);}
+          a.equal(w.pgEstadoColetaMapa({...l[0],ENVIO:'V1',GIRO_COLETADA_AZ:77}).coletada,77);
+          const noTP=p(v,17503);c.pgV2EventosApp_([h,data[1]],[noTP],c.pgV2IndexarTransportes_([{map:'MP-A2',pick:'14/12/2026',confirmacaoColeta:'NÃO'}],'2026-12-29'));a.equal(noTP['TIRAGEM COLETADA'],0);
+          const partial=p(v,17503);c.pgV2EventosApp_([h,data[1]],[partial],t);a.equal(w.pgEstadoColetaMapa(partial).saldo,11900);a.equal(w.pgEstadoColetaMapa(partial).parcial,true);
+          const ambiguous=[p(u,17503),p(u,17503,'TRATTO','RICARGRAF','V2','COC','outro','ACABADORA')];c.pgV2EventosApp_([h,data[0]],ambiguous,t);a.equal(ambiguous[0]._PG_V2_MAPA_VINCULO_VALIDADO,false);a.equal(ambiguous[1]._PG_V2_MAPA_VINCULO_VALIDADO,false);
+          for(const alias of ['Acabadora - TRATTO BARUERI','Acabadora - TRATTO - BARUERI','Acabadora - Trato','Acabadora - TRATTO / FELK'])a.equal(c.pgV2Destino_(alias),'TRATTO');
+          for(const alias of ['FELK','FELC','Tratto / FELK','TRATTO MANUSEIO','Acabadora - TRATTO MANUSEIO','Acabadora - FELK'])a.equal(c.pgV2Destino_(alias),'TRATTO',alias);
+          for(const alias of ['SÃO FRANCISCO','SAO FRANCISCO','SÃO FRANCISCO GRÁFICA'])a.equal(c.pgV2Grafica_(alias),'SAO FRANCISCO',alias);
+          for(const alias of ['MAXIGRAFICA','MAXI GRÁFICA','MAXI'])a.equal(c.pgV2Grafica_(alias),'MAXI',alias);
+          for(const alias of ['LOGPRINT','LOGPRINT VINHEDO'])a.equal(c.pgV2Grafica_(alias),'LOGPRINT',alias);
+          for(const alias of ['PIFFER','PIFFERPRINT'])a.equal(c.pgV2Grafica_(alias),'PIFFER',alias);
+          a.notEqual(c.pgV2Grafica_('SÃO FRANCISCO OUTRO'),'SAO FRANCISCO');
+          a.equal(c.pgV2Destino_('Acabadora - HR ACABAMENTOS'),'HR');a.equal(c.pgV2Destino_('Acabadora - ATHOS OSASCO'),'ATHOS');
+          for(const alias of ['BARUERI','Acabadora','Acabadora - TRATTO outra cidade','Gráfica - TRATTO'])a.notEqual(c.pgV2Destino_(alias),'TRATTO');
+          console.log('Bancada independente: 36.238 expedidos/coletados TP, 35.006 atendidos, 1.232 excedentes, 0 saldo; isolamentos, duplicados, controle TP NÃO e V1 OK.');
+          NODE
